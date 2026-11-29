@@ -123,7 +123,15 @@ class Select extends Etemplate\Widget
 		// former Widget\Taglist's own extra defaults - scoped to just the tag names it used to
 		// own (not applied to every Select widget, eg. allowFreeEntries=>true would silently
 		// disable "not in allowed list" validation for every plain dropdown otherwise)
-		if (in_array($this->type, ['et2-email', 'et2-select-email', 'et2-select-thumbnail', 'taglist'], true))
+		// Regression (ticket #126961 follow-up): the legacy <taglist-account> tag (and its
+		// taglist-cat/-email/-thumbnail/-state siblings, per the etemplate2 DTD) never had its
+		// own registerWidget() entry - Widget::factory() dispatched it to Taglist purely via the
+		// "taglist" basetype fallback (see Widget::factory()'s basetype resolution) - so without
+		// these tag names listed here too, 'multiple' silently defaults to false for them, and
+		// Select::validate()'s "!$multiple && count($value)>1" truncation (further down in this
+		// file) then drops every submitted value but the first.
+		if (in_array($this->type, ['et2-email', 'et2-select-email', 'et2-select-thumbnail', 'taglist',
+			'taglist-account', 'taglist-cat', 'taglist-email', 'taglist-thumbnail', 'taglist-state'], true))
 		{
 			$this->bool_attr_default += array(
 				'allowFreeEntries' => true,
