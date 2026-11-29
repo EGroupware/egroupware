@@ -289,4 +289,43 @@ class SelectTest extends \EGroupware\Api\Etemplate\WidgetBaseTest
 			"legacy <taglist-account> must not fall through to the generic validation: ".
 			json_encode($errors));
 	}
+
+	/**
+	 * Regression test (live bug, ticket #126961 follow-up): a customer applied the fix above,
+	 * the validation error was gone, but a legacy <taglist-account> field still silently dropped
+	 * every submitted value but the first one on save (reported live: adding a 2nd user to an
+	 * existing single-user permission list, then saving, left only the original user).
+	 *
+	 * Root cause: <taglist-account> has no explicit multiple="true" attribute (the old Taglist
+	 * widget it used to be dispatched to made every tag it owned implicitly multi-value instead -
+	 * see Select::set_attrs()), so Select::validate() computed $multiple=false and its
+	 * "!$multiple && count($value)>1" guard truncated the submitted array down to one value with
+	 * array_shift() before storing it.
+	 */
+	public function testLegacyTaglistAccountTagKeepsAllSubmittedValues()
+	{
+		$etemplate = new Etemplate();
+		$etemplate->read('api.select_legacy_taglist_account_test', 'test');
+
+		$account_id = (int)$GLOBALS['egw_info']['user']['account_id'];
+		$other_account_id = null;
+		foreach($GLOBALS['egw']->accounts->search(['type' => 'accounts']) as $id => $data)
+		{
+			if ((int)$id !== $account_id)
+			{
+				$other_account_id = (int)$id;
+				break;
+			}
+		}
+		$this->assertNotNull($other_account_id, 'need at least 2 accounts in the test DB for this test');
+
+		$content = $this->mockedRoundTrip($etemplate,
+			['permissions' => ['READ' => [(string)$account_id, (string)$other_account_id]]], [], [], []);
+
+		// the old bug left only [$account_id] here (array_shift() keeping just the first value)
+		$this->assertEqualsCanonicalizing([$account_id, $other_account_id],
+			array_map('intval', $content['permissions']['READ'] ?? []),
+			"legacy <taglist-account> must keep every submitted value, not just the first: ".
+			json_encode($content['permissions']['READ'] ?? null));
+	}
 }
