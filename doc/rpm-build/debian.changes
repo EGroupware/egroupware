@@ -1,3 +1,16 @@
+egroupware-docker (26.11.20261129) hardy; urgency=low
+
+  * SECURITY: multiple high and critical security updates in EGroupware, everyone is strongly advised to update to this release!
+  * Api: merge dialog says "Merge & open" when one entry is selected, as it then opens the email in compose or the document instead of sending or downloading
+  * Api: Printing in list view fixed
+  * Calendar: meeting requests showed special characters garbled, if the mail gave a wrong charset for the iCal
+  * Mail/Stalwart/JMAP: many fixes to improve JMAP/Stalwart support
+  * Mail: fixed attaching file over file size limit did not show the placeholder
+  * Mail: an inline attachment inserted mid-message (Apple Mail) blanked the body or leaked extra "attachments"
+  * Mail: append "*" to each word in search for Stalwart to allow prefix match (and stip it again in JMAP shim for IMAP, if no Stalwart server)
+
+ -- Ralf Becker <rb@egroupware.org>  Sun, 29 Nov 2026 07:58:58 +0100
+
 egroupware-docker (26.11.20261119) hardy; urgency=low
 
   * SECURITY: multiple security updates in EGroupware and PHP 8.5.13, everyone is strongly advised to update to this release!
