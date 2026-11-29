@@ -45,7 +45,10 @@ BRANCH=$(echo $VERSION|sed 's/\..*$//')
 # add PHP_VERSION to TAG, if not the default PHP version
 [ $PHP_VERSION != $DEFAULT_PHP_VERSION ] && TAG=$TAG-$PHP_VERSION
 
-# rebuild the base images (../base/build.sh), if they are outdated: new PHP release (php:$PHP_VERSION-fpm-alpine) or upgradable Alpine packages
+# rebuild the base images (../base/build.sh), only for an actual new PHP release
+# (php:$PHP_VERSION-fpm-alpine) - Alpine package upgrades are applied to the egroupware image
+# itself below (Dockerfile's own "apk upgrade"), reusing the existing base images instead of
+# pushing a whole new multi-platform base chain for every build
 # (NO_BASE_CHECK=1 skips the check, eg. for old PHP versions without up-to-date base images)
 if [ -z "$NO_BASE_CHECK" ]
 then
@@ -53,13 +56,12 @@ then
   docker pull -q php:$PHP_VERSION-fpm-alpine >/dev/null
   base_php=$(docker run --rm $BASE_REPO:build-$PHP_VERSION php -r 'echo PHP_VERSION;')
   new_php=$(docker run --rm php:$PHP_VERSION-fpm-alpine php -r 'echo PHP_VERSION;')
-  upgradable=$(docker run --rm --user root --entrypoint sh $BASE_REPO:build-$PHP_VERSION -c 'apk update -q >/dev/null 2>&1; apk list -u 2>/dev/null')
-  if [ "$base_php" != "$new_php" -o -n "$upgradable" ]
+  if [ "$base_php" != "$new_php" ]
   then
-    echo -e "\nbase image outdated (PHP $base_php, current $new_php), upgradable packages:\n${upgradable:-none}\nrebuilding it with ../base/build.sh $PHP_VERSION\n"
+    echo -e "\nbase image outdated (PHP $base_php, current $new_php), rebuilding it with ../base/build.sh $PHP_VERSION\n"
     ../base/build.sh $PHP_VERSION
   else
-    echo "base image $BASE_REPO:build-$PHP_VERSION is up to date (PHP $base_php, no upgradable packages)"
+    echo "base image $BASE_REPO:build-$PHP_VERSION is up to date (PHP $base_php)"
   fi
 fi
 
