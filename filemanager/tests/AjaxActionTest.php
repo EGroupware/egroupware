@@ -188,7 +188,11 @@ class AjaxActionTest extends LoggedInTest
 		$this->assertArrayHasKey($this->job_id, Api\Config::read('filemanager')['jobs'],
 			'could not create the test job');
 
-		(new Jobs())->ajax_action($this->execId(), 'delete', [$this->job_id], false);
+		// Jobs::__construct() requires admin rights
+		$this->asAdmin(function()
+		{
+			(new Jobs())->ajax_action($this->execId(), 'delete', [$this->job_id], false);
+		});
 
 		$this->assertArrayNotHasKey($this->job_id, Api\Config::read('filemanager')['jobs'] ?? [],
 			'the job must be gone');
@@ -202,7 +206,11 @@ class AjaxActionTest extends LoggedInTest
 	public function testJobsUnknownActionIsReportedNotThrown()
 	{
 		$this->job_id = null;
-		(new Jobs())->ajax_action($this->execId(), 'not_an_action', ['whatever'], false);
+		// Jobs::__construct() requires admin rights
+		$this->asAdmin(function()
+		{
+			(new Jobs())->ajax_action($this->execId(), 'not_an_action', ['whatever'], false);
+		});
 
 		$parms = $this->refreshCall();
 		$this->assertNotNull($parms, 'even a failure has to answer the client');
