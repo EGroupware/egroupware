@@ -41,6 +41,12 @@ class Jobs
 
 	public function __construct()
 	{
+		// Jobs is listed in the admin menu only (filemanager_hooks::admin()), the same as
+		// filemanager_admin - enforce that here too, the same way filemanager_admin does
+		if (!isset($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			throw new Api\Exception\NoPermission\Admin();
+		}
 		$this->info_bo = new \infolog_bo();
 		Api\Translation::add_app('infolog');
 	}
