@@ -4118,6 +4118,17 @@ class Imap extends Jmap\Base
 	 * All non-attachment text/$subtype part-ids in document order (see emailBodyFields()'s
 	 * docblock for why this exists instead of just using Horde_Mime_Part::findBody())
 	 *
+	 * A message/rfc822 part (eg. a Mailman "post requires approval" notification's held-message
+	 * attachment, or a forward-as-attachment) is an opaque leaf for body-part purposes, exactly
+	 * like RFC 8621 §4.1.4 defines textBody/htmlBody computation to treat it - its OWN internal
+	 * text/plain or text/html parts must never be picked up as if they were part of the
+	 * CONTAINING message's body. Found live 2026-11-30, ticket #128101: a Mailman moderation
+	 * notice is multipart/mixed(text/plain notice, message/rfc822 held-post), and the held
+	 * post's own text/html alternative was being returned here as "the" htmlBody, displaying the
+	 * held message instead of the moderation notice. Mirrors emailBodyFields()'s own $skipParts
+	 * handling for the attachments list just above, which already excludes a message/rfc822
+	 * part's children from being listed as separate top-level attachments.
+	 *
 	 * @param \Horde_Mime_Part $structure
 	 * @param string $subtype 'plain' or 'html'
 	 * @return string[] mime-ids, document order, possibly empty
@@ -4125,13 +4136,29 @@ class Imap extends Jmap\Base
 	private static function findBodyParts(\Horde_Mime_Part $structure, string $subtype) : array
 	{
 		$ids = [];
+		$skipParts = [];
 		foreach ($structure->partIterator() as $part)
 		{
 			/** @var \Horde_Mime_Part $part */
+			$id = $part->getMimeId();
+			if (isset($skipParts[$id]))
+			{
+				continue;
+			}
+			if ($part->getPrimaryType() === 'message')
+			{
+				foreach ($part->contentTypeMap() as $subId => $subType)
+				{
+					if ($subId !== $id)
+					{
+						$skipParts[$subId] = true;
+					}
+				}
+			}
 			if ($part->getPrimaryType() === 'text' && $part->getSubType() === $subtype &&
 				$part->getDisposition() !== 'attachment')
 			{
-				$ids[] = $part->getMimeId();
+				$ids[] = $id;
 			}
 		}
 		return $ids;
