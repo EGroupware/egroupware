@@ -45,7 +45,14 @@ $GLOBALS['egw_info']['setup']['stage']['header'] = $GLOBALS['egw_setup']->detect
 if ($GLOBALS['egw_info']['setup']['stage']['header'] > 2 && !$GLOBALS['egw_setup']->auth('Header'))
 {
 	$GLOBALS['egw_setup']->html->show_header('Please login',True);
-	$GLOBALS['egw_setup']->html->login_form();
+	if ($GLOBALS['egw_setup']->ip_blocked)
+	{
+		$GLOBALS['egw_setup']->html->show_alert_msg('Error', $GLOBALS['egw_info']['setup']['ConfigLoginMSG']);
+	}
+	else
+	{
+		$GLOBALS['egw_setup']->html->login_form();
+	}
 	$GLOBALS['egw_setup']->html->show_footer();
 	exit;
 }

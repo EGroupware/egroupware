@@ -58,6 +58,15 @@ class setup
 	var $system_charset = 'utf-8';
 	var $lang;
 
+	/**
+	 * Set by auth() to true, if the request got rejected by checkip(), ie. the client IP
+	 * is not in setup_acl - callers must then only show the ConfigLoginMSG and NOT the
+	 * regular login form, as the latter discloses the full list of configured domains
+	 *
+	 * @var bool
+	 */
+	var $ip_blocked = false;
+
 	var $ConfigDomain;
 
 	/* table name vars */
@@ -287,9 +296,11 @@ class setup
 	{
 		$auth_type = strtolower($_auth_type);
 		$GLOBALS['egw_info']['setup']['HeaderLoginMSG'] = $GLOBALS['egw_info']['setup']['ConfigLoginMSG'] = '';
+		$this->ip_blocked = false;
 
 		if (($GLOBALS['egw_info']['setup']['ConfigLoginMSG'] = self::checkip()))
 		{
+			$this->ip_blocked = true;
 			return false;
 		}
 

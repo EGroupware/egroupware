@@ -62,7 +62,14 @@ if ($GLOBALS['egw_info']['setup']['stage']['header'] != '10')
 elseif(!$GLOBALS['egw_setup']->auth('Config'))
 {
 	$GLOBALS['egw_setup']->html->show_header(lang('Please login'),True);
-	$GLOBALS['egw_setup']->html->login_form();
+	if ($GLOBALS['egw_setup']->ip_blocked)
+	{
+		$GLOBALS['egw_setup']->html->show_alert_msg('Error', $GLOBALS['egw_info']['setup']['ConfigLoginMSG']);
+	}
+	else
+	{
+		$GLOBALS['egw_setup']->html->login_form();
+	}
 	$GLOBALS['egw_setup']->html->show_footer();
 	exit;
 }
