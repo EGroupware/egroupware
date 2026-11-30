@@ -25,6 +25,14 @@ use EGroupware\Api;
  * "Unknown_PartX.Y..." by bodyPartToJmap()), and (b) for #128441 specifically, that often meant
  * the REAL text ended up misfiled as an attachment while an empty/near-empty leading fragment was
  * shown as "the" body.
+ *
+ * testMailmanModerationNoticeWithHeldPostTicket128101() below is a regression test for a DIFFERENT
+ * bug introduced by that same #128441/#128091 fix: findBodyParts()'s unrestricted partIterator()
+ * walk also happily recursed INTO a message/rfc822 part's own sub-structure, so a Mailman "post
+ * requires approval" notification (multipart/mixed(text/plain notice, message/rfc822 held post))
+ * had the held post's OWN text/html alternative picked up as if it were the containing message's
+ * htmlBody - displaying the held/moderated message instead of the real moderation notice. Found
+ * live 2026-11-30, ticket #128101.
  */
 class ImapEmailBodyFieldsTest extends Api\LoggedInTest
 {
@@ -148,5 +156,56 @@ class ImapEmailBodyFieldsTest extends Api\LoggedInTest
 		$this->assertContains('doc.pdf', $attachmentNames);
 		$this->assertCount(2, $result['attachments'],
 			'the three html fragments must not show up as separate "PartX.Y.htm" attachments');
+	}
+
+	public function testMailmanModerationNoticeWithHeldPostTicket128101()
+	{
+		$raw = <<<EOT
+		Content-Type: multipart/mixed; boundary="B1"
+		MIME-Version: 1.0
+		From: mailman-owner@example.org
+		To: list-owner@example.org
+		Subject: A post requires approval
+
+		--B1
+		Content-Type: text/plain; charset=utf-8
+
+		A message addressed to a mailing list was held for your approval as list moderator.
+		--B1
+		Content-Type: message/rfc822
+
+		Content-Type: multipart/alternative; boundary="A1"
+		From: sender@example.org
+		To: list@example.org
+		Subject: the held post
+
+		--A1
+		Content-Type: text/plain; charset=utf-8
+
+		held post plain body
+		--A1
+		Content-Type: text/html; charset=utf-8
+
+		<html><body>held post html body</body></html>
+		--A1--
+
+		--B1--
+
+		EOT;
+		$structure = \Horde_Mime_Part::parseMessage(str_replace("\n", "\r\n", $raw));
+
+		$result = Imap::emailBodyFields($this->mockImap($structure), self::MAILBOX, self::UID, $structure);
+
+		$this->assertCount(1, $result['textBody'], 'exactly one textBody entry expected');
+		$textId = $result['textBody'][0]['partId'];
+		$this->assertStringContainsString('held for your approval', $result['bodyValues'][$textId]['value'],
+			'the real moderation notice must be the body');
+
+		$this->assertCount(0, $result['htmlBody'],
+			"the held post's own html alternative must NOT be picked up as the containing message's htmlBody");
+
+		$attachmentIds = array_map(static fn($a) => $a['partId'], $result['attachments']);
+		$this->assertSame(['2'], $attachmentIds,
+			'the held post must be listed as a single opaque message/rfc822 attachment, not its own sub-parts too');
 	}
 }
