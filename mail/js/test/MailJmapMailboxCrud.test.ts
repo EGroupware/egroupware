@@ -375,16 +375,25 @@ describe("MailJmap.resolveMailboxId()", () =>
  */
 describe("MailJmap.getAllMailboxes()", () =>
 {
-	function createChainedFakeClient(mailboxes : {list : any[]} = {list : []}) : {client : any, captured : {filter? : any}}
+	function createChainedFakeClient(mailboxes : {list : any[]} = {list : []}) : {client : any, captured : {filter? : any, filters : any[]}}
 	{
-		const captured : {filter? : any} = {};
+		// subscribedOnly=true now issues a SECOND Mailbox.query (the role='inbox' backfill, see
+		// getAllMailboxes()'s own docblock) in the same batch - filters[] keeps every query's own
+		// filter in call order, with `filter` kept as an alias for the FIRST (the one callers
+		// actually care about) for every pre-existing test that only ever issued a single query
+		const captured : {filter? : any, filters : any[]} = {filters : []};
 		const invocation = () => ({$ref : (_path : string) => ({})});
 		const client = {
 			requestMany : async(buildFn : (t : any) => any) =>
 			{
 				const t = {
 					Mailbox : {
-						query : (args : any) => { captured.filter = args.filter; return invocation(); },
+						query : (args : any) =>
+						{
+							captured.filters.push(args.filter);
+							captured.filter ??= args.filter;
+							return invocation();
+						},
 						get : (_args : any) => invocation(),
 					},
 				};
@@ -468,13 +477,23 @@ describe("MailJmap.getAllMailboxes() - Inbox is always included, even if Stalwar
 {
 	function createInboxFallbackFakeClient(filteredList : any[], allList : any[]) : {client : any}
 	{
+		// A role='inbox' query+get pair (bounded to the handful of mailboxes with that role) now
+		// replaces the old unconditional "fetch everything" - tracks the immediately-preceding
+		// Mailbox.query()'s own filter (same synchronous call order as the real code: query, then
+		// its own get, then - only when effectiveSubscribedOnly - the second query+get pair) to
+		// tell the two Mailbox.get() calls in one batch apart, since both are given a real,
+		// non-undefined `ids` reference now.
+		let lastFilter : any = null;
 		const client = {
 			requestMany : async(buildFn : (t : any) => any) =>
 			{
 				const t = {
 					Mailbox : {
-						query : (_args : any) => ({$ref : (_path : string) => ({})}),
-						get : (args : any) => (args.ids === undefined ? {list : allList} : {list : filteredList}),
+						query : (args : any) => { lastFilter = args.filter; return {$ref : (_path : string) => ({})}; },
+						get : (_args : any) =>
+							(lastFilter?.role === 'inbox' ?
+								{list : allList.filter((m) => m.role === 'inbox')} :
+								{list : filteredList}),
 					},
 				};
 				return [buildFn(t)];
@@ -525,21 +544,17 @@ describe("MailJmap.getAllMailboxes() - Inbox is always included, even if Stalwar
 		assert.isFalse(result.some((m : any) => m.role === "trash"), "an unsubscribed Trash must stay excluded");
 	});
 
-	it("does not issue the all-mailboxes fallback fetch at all when not filtering by subscription", async() =>
+	it("does not issue the Inbox-backfill query+get pair at all when not filtering by subscription", async() =>
 	{
 		const jmap = new MailJmap(createFakeApp());
-		let allMailboxesGetCalls = 0;
+		let queryCalls = 0;
 		const client = {
 			requestMany : async(buildFn : (t : any) => any) =>
 			{
 				const t = {
 					Mailbox : {
-						query : (_args : any) => ({$ref : (_path : string) => ({})}),
-						get : (args : any) =>
-						{
-							if (args.ids === undefined) allMailboxesGetCalls++;
-							return {list : [{id : "a"}]};
-						},
+						query : (_args : any) => { queryCalls++; return {$ref : (_path : string) => ({})}; },
+						get : (_args : any) => ({list : [{id : "a"}]}),
 					},
 				};
 				return [buildFn(t)];
@@ -549,6 +564,6 @@ describe("MailJmap.getAllMailboxes() - Inbox is always included, even if Stalwar
 
 		await jmap.getAllMailboxes("1", false);
 
-		assert.equal(allMailboxesGetCalls, 0, "fetching every mailbox unfiltered is only needed to backfill Inbox when the subscribed-only filter is active");
+		assert.equal(queryCalls, 1, "backfilling Inbox is only needed when the subscribed-only filter is active - only the main query must run");
 	});
 });
