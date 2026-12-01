@@ -2348,11 +2348,13 @@ class Nextmatch extends Etemplate\Widget
 	 * here, or the endpoint is reachable by anything that can make the browser send its cookie.
 	 *
 	 * The id is <app>_<account_lid>_<base64 of 32 random bytes> (Request::request_id()), stored
-	 * server-side and only ever handed to the page that owns it.  Reading it is enough on its own:
+	 * server-side and only ever handed to the page that owns it.  The request has to be one created
+	 * for the current user (Request::isCurrentUsers()): requests are stored install-wide, so any
+	 * user could otherwise pass their own id to a page that makes someone else's browser call us.
 	 * WHICH template it belongs to is not checked, because it does not decide anything - the
 	 * menuaction already pins the class, json.php has already required the app, and every handler
 	 * re-derives its authority from the entry id it was given.  What this adds is that the caller
-	 * had to have a page of ours open.
+	 * had to have a page of their own open.
 	 *
 	 * Reading does not consume the request: remove_if_not_modified is off by default, so the id
 	 * stays valid for the page that is still using it.
@@ -2362,7 +2364,7 @@ class Nextmatch extends Etemplate\Widget
 	 */
 	public static function validateExecId($exec_id) : bool
 	{
-		if (!empty($exec_id) && Etemplate\Request::read($exec_id, false))
+		if (!empty($exec_id) && ($request = Etemplate\Request::read($exec_id, false)) && $request->isCurrentUsers())
 		{
 			return true;
 		}

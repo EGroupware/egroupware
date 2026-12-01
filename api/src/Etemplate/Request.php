@@ -193,6 +193,11 @@ class Request
 				//error_log(__METHOD__."() size of request = ".bytes($id));
 			}
 		}
+		// a new request records the user it is created for, see isCurrentUsers()
+		if (is_null($id) && $request)
+		{
+			$request->{self::ACCOUNT} = (int)($GLOBALS['egw_info']['user']['account_id'] ?? 0);
+		}
 		if (!$request && $handle_not_found)	// eT2 request/session expired
 		{
 			list($app) = explode('.', $_GET['menuaction']);
@@ -230,7 +235,30 @@ class Request
 	}
 
 	/**
+	 * Request data key holding the account_id of the user the request was created for
+	 */
+	const ACCOUNT = 'exec_account_id';
+
+	/**
+	 * Was this request created for the current user?
+	 *
+	 * The exec id is unguessable, but any user can get one of their own by opening a page, and the
+	 * requests are stored install-wide: an id alone does not say whose page it came from.  A request
+	 * created before requests recorded their user carries none and is accepted; it expires after
+	 * Request\Cache::EXPIRATION at the latest.
+	 *
+	 * @return bool
+	 */
+	public function isCurrentUsers() : bool
+	{
+		return !isset($this->data[self::ACCOUNT]) ||
+			(int)$this->data[self::ACCOUNT] === (int)($GLOBALS['egw_info']['user']['account_id'] ?? 0);
+	}
+
+	/**
 	 * CSRF check using an etemplate-exec-id
+	 *
+	 * Refused unless the exec id belongs to a live request created for the current user.
 	 *
 	 * If eTemplate request object could not be read, the function will NOT return,
 	 * but send an Ajax error response and exit or die with the error-message!
@@ -242,7 +270,8 @@ class Request
 	 */
 	public static function csrfCheck($id, $caller, $args=[])
 	{
-		if (empty($id) || !self::read($id, false))		// false: do NOT handle not found, but return null
+		// false: do NOT handle not found, but return null
+		if (empty($id) || !($request = self::read($id, false)) || !$request->isCurrentUsers())
 		{
 			error_log(__METHOD__."('$id', $caller, ".json_encode($args).") called with invalid/expired etemplate_exec_id: possible CSRF detected from IP ".$_SERVER['REMOTE_ADDR'].' to '.$_SERVER['REQUEST_METHOD'].' '.$_SERVER['REQUEST_URI']);
 			$msg = lang('Request could not be processed, please reload your window (press F5 or Cmd R)!');
