@@ -997,16 +997,16 @@ class addressbook_ui extends addressbook_bo
 			);
 			$actions['delete']['hideOnDisabled'] = true;
 		}
-		if($tid_filter == 'D')
-		{
-			$actions['undelete'] = array(
-				'onExecute' => 'javaScript:app.addressbook.ajax_action',
-				'caption' => 'Un-delete',
-				'icon' => 'revert',
-				'group' => $group,
-				'disableClass' => 'rowNoEdit',
-			);
-		}
+		// always there, as the action list is not refreshed when the list's type filter changes:
+		// shown only on deleted contacts the user may edit, see get_rows()
+		$actions['undelete'] = array(
+			'onExecute' => 'javaScript:app.addressbook.ajax_action',
+			'caption' => 'Un-delete',
+			'icon' => 'revert',
+			'group' => $group,
+			'disableClass' => 'rowNoUndelete',
+			'hideOnDisabled' => true,
+		);
 		if (isset($actions['export']['children']['csv']) &&
 			(!isset($GLOBALS['egw_info']['user']['apps']['importexport']) ||
 			!importexport_helper_functions::has_definitions('addressbook','export')))
@@ -1827,7 +1827,8 @@ class addressbook_ui extends addressbook_bo
 
 				case 'undelete':
 					$action_msg = lang('recovered');
-					if (($contact = $this->read($id)))
+					// only a deleted contact: anything else would just lose its type
+					if (($contact = $this->read($id)) && $contact['tid'] == self::DELETED_TYPE)
 					{
 						$contact['tid'] = 'n';
 						$Ok = $this->save($contact);
@@ -2512,13 +2513,20 @@ class addressbook_ui extends addressbook_bo
 				{
 					$row['class'] .= 'rowAccount rowNoDelete ';
 				}
-				elseif (!$this->check_perms(Acl::DELETE,$row) || (!$GLOBALS['egw_info']['user']['apps']['admin'] && $this->config['history'] != 'userpurge' && $query['col_filter']['tid'] == self::DELETED_TYPE))
+				// check_perms() also refuses purging a deleted contact, unless admin or 'userpurge'
+				elseif (!$this->check_perms(Acl::DELETE,$row))
 				{
 					$row['class'] .= 'rowNoDelete ';
 				}
-				if (!$this->check_perms(Acl::EDIT,$row))
+				$may_edit = $this->check_perms(Acl::EDIT,$row);
+				if (!$may_edit)
 				{
 					$row['class'] .= 'rowNoEdit ';
+				}
+				// un-delete needs a deleted contact and the right to edit it, see action()
+				if (!$may_edit || $row['tid'] != self::DELETED_TYPE)
+				{
+					$row['class'] .= 'rowNoUndelete ';
 				}
 				$row['class'] .= 'contact_contact ';
 
