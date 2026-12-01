@@ -361,14 +361,45 @@ class SelectTest extends \EGroupware\Api\Etemplate\WidgetBaseTest
 	}
 
 	/**
+	 * A category the select does not offer is rejected, whoever sends it how often: what the
+	 * client sends must not become a category to preserve.
+	 */
+	public function testCategoryNotOfferedIsRejected()
+	{
+		foreach([1, 2] as $attempt)
+		{
+			[, $errors, $content] = $this->sendAndSubmitUnchanged('api.select_cat_test',
+				['cat' => '', 'cat_with_none_option' => ''], [], ['cat' => '2147483646']);
+
+			$this->assertArrayHasKey('cat', $errors, "attempt $attempt: a category which is not offered must be rejected");
+			$this->assertNotSame('2147483646', (string)($content['cat'] ?? ''));
+		}
+	}
+
+	/**
+	 * A category of the rendered value the user has no access to is not sent to the client, but
+	 * kept when the form is submitted.
+	 */
+	public function testCategoryWithoutAccessIsPreserved()
+	{
+		[$sent, $errors, $content] = $this->sendAndSubmitUnchanged('api.select_cat_test',
+			['cat' => '2147483646', 'cat_with_none_option' => '']);
+
+		$this->assertNotSame('2147483646', (string)$sent['cat'], 'a category without access must not be sent to the client');
+		$this->assertSame([], $errors, json_encode($errors));
+		$this->assertEquals(['2147483646'], array_values((array)($content['cat'] ?? [])), 'a category without access must be kept');
+	}
+
+	/**
 	 * Render a template, then submit the content exactly as it was sent to the client
 	 *
 	 * @param string $template
 	 * @param array $content
 	 * @param array $sel_options
+	 * @param array $changed values the client changed before submitting
 	 * @return array [content sent to the client, validation errors by widget, content passed to the callback]
 	 */
-	protected function sendAndSubmitUnchanged(string $template, array $content, array $sel_options = []) : array
+	protected function sendAndSubmitUnchanged(string $template, array $content, array $sel_options = [], array $changed = []) : array
 	{
 		$etemplate = new Etemplate();
 		$etemplate->read($template, 'test');
@@ -384,7 +415,7 @@ class SelectTest extends \EGroupware\Api\Etemplate\WidgetBaseTest
 		}
 		$sent = $data['data']['content'];
 
-		Etemplate::ajax_process_content($data['data']['etemplate_exec_id'], $sent, false);
+		Etemplate::ajax_process_content($data['data']['etemplate_exec_id'], $changed + $sent, false);
 		$submitted = static::$mocked_exec_result;
 		static::$mocked_exec_result = [];
 

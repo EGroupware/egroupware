@@ -204,11 +204,16 @@ class Select extends Etemplate\Widget
 
 			$allowed2 = self::selOptions($form_name, true);    // true = return array of option-values
 			$false = false;
+			// For categories typeOptions() only uses the value to remember the ones the user has no
+			// access to, so they are kept when the value is saved.  That is meant for the value the
+			// server renders, not for what the client sends: any category would be valid, and be
+			// merged into every value sent afterwards.
+			$options_value = $widget_type === 'select-cat' ? null : $value_in;
 			$type_options = self::typeOptions(
 				$this,
 				// typeOptions thinks # of rows is the first thing in options
 				($this->attrs['rows'] && strpos($this->attrs['options'], $this->attrs['rows']) !== 0 ? $this->attrs['rows'] . ',' . $this->attrs['options'] : $this->attrs['options']),
-				$false, $false, $value_in, $form_name
+				$false, $false, $options_value, $form_name
 			);
 			$allowed = array_merge($allowed2, self::optionValues($type_options));
 
