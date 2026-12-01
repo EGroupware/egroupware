@@ -612,27 +612,30 @@ export class et2_calendar_planner_row extends et2_valueWidget implements et2_IRe
 
 		// sorting the events in non-overlapping rows
 		const rows = [];
-		const row_end = [0];
+		// Per row, the [start, end] times already taken, so later events can use any free gap
+		const row_busy : [number, number][][] = [];
 
-		// Sort in chronological order, so earliest ones are at the top
+		// Whole day events are placed first, so they get the top rows, then the other events.
+		// Each group is in chronological order: a row spans many days, and placing an event
+		// before an earlier one would leave the earlier one no room in that row.
+		const time = (value) => new Date(value).valueOf();
 		this._children.sort(function(a,b) {
-			const start = new Date(a.options.value.start) - new Date(b.options.value.start);
-			const end = new Date(a.options.value.end) - new Date(b.options.value.end);
-			// Whole day events sorted by ID, normal events by start / end time
-			if(a.options.value.whole_day && b.options.value.whole_day)
-			{
-				// Longer duration comes first so we have nicer bars across the top
-				const duration =
-					(new Date(b.options.value.end) - new Date(b.options.value.start)) -
-					(new Date(a.options.value.end) - new Date(a.options.value.start));
-
-				return duration ? duration : (a.options.value.app_id - b.options.value.app_id);
-			}
-			else if (a.options.value.whole_day || b.options.value.whole_day)
+			if(!a.options.value.whole_day != !b.options.value.whole_day)
 			{
 				return a.options.value.whole_day ? -1 : 1;
 			}
-			return start ? start : end;
+			const start = time(a.options.value.start) - time(b.options.value.start);
+			if(start)
+			{
+				return start;
+			}
+			if(a.options.value.whole_day)
+			{
+				// Same start: longer duration first so we have nicer bars across the top
+				const duration = time(b.options.value.end) - time(a.options.value.end);
+				return duration ? duration : (a.options.value.app_id - b.options.value.app_id);
+			}
+			return time(a.options.value.end) - time(b.options.value.end);
 		});
 
 		for(let n = 0; n < this._children.length; n++)
@@ -687,11 +690,21 @@ export class et2_calendar_planner_row extends et2_valueWidget implements et2_IRe
 				continue;
 			}
 
+			// find the first row with no other event at this time
 			const event_start = new Date(event.start).valueOf();
-			for(var row = 0; row_end[row] > event_start; ++row);	// find a "free" row (no other event)
-			if(typeof rows[row] === 'undefined') rows[row] = [];
+			const event_end = new Date(event.end).valueOf();
+			let row = 0;
+			while(row_busy[row]?.some(([start, end]) => start < event_end && end > event_start))
+			{
+				row++;
+			}
+			if(typeof rows[row] === 'undefined')
+			{
+				rows[row] = [];
+				row_busy[row] = [];
+			}
 			rows[row].push(this._children[n]);
-			row_end[row] = new Date(event['end']).valueOf();
+			row_busy[row].push([event_start, event_end]);
 		}
 		this._cached_rows = rows;
 		return rows;
