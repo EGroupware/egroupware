@@ -182,6 +182,14 @@ class Token extends APi\Storage\Base
 			$this->data['token_hash'] = password_hash($token, PASSWORD_DEFAULT);
 			$this->data['token_revoked'] = null;
 		}
+		// a token revoked by someone else (an admin) can only be re-activated by an admin
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']) && !empty($this->data['token_id']) &&
+			empty($this->data['token_revoked']) &&
+			($stored = (clone $this)->read($this->data['token_id'])) && !empty($stored['token_revoked']) &&
+			$stored['token_revoked_by'] != $GLOBALS['egw_info']['user']['account_id'])
+		{
+			throw new Api\Exception\NoPermission\Admin();
+		}
 		if (($ret = parent::save(null, $extra_where)))
 		{
 			throw new Api\Db\Exception(lang('Error storing token'));
