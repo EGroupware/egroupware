@@ -1107,6 +1107,14 @@ class calendar_bo
 
 				$event[$name] = $event[$name] instanceof DateTime ?
 					$event[$name] : new DateTime($event[$name], DateTime::$server_timezone);
+
+				// a whole-day event is on a date, not at a time: it is on the same date for every user,
+				// converting it as a point in time would move it to the day before or after
+				if (!empty($event['whole_day']) && in_array($name, ['start', 'end']))
+				{
+					$event[$name] = new DateTime($event[$name]->format('Y-m-d H:i:s'), DateTime::$user_timezone);
+					continue;
+				}
 				$event[$name]->setUser();
 			}
 			if($event['whole_day'])
