@@ -547,9 +547,15 @@ class timesheet_ui extends timesheet_bo
 		}
 		// an entry only an admin may edit is shown read-only, with its admin-only status
 		$sel_options['ts_status']  = $only_admin_edit ? $this->get_status_labels(true) : $this->status_options();
-		if($this->config_data['history'] && $content['ts_status'] == self::DELETED_STATUS)
+		if($this->config_data['history'])
 		{
-			$sel_options['ts_status'][self::DELETED_STATUS] = 'Deleted';
+			// choosing "Deleted" deletes the entry: only with the DELETE right, otherwise it is only
+			// shown, and kept, as a deleted entry's current status (see timesheet_bo::save())
+			$sel_options['ts_status'][self::DELETED_STATUS] = [
+				'value'    => (string)self::DELETED_STATUS,
+				'label'    => lang('Deleted'),
+				'disabled' => empty($content['ts_id']) || !$this->check_acl(Acl::DELETE, $content['ts_id']),
+			];
 		}
 		$GLOBALS['egw_info']['flags']['app_header'] = lang('timesheet').' - '.
 			($view ? lang('View') : ($this->data['ts_id'] ? lang('Edit') : lang('Add')));
@@ -1242,12 +1248,11 @@ class timesheet_ui extends timesheet_bo
 				'icon' => 'apply',
 				'caption' => 'Modify status',
 				'group' => $group,
-				// admin-only statuses are shown, but disabled for non-admins
-				'children' => array_map(static fn($option) => is_array($option) ? [
-					'caption' => $option['label'],
-					'enabled' => false,
-					'hint'    => $option['title'],
-				] : $option, $this->status_options()),
+				// only the statuses the user may set: no admin-only ones for non-admins, and "Deleted"
+				// only on entries the user may delete
+				'children' => $this->get_status_labels() + ($this->config_data['history'] ? [
+					self::DELETED_STATUS => ['caption' => 'Deleted', 'disableClass' => 'rowNoDelete', 'hideOnDisabled' => true],
+				] : []),
 				'prefix' => 'to_status_',
 				'enabled' => (bool)$this->get_status_labels(),
 				// an entry in an admin-only status cannot be edited, so neither can its status
