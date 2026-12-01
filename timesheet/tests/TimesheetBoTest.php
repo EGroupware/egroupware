@@ -500,4 +500,155 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 
 		$this->assertNull($result, 'ajax_get_last_end() must tolerate unparsable client-supplied dates');
 	}
+
+	/**
+	 * A bo whose status configuration has one admin-only and one normal status, for a non-admin
+	 *
+	 * @param bool $may_delete false: the current user has every right but DELETE
+	 */
+	private function statusBo(bool $may_delete = true) : timesheet_bo
+	{
+		unset($GLOBALS['egw_info']['user']['apps']['admin']);
+		$bo = $may_delete ? new timesheet_bo() : new class extends timesheet_bo
+		{
+			function check_acl($required, $data = null, $user = null)
+			{
+				return $required == Acl::DELETE ? false : parent::check_acl($required, $data, $user);
+			}
+		};
+		$bo->status_labels_config = array(
+			self::ADMIN_STATUS => array('name' => 'phpunit admin only', 'admin' => true),
+			self::OPEN_STATUS  => array('name' => 'phpunit open', 'admin' => false),
+		);
+		return $bo;
+	}
+
+	const ADMIN_STATUS = 9901;
+	const OPEN_STATUS = 9902;
+
+	private function storedStatus(int $ts_id) : ?int
+	{
+		$row = (new EGroupware\Api\Storage\Base('timesheet', 'egw_timesheet'))->read($ts_id);
+		return isset($row['ts_status']) ? (int)$row['ts_status'] : null;
+	}
+
+	/**
+	 * Run a test body as a non-admin, restoring the admin flag afterwards
+	 */
+	private function asNonAdmin(callable $test) : void
+	{
+		$had_admin = $GLOBALS['egw_info']['user']['apps']['admin'] ?? null;
+		try
+		{
+			$test();
+		}
+		finally
+		{
+			if ($had_admin !== null) $GLOBALS['egw_info']['user']['apps']['admin'] = $had_admin;
+		}
+	}
+
+	public function testNonAdminCannotSetAdminOnlyStatus()
+	{
+		$this->asNonAdmin(function()
+		{
+			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::OPEN_STATUS);
+			$bo = $this->statusBo();
+
+			$this->assertFalse($bo->set_status($ts_id, self::ADMIN_STATUS), 'set_status() must refuse an admin-only status');
+			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	public function testNonAdminCannotEditEntryInAdminOnlyStatus()
+	{
+		$this->asNonAdmin(function()
+		{
+			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::ADMIN_STATUS);
+			$bo = $this->statusBo();
+			$bo->read($ts_id);
+			$bo->data['ts_title'] = 'phpunit_changed';
+
+			$this->assertNotEquals(0, $bo->save(), 'save() must refuse to change an entry in an admin-only status');
+			$this->assertSame(self::ADMIN_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	public function testNonAdminCanStillChangeToNormalStatus()
+	{
+		$this->asNonAdmin(function()
+		{
+			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id']);
+			$bo = $this->statusBo();
+
+			$this->assertTrue($bo->set_status($ts_id, self::OPEN_STATUS));
+			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	public function testSettingDeletedStatusNeedsDeleteRight()
+	{
+		$this->asNonAdmin(function()
+		{
+			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::OPEN_STATUS);
+			$bo = $this->statusBo(false);
+
+			$this->assertFalse($bo->set_status($ts_id, timesheet_bo::DELETED_STATUS),
+				'set_status() must not delete without the DELETE right');
+			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	/**
+	 * delete() keeps marking an entry in an admin-only status as deleted, as before
+	 */
+	public function testDeleteStillMarksEntryInAdminOnlyStatusDeleted()
+	{
+		$this->asNonAdmin(function()
+		{
+			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::ADMIN_STATUS);
+			$bo = $this->statusBo();
+			$bo->config_data['history'] = 'history';
+
+			$this->assertTrue((bool)$bo->delete($ts_id));
+			$this->assertSame(timesheet_bo::DELETED_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	/**
+	 * Non-admins see admin-only statuses as disabled options, everything else as a plain label
+	 */
+	public function testStatusOptionsDisableAdminOnlyStatusForNonAdmin()
+	{
+		$this->asNonAdmin(function()
+		{
+			$bo = $this->statusBo();
+			$bo->status_labels = array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open');
+			$options = $bo->status_options();
+
+			$this->assertSame('phpunit open', $options[self::OPEN_STATUS]);
+			$this->assertIsArray($options[self::ADMIN_STATUS]);
+			$this->assertTrue($options[self::ADMIN_STATUS]['disabled']);
+			$this->assertSame('phpunit admin only', $options[self::ADMIN_STATUS]['label']);
+		});
+	}
+
+	public function testStatusOptionsAreAllEnabledForAdmin()
+	{
+		$had_admin = $GLOBALS['egw_info']['user']['apps']['admin'] ?? null;
+		try
+		{
+			$bo = $this->statusBo();
+			$GLOBALS['egw_info']['user']['apps']['admin'] = true;
+			$bo->status_labels = array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open');
+
+			$this->assertSame(array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open'),
+				$bo->status_options());
+		}
+		finally
+		{
+			if ($had_admin === null) unset($GLOBALS['egw_info']['user']['apps']['admin']);
+			else $GLOBALS['egw_info']['user']['apps']['admin'] = $had_admin;
+		}
+	}
 }

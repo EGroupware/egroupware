@@ -407,6 +407,61 @@ class timesheet_bo extends Api\Storage
 	}
 
 	/**
+	 * Every status as select options, an admin-only one disabled for non-admins
+	 *
+	 * Non-admins still see the admin-only statuses, eg. to know an entry will move on to them,
+	 * they just cannot choose them - check_statusRights() refuses that on save.
+	 *
+	 * @return array status-id => label, or => ['value', 'label', 'disabled', 'title'] for a disabled one
+	 */
+	public function status_options() : array
+	{
+		$admin = isset($GLOBALS['egw_info']['user']['apps']['admin']);
+		$options = [];
+		foreach($this->status_labels as $status_id => $label)
+		{
+			$options[$status_id] = $admin || empty($this->status_labels_config[$status_id]['admin']) ? $label : [
+				// an explicit value, as Select::selOptions() reads anything else with extra keys as an optgroup
+				'value'    => (string)$status_id,
+				'label'    => $label,
+				'disabled' => true,
+				'title'    => lang('only Admin can edit this status'),
+			];
+		}
+		return $options;
+	}
+
+	/**
+	 * Check the status rules for saving $this->data, whoever the caller is
+	 *
+	 * - an entry whose stored status is admin-only can only be changed by an admin
+	 * - only an admin can give an entry an admin-only status
+	 * - setting the deleted status needs the DELETE right, like delete() does
+	 *
+	 * @return bool true if the current user may save $this->data
+	 */
+	protected function check_statusRights() : bool
+	{
+		$old = $this->data['ts_id'] ? (new self)->read((int)$this->data['ts_id'], true) : null;
+		$old_status = $old['ts_status'] ?? null;
+		$new_status = $this->data['ts_status'] ?? $old_status;
+
+		if ($new_status == self::DELETED_STATUS && $old_status != self::DELETED_STATUS)
+		{
+			return $this->data['ts_id'] && $this->check_acl(Acl::DELETE, $old);
+		}
+		if (isset($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			return true;
+		}
+		if ($old_status && !empty($this->status_labels_config[$old_status]['admin']))
+		{
+			return false;
+		}
+		return !($new_status && $new_status != $old_status && !empty($this->status_labels_config[$new_status]['admin']));
+	}
+
+	/**
 	 * checks if the user has enough rights for a certain operation
 	 *
 	 * Rights are given via owner grants or role based Acl
@@ -806,6 +861,10 @@ class timesheet_bo extends Api\Storage
 		{
 			return true;
 		}
+		if (!$ignore_acl && !$this->check_statusRights())
+		{
+			return true;
+		}
 		if ($touch_modified)
 		{
 			$this->data['ts_modifier'] = $GLOBALS['egw_info']['user']['account_id'];
@@ -901,7 +960,8 @@ class timesheet_bo extends Api\Storage
 		{
 			$delete = $old;
 			$delete['ts_status'] = self::DELETED_STATUS;
-			$ret = !($this->save($delete));
+			// the DELETE right was checked above (or the caller asked to ignore ACL)
+			$ret = !($this->save($delete, true, true));
 			Link::unlink(0,TIMESHEET_APP,$ts_id,'','','',true);
 		}
 		elseif (($ret = parent::delete($keys)) && $ts_id)
