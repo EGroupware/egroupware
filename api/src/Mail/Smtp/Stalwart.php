@@ -328,7 +328,7 @@ class Stalwart extends Sql
 			'locale' => $locale,
 			'timeZone' => $prefs['common']['tz'] ?? 'UTC',
 			// Stalwart rejects an empty secret (account without password): do not send credentials then
-			'credentials' => ($pwd = $this->accounts->id2name($_uidnumber, 'account_pwd')) ? (object)["0" => [  // otherwise PHP's json_encode encodes it as JSON array
+			'credentials' => ($pwd = self::stalwartSecret($this->upgradePlainPassword($_uidnumber, $this->accounts->id2name($_uidnumber, 'account_pwd')))) ? (object)["0" => [  // otherwise PHP's json_encode encodes it as JSON array
 				'@type' => 'Password',
 				'secret' => $pwd,
 			]] : null,
@@ -492,6 +492,71 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Password hash formats of EGroupware (Api\Auth), Stalwart verifies (tested on Stalwart 1.2.1, 2026-12-01)
+	 */
+	const SECRET_PREFIXES = ['crypt', 'md5', 'sha', 'ssha', 'sha256', 'ssha256', 'sha512', 'ssha512'];
+
+	/**
+	 * Convert an EGroupware password hash (egw_accounts.account_pwd) to a secret Stalwart can verify
+	 *
+	 * - "{crypt}$2y$..." (bcrypt, $6$, ...), "{md5}", "{sha}", "{ssha}", "{sha256}", "{ssha256}", "{sha512}", "{ssha512}" (base64, any case of the prefix) are used as they are
+	 * - a bare 32 hex-digit md5 (legacy EGroupware hash without prefix) is sent as "{md5}" plus the base64 of the same hash
+	 * - NOT supported by Stalwart (null, so no password gets synced): "{plain}", "{smd5}", "{md5}" with hex digits, anything else
+	 *
+	 * @param ?string $hash
+	 * @return ?string secret for Stalwart or null if it can not verify that hash
+	 */
+	public static function stalwartSecret(?string $hash) : ?string
+	{
+		$hash = trim((string)$hash);
+		if ($hash === '')
+		{
+			return null;
+		}
+		if (preg_match('/^\$[0-9a-z]+\$/i', $hash))
+		{
+			return $hash;	// bcrypt, sha-crypt ... without {crypt}
+		}
+		if (preg_match('/^[0-9a-f]{32}$/i', $hash))
+		{
+			return '{md5}'.base64_encode(hex2bin($hash));
+		}
+		if (preg_match('/^\{([a-z0-9]+)\}(.+)$/i', $hash, $m) && in_array(strtolower($m[1]), self::SECRET_PREFIXES, true))
+		{
+			// "{md5}" + 32 hex digits is not what Stalwart verifies (base64 of the binary hash is)
+			return strtolower($m[1]) === 'md5' && preg_match('/^[0-9a-f]{32}$/i', $m[2]) ? null : $hash;
+		}
+		return null;
+	}
+
+	/**
+	 * Stalwart can not verify a "{plain}" password, so store it in our DB as default bcrypt hash first: a plain password is the least safe
+	 * format anyway, and the user can keep logging in (EGroupware and Stalwart verify the same hash then)
+	 *
+	 * Only touches the SQL accounts table, and only if it still holds exactly that hash (LDAP/AD auth keep their own hashes).
+	 *
+	 * @param int $account_id
+	 * @param ?string $hash egw_accounts.account_pwd
+	 * @return ?string the hash to sync: the new bcrypt hash, or $hash unchanged
+	 */
+	protected function upgradePlainPassword(int $account_id, ?string $hash) : ?string
+	{
+		if ($account_id <= 0 || !preg_match('/^\{plain\}(.+)$/is', (string)$hash, $m))
+		{
+			return $hash;
+		}
+		$new = Api\Auth::encrypt_sql($m[1], 'blowfish_crypt');
+		if (!$new || !str_starts_with($new, '{crypt}') || !$GLOBALS['egw']->db->update('egw_accounts',
+			['account_pwd' => $new], ['account_id' => $account_id, 'account_type' => 'u', 'account_pwd' => $hash], __LINE__, __FILE__))
+		{
+			return $hash;
+		}
+		Api\Accounts::cache_invalidate($account_id);
+		error_log(__METHOD__."($account_id) {plain} password converted to a bcrypt hash");
+		return $new;
+	}
+
+	/**
 	 * Hook called when a user's password gets changed --> sync it to Stalwart, if he already has an account there
 	 *
 	 * Uses the SAME already-hashed egw_accounts.account_pwd value setUserData() sends as the account's
@@ -511,13 +576,20 @@ class Stalwart extends Sql
 		{
 			return;    // no (yet existing) Stalwart account to sync the new password to
 		}
+		$secret = self::stalwartSecret($hash = $this->upgradePlainPassword((int)$data['account_id'], $this->accounts->id2name($data['account_id'], 'account_pwd')));
+		if (!$secret)
+		{
+			// do not leave the old password valid in Stalwart
+			throw new \Exception("Password hash of account #{$data['account_id']} has a format Stalwart does not support, NOT synced to Stalwart: ".
+				(preg_match('/^\{[^}]+\}/', (string)$hash, $m) ? $m[0] : 'no {prefix}'));
+		}
 		$response = $this->jmapClient()->jmapCall([
 			['x:Account/set', [
 				'update' => (object)[    // Stalwart ids can be "0", which would be encoded as JSON array
 					$userData['stalwart']['id'] => [
 						'credentials' => (object)["0" => [    // otherwise PHP's json_encode encodes it as JSON array
 							'@type' => 'Password',
-							'secret' => $this->accounts->id2name($data['account_id'], 'account_pwd'),
+							'secret' => $secret,
 						]],
 					],
 				]], 'a'
