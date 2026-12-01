@@ -396,6 +396,9 @@ class SelectTest extends \EGroupware\Api\Etemplate\WidgetBaseTest
 				$errors = $command['data'];
 			}
 		}
+		// validation errors are static: clear them, like validateTest() does, or the next
+		// round trip - in this or any later test - is rejected by them
+		(new \ReflectionProperty(Etemplate\Widget::class, 'validation_errors'))->setValue(null, []);
 		return [$sent, $errors, $submitted];
 	}
 }
