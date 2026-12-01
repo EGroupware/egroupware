@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE overlay PUBLIC "-//EGroupware GmbH//eTemplate 2.0//EN" "https://www.egroupware.org/etemplate2.0.dtd">
+<!-- This template is used in automated testing -->
+<overlay>
+	<template id="api.select_cat_test" template="" lang="" group="0" version="16.1">
+		<et2-select-cat id="cat" emptyLabel="None"></et2-select-cat>
+		<et2-select-cat id="cat_with_none_option" emptyLabel="All categories"></et2-select-cat>
+	</template>
+</overlay>

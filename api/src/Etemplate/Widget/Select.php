@@ -545,6 +545,14 @@ class Select extends Etemplate\Widget
 				}
 				$value =& self::get_array(self::$request->content, $form_name, true);
 				$value = $categories->check_list(Acl::READ, $value);
+				// Apps store 0 for "no category", which is no category id.  check_list() drops it from
+				// a list, but returns a lone 0 unchanged, which the client then submits back and
+				// validate() rejects.  Send it as empty, unless the app offers '0' as a real option.
+				if ((string)$value === '0' &&
+					!in_array('0', array_map('strval', self::selOptions($form_name, true)), true))
+				{
+					$value = '';
+				}
 				break;
 		}
 	}

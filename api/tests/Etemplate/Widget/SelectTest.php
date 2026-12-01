@@ -328,4 +328,74 @@ class SelectTest extends \EGroupware\Api\Etemplate\WidgetBaseTest
 			"legacy <taglist-account> must keep every submitted value, not just the first: ".
 			json_encode($content['permissions']['READ'] ?? null));
 	}
+
+	/**
+	 * A select-cat whose value is 0 ("no category", as many apps store it) must reach the client
+	 * as '', so saving the entry unchanged does not fail with "'0' is NOT allowed".
+	 * An app that offers '0' as a real option (e.g. a "None" filter) must keep it.
+	 */
+	public function testCategoryZeroIsSentAndSavedAsEmpty()
+	{
+		[$sent, $errors, $content] = $this->sendAndSubmitUnchanged('api.select_cat_test',
+			['cat' => '0', 'cat_with_none_option' => '0'],
+			['cat_with_none_option' => ['0' => 'None']]);
+
+		$this->assertSame('', $sent['cat'], 'category 0 must be sent to the client as empty');
+		$this->assertSame('0', (string)$sent['cat_with_none_option'], "an explicit '0' option must be kept");
+
+		$this->assertSame([], $errors, json_encode($errors));
+		$this->assertSame('', $content['cat'] ?? null);
+		$this->assertSame('0', (string)($content['cat_with_none_option'] ?? null));
+	}
+
+	/**
+	 * A required select-cat whose value is 0 must still be rejected as empty.
+	 */
+	public function testRequiredCategoryZeroIsRejectedAsEmpty()
+	{
+		[$sent, $errors] = $this->sendAndSubmitUnchanged('api.select_cat_required_test', ['cat' => 0]);
+
+		$this->assertSame('', $sent['cat'], 'category 0 must be sent to the client as empty');
+		$this->assertArrayHasKey('cat', $errors, 'a required category must still reject "None"');
+		$this->assertStringNotContainsString('NOT allowed', json_encode($errors['cat']));
+	}
+
+	/**
+	 * Render a template, then submit the content exactly as it was sent to the client
+	 *
+	 * @param string $template
+	 * @param array $content
+	 * @param array $sel_options
+	 * @return array [content sent to the client, validation errors by widget, content passed to the callback]
+	 */
+	protected function sendAndSubmitUnchanged(string $template, array $content, array $sel_options = []) : array
+	{
+		$etemplate = new Etemplate();
+		$etemplate->read($template, 'test');
+
+		$data = [];
+		foreach($this->mockedExec($etemplate, $content, $sel_options, [], []) as $command)
+		{
+			if($command['type'] == 'et2_load')
+			{
+				$data = $command['data'];
+				break;
+			}
+		}
+		$sent = $data['data']['content'];
+
+		Etemplate::ajax_process_content($data['data']['etemplate_exec_id'], $sent, false);
+		$submitted = static::$mocked_exec_result;
+		static::$mocked_exec_result = [];
+
+		$errors = [];
+		foreach($this->ajax_response->returnResult() as $command)
+		{
+			if($command['type'] == 'et2_validation_error')
+			{
+				$errors = $command['data'];
+			}
+		}
+		return [$sent, $errors, $submitted];
+	}
 }
