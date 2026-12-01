@@ -961,10 +961,6 @@ class calendar_bo
 			$this->debug_message('calendar_bo::set_recurrences(%1,%2)',true,$event,$start);
 		}
 		// $event is in USER time
-		if(!$start)
-		{
-			$start = new Api\DateTime($event['start'], Api\DateTime::$user_timezone);
-		}
 		// check if the caller gave us enough information and if not read it from the DB
 		if (!isset($event['participants']) || !isset($event['start']) || !isset($event['end']))
 		{
@@ -979,6 +975,12 @@ class calendar_bo
 				$event['start'] = new Api\DateTime($event_read['start'], Api\DateTime::$server_timezone);
 				$event['end'] = new Api\DateTime($event_read['end'], Api\DateTime::$server_timezone);
 			}
+		}
+		// no start given: set all recurrences from the start of the event on, which is the one read above,
+		// if the caller did not give it (without it the default would be now, and no past recurrence be set)
+		if(!$start)
+		{
+			$start = new Api\DateTime($event['start'], Api\DateTime::$user_timezone);
 		}
 		$events = array();
 
