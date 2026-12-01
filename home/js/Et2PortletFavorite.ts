@@ -80,48 +80,33 @@ export class Et2PortletFavorite extends Et2Portlet
 	}
 
 	/**
-	 * Overridden so we can just apply the favorite to the nm
+	 * Set while a newly picked favourite is being saved: the list has to be loaded again from
+	 * the server once the save is through.
+	 */
+	private _reloadAfterSave = false;
+
+	/**
+	 * A newly picked favourite is not applied to the list here, the server renders the list
+	 * again with it
+	 *
+	 * The portlet's list has no filter widgets, so the only filters the server accepts for it
+	 * are the ones it rendered the list with. Filters taken from the favourite and sent by the
+	 * existing list are none of those; rendering the list again with the saved favourite makes
+	 * them so.
 	 *
 	 * @param button_id
 	 * @param value
 	 */
 	_process_edit(button_id, value)
 	{
-		if(button_id == Et2Dialog.OK_BUTTON && value.favorite != this.settings.favorite)
-		{
-			const state = this.favorites.find(f => f.value == value.favorite)?.favorite || {};
-			if(this.nm && typeof state == "object")
-			{
-				// Firefox has trouble with spaces in search
-				if(state.state && state.state.search)
-				{
-					state.state.search = unescape(state.state.search);
-				}
-
-				// Apply
-				if(state.state && state.state.sort && state.state.sort.id)
-				{
-					this.nm.sortBy(state.state.sort.id, state.state.sort.asc, false);
-				}
-				else
-				{
-					// Not using resetSort() to avoid the extra applyFilters() call
-					this.nm.sortBy(undefined, undefined, false);
-				}
-				if(state.state && state.state.selectcols)
-				{
-					// A favorite's selectcols can come back as an object keyed by index, not an array
-					this.nm.setColumns(Object.values(state.state.selectcols));
-				}
-				this.nm.applyFilters(state.state || state.filter || {});
-			}
-		}
+		this._reloadAfterSave = button_id == Et2Dialog.OK_BUTTON && value.favorite != this.settings.favorite;
 		super._process_edit(button_id, value);
 	}
 
-
 	/**
-	 * Override parent to force resize on initial load
+	 * Save the settings, then load the list again if a different favourite was picked.
+	 * Also resizes the lists of a portlet that was just added.
+	 *
 	 * @param settings
 	 * @returns {Promise<void> | Promise<boolean>}
 	 */
@@ -130,6 +115,11 @@ export class Et2PortletFavorite extends Et2Portlet
 		return super.update_settings(settings)
 			.then(result =>
 			{
+				if(this._reloadAfterSave)
+				{
+					this._reloadAfterSave = false;
+					return super.update_settings('~reload~');
+				}
 				if(!this.nm)
 				{
 					// If child was added recently (not loaded in normal reload), resize them all
