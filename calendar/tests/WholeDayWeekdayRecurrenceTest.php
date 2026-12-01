@@ -205,7 +205,8 @@ class WholeDayWeekdayRecurrenceTest extends \EGroupware\Api\AppTest
 		ksort($weekdays);
 		$this->assertSame(['Fri', 'Thu'], array_keys($weekdays),
 			'Weekdays of the stored occurrences: '.json_encode($weekdays));
-		$this->assertGreaterThan(50, $weekdays['Thu'], 'There are occurrences up to the horizont');
+		// how many depends on the horizont of the installation, which is at least a month ahead
+		$this->assertGreaterThanOrEqual(3, $weekdays['Thu'], 'There are occurrences up to the horizont');
 		// the horizont can be between the Thursday and the Friday of the last week
 		$this->assertLessThanOrEqual(1, abs($weekdays['Thu'] - $weekdays['Fri']),
 			'As many Thursdays as Fridays: '.json_encode($weekdays));
