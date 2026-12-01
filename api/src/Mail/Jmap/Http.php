@@ -194,4 +194,14 @@ class Http extends Jmap
 		}
 		return $this->quota->get()['list'] ?? null;
 	}
+
+	/**
+	 * Get new credentials after the server answered a request with 401, although they were accepted before
+	 *
+	 * @return bool true if the credentials were replaced and the request is worth repeating, false if there are no others
+	 */
+	public function refreshAuthentication() : bool
+	{
+		return false;
+	}
 }
