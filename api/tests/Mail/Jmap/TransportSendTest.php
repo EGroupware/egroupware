@@ -118,6 +118,30 @@ class TransportSendTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame([['id' => 'ident1', 'email' => 'sender@example.org', 'name' => 'Sender Name']], $identities);
 	}
 
+	/**
+	 * Regression test (live bug, ticket #128961, Nordenham: jenlei01@nordenham.de): this used to
+	 * do an unconditional $jmap->mailbox->get() (Type::get()'s own ids=null default -> "fetch
+	 * every mailbox in the account") purely to find the 1-2 role-flagged ones it actually needed -
+	 * an account with more mailboxes than the server's own maxObjectsInGet (jenlei01 has 553 own
+	 * folders) got the whole call rejected outright as "requestTooLarge", failing every send.
+	 * Fix: Mailbox/query with filter.hasAnyRole=true (bounded to the handful of special-use
+	 * mailboxes, regardless of total folder count) before the Mailbox/get.
+	 */
+	public function testResolveMailboxesAndIdentitiesQueriesOnlyRoleFlaggedMailboxesNotEveryMailbox()
+	{
+		$jmap = $this->fakeHttp($this->happyPathResponder());
+		$transport = $this->transport($jmap);
+
+		$this->invokeResolveMailboxesAndIdentities($transport, $jmap);
+
+		$this->assertSame('Mailbox/query', $jmap->calls[0][0]);
+		$this->assertSame(['hasAnyRole' => true], $jmap->calls[0][1]['filter'] ?? null,
+			"must query only role-flagged mailboxes, never an unfiltered/unbounded fetch-all");
+		$this->assertSame('Mailbox/get', $jmap->calls[1][0]);
+		$this->assertArrayNotHasKey('ids', $jmap->calls[0][1] ?? [],
+			"Mailbox/query itself must never be given explicit ids to look up");
+	}
+
 	public function testResolveMailboxesAndIdentitiesFetchesIdentitiesViaARawCallNotTheIdentityType()
 	{
 		$jmap = $this->fakeHttp($this->happyPathResponder());
@@ -125,8 +149,31 @@ class TransportSendTest extends \PHPUnit\Framework\TestCase
 
 		$this->invokeResolveMailboxesAndIdentities($transport, $jmap);
 
-		$this->assertSame('Identity/get', $jmap->calls[1][0],
+		// calls[0]/[1] are now Mailbox/query + Mailbox/get (ticket #128961's hasAnyRole fix,
+		// replacing the previous single unconditional Mailbox/get) - Identity/get is calls[2]
+		$this->assertSame('Identity/get', $jmap->calls[2][0],
 			"must bypass Mail\\Jmap\\Identity's local-synthesis override - that returns OUR ident_id, which EmailSubmission/set would reject");
+	}
+
+	/**
+	 * Regression test (ticket #128961 follow-up): the acc_folder_sent override is a plain folder
+	 * NAME, which the "hasAnyRole" filter can't find - it needs its OWN bounded candidate-net
+	 * query (same limit=50 safety cap as Mailbox::getMailboxId()'s own name lookup), not an
+	 * unbounded fetch-all either.
+	 */
+	public function testResolveMailboxesAndIdentitiesQueriesSentOverrideByNameWithBoundedLimit()
+	{
+		$jmap = $this->fakeHttp($this->happyPathResponder());
+		$transport = $this->transport($jmap, ['acc_folder_sent' => 'Sent Archive']);
+
+		$this->invokeResolveMailboxesAndIdentities($transport, $jmap);
+
+		// calls[0]/[1] = role query+get, calls[2]/[3] = the override's own name query+get
+		$this->assertSame('Mailbox/query', $jmap->calls[2][0]);
+		$this->assertSame(['name' => 'Sent Archive'], $jmap->calls[2][1]['filter'] ?? null);
+		$this->assertSame(50, $jmap->calls[2][1]['limit'] ?? null,
+			"a name search is a substring match server-side - must stay bounded regardless of how many folders share the substring");
+		$this->assertSame('Mailbox/get', $jmap->calls[3][0]);
 	}
 
 	/**

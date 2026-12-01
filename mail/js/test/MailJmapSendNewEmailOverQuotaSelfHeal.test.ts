@@ -42,7 +42,10 @@ function createFakeApp() : MailApp
 function resolveComposeContextStub(t : any) : any
 {
 	return {
-		Mailbox : {get : () => ({list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}]})},
+		Mailbox : {
+			query : () => ({$ref : () => undefined}),
+			get : () => ({list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}]}),
+		},
 		Identity : {get : () => ({list : [{id : 'stalwart-opaque-id', email : IDENTITY.email}]})},
 	};
 }

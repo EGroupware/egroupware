@@ -354,8 +354,43 @@ class Transport extends \Horde_Mail_Transport
 		// submission (interactive compose AND any other Api\Mailer caller - notifications,
 		// mail-merge, cron - since they all share this one method via smtpTransport()).
 		$sentOverride = $this->account->acc_folder_sent ?: null;
+
+		// Fetch only the mailboxes actually needed (bounded regardless of the account's total
+		// folder count), NOT every mailbox in the account - found live 2026-12-01, ticket #128961
+		// (Nordenham, jenlei01@nordenham.de): their account has 553 own folders, almost all with
+		// no role at all - the previous unconditional $jmap->mailbox->get() (Type::get()'s own
+		// $ids=null default -> "return everything") made Stalwart reject the whole call as
+		// "requestTooLarge" the moment an account has more mailboxes than its own maxObjectsInGet.
+		// Same class of bug as Mailbox::getMailboxId()'s own candidate-net fix (249d6bff93), just a
+		// DIFFERENT, unbounded Get call that one never touched - and this one affects every
+		// non-interactive JMAP-native send (notifications, mail-merge, cron), not just interactive
+		// Mail Compose (which has its own, client-side equivalent of this same fix in
+		// mail/js/jmap.ts's resolveComposeContext()). RFC 8621 S2.3's "hasAnyRole" filter condition
+		// returns only the handful of special-use mailboxes (Inbox/Sent/Drafts/Trash/Junk/...) no
+		// matter how many plain folders also exist (confirmed live: only 5 of jenlei01's 553
+		// mailboxes have a role).
+		$roleIds = $jmap->call('Mailbox/query', [
+			'accountId' => $jmap->accountId, 'filter' => ['hasAnyRole' => true],
+		])['ids'] ?? [];
+		$mailboxes = $jmap->call('Mailbox/get', [
+			'accountId' => $jmap->accountId, 'ids' => $roleIds, 'properties' => ['id', 'name', 'parentId', 'role'],
+		])['list'] ?? [];
+		if ($sentOverride !== null)
+		{
+			// $sentOverride is a plain folder NAME (acc_folder_sent), which "hasAnyRole" can't find
+			// - same bounded candidate-net + exact-match pattern Mailbox::getMailboxId() uses for a
+			// name lookup (see the loop below for why a name match still needs disambiguating
+			// against every candidate, not just the first one found)
+			$nameIds = $jmap->call('Mailbox/query', [
+				'accountId' => $jmap->accountId, 'filter' => ['name' => $sentOverride], 'limit' => 50,
+			])['ids'] ?? [];
+			$mailboxes = array_merge($mailboxes, $jmap->call('Mailbox/get', [
+				'accountId' => $jmap->accountId, 'ids' => $nameIds, 'properties' => ['id', 'name', 'parentId', 'role'],
+			])['list'] ?? []);
+		}
+
 		$drafts_id = $sent_by_role_id = $sent_by_name_top_level_id = $sent_by_name_nested_id = null;
-		foreach ($jmap->mailbox->get()['list'] ?? [] as $mailbox)
+		foreach ($mailboxes as $mailbox)
 		{
 			if (($mailbox['role'] ?? null) === 'drafts') $drafts_id = $mailbox['id'];
 			if (($mailbox['role'] ?? null) === 'sent') $sent_by_role_id = $mailbox['id'];

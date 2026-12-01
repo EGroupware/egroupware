@@ -63,7 +63,10 @@ function createFakeClient(opts : {
 			if (call === 1)
 			{
 				const t = {
-					Mailbox : {get : (_args : any) => ({list : [{id : 'drafts-id', role : 'drafts'}]})},
+					Mailbox : {
+						query : (_args : any) => ({$ref : (_path : string) => undefined}),
+						get : (_args : any) => ({list : [{id : 'drafts-id', role : 'drafts'}]}),
+					},
 					Identity : {get : (_args : any) => ({list : opts.identities ?? []})},
 				};
 				return [buildFn(t)];
@@ -158,7 +161,10 @@ describe("MailJmap.saveDraft() - first save (no existingEmailId)", () =>
 		const client = {
 			requestMany : async(buildFn : (t : any) => any) =>
 			{
-				const t = {Mailbox : {get : () => ({list : []})}, Identity : {get : () => ({list : []})}};
+				const t = {
+					Mailbox : {query : () => ({$ref : () => undefined}), get : () => ({list : []})},
+					Identity : {get : () => ({list : []})},
+				};
 				return [buildFn(t)];
 			},
 		};
