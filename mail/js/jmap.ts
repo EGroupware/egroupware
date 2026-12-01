@@ -4495,7 +4495,7 @@ export class MailJmap
 			return {
 				special: false,
 				html,
-				attachments: email.attachments || [],
+				attachments: MailJmap.resolveAttachments(email),
 				profileID: ref.profileID,
 				accountId,
 				isLocal: token.isLocal,
@@ -4709,8 +4709,16 @@ export class MailJmap
 			{
 				return null;
 			}
-			// see rowAccountId()'s own docblock
-			const args : any = {accountId: MailJmap.rowAccountId(token, ref.mailboxId), ids: [ref.emailId], properties: ['attachments']};
+			// see rowAccountId()'s own docblock. bodyStructure (alongside attachments) - ticket
+			// #128441 follow-up: this is the call that builds the REAL, downloadable attachment
+			// list (resolveJmapAttachmentsBlock() in app.ts just passes this straight through) -
+			// fetchBody()'s own resolveAttachments() call only fixed the "reveal the paperclip at
+			// all" gate, which without this would have shown an empty attachment list for exactly
+			// the message that gate now correctly reveals for.
+			const args : any = {
+				accountId: MailJmap.rowAccountId(token, ref.mailboxId), ids: [ref.emailId],
+				properties: ['attachments', 'bodyStructure'],
+			};
 			if (token.isLocal)
 			{
 				args.mailboxId = ref.mailboxId;
@@ -4720,7 +4728,7 @@ export class MailJmap
 				(await this.clients[ref.profileID].requestMany((t) => ({
 					emails: t.Email.get(args) as any,
 				})))[0].emails;
-			return (emails.list || [])[0]?.attachments || [];
+			return MailJmap.resolveAttachments((emails.list || [])[0]);
 		}
 		catch (e)
 		{
@@ -10275,6 +10283,63 @@ export class MailJmap
 	static hasRealAttachment(attachments? : any[]) : boolean
 	{
 		return (attachments || []).some((a) => MailJmap.isRealAttachmentPart(a));
+	}
+
+	/**
+	 * Ticket #128441 follow-up (2026-12-01, same reporter: "funktioniert bei PDFs, nicht aber bei
+	 * Bildern" - works for PDFs, not images): Stalwart's own `Email.attachments` (RFC 8621 S4.1.6)
+	 * doesn't just mis-flag `hasAttachment` for an inline part the way the original PDF case did -
+	 * for an inline IMAGE with no Content-ID, it omits the part from `attachments` ENTIRELY, even
+	 * though `bodyStructure` lists it correctly (confirmed live: imported a synthetic multipart/mixed
+	 * message - empty text/plain, inline image/jpeg with a filename and no cid, trailing text/plain -
+	 * into a real Stalwart test account; `bodyStructure.subParts` has the image, `attachments` comes
+	 * back `[]`). The original fix's `hasRealAttachment()` can only re-classify a part Stalwart
+	 * already HANDED to the client in `attachments` - it has nothing to work with here.
+	 *
+	 * Derives the same list directly from `bodyStructure` instead of trusting Stalwart's own
+	 * computation of `attachments`, merged as a pure superset (anything already in Stalwart's own
+	 * list survives unchanged, keyed by partId to avoid a duplicate - a server that already gets a
+	 * given message right loses nothing).
+	 *
+	 * Deliberately does NOT reuse isRealAttachmentPart()'s own name-OR-size-16-bytes fallback here,
+	 * and does NOT try to exclude whatever Stalwart's own textBody/htmlBody lists (both found live,
+	 * testing THIS exact fix against the same synthetic repro): for a flat multipart/mixed message
+	 * with no multipart/alternative wrapper (exactly Apple Mail's own shape - plain text/plain,
+	 * inline part, plain text/plain, no nesting), Stalwart's textBody/htmlBody each listed ALL THREE
+	 * sibling parts, the inline image included - so "is this part in textBody/htmlBody" can't
+	 * distinguish real body text from a real attachment for this shape, the whole reason this
+	 * bug exists in the first place. Requiring a `name` unconditionally is what actually
+	 * distinguishes them instead: an ordinary body/signature text part has no name REGARDLESS of its
+	 * size, while every real attachment this method has ever needed to recover for ANY reporter has
+	 * had one (a genuinely nameless real attachment is Stalwart's own `attachments` list's problem to
+	 * solve, same as the "nameless but real" case isRealAttachmentPart()'s OWN size fallback already
+	 * exists for there - that list is pre-filtered down to non-body parts by Stalwart already, this
+	 * raw bodyStructure walk is not, so the same size-alone signal isn't safe to reuse here: an
+	 * ordinary multi-paragraph body easily exceeds 16 bytes too).
+	 *
+	 * @param email RFC 8621 Email object with bodyStructure/attachments already fetched
+	 *  (MailJmap.fetchBody()'s own Email/get call already asks for both)
+	 */
+	private static resolveAttachments(email : any) : any[]
+	{
+		const byPartId = new Map<string, any>((email?.attachments || []).map((a : any) => [a.partId, a]));
+		const walk = (part : any) : void =>
+		{
+			if (!part) return;
+			if (Array.isArray(part.subParts) && part.subParts.length)
+			{
+				part.subParts.forEach(walk);
+				return;
+			}
+			const isCidImage = part.cid && /^image\//i.test(part.type || '');
+			if (part.partId !== null && part.partId !== undefined && !!part.name &&
+				(!isCidImage || part.disposition === 'attachment') && !byPartId.has(part.partId))
+			{
+				byPartId.set(part.partId, part);
+			}
+		};
+		walk(email?.bodyStructure);
+		return Array.from(byPartId.values());
 	}
 
 	/**
