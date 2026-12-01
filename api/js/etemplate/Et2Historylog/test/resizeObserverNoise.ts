@@ -7,7 +7,8 @@
  * at random without this.  (Observed here as roughly one run in three.)
  *
  * The same suppression is inline in `Et2Datagrid/test/Et2Datagrid.test.ts`; this is the same thing
- * factored out for the history-log tests, which render a real datagrid for the same reason.
+ * factored out for other test files that render a real datagrid, such as the history-log tests and
+ * the nextmatch filter-drawer test.
  *
  * The ResizeObserver stub only works because @lit-labs/virtualizer captured the real
  * `window.ResizeObserver` when its module was imported, long before this runs - so the virtualizer

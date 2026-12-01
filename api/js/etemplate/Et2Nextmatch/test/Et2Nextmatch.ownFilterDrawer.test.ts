@@ -10,6 +10,7 @@ import {Et2Nextmatch} from "../Et2Nextmatch";
 // Et2Nextmatch only uses it as a type; etemplate2.ts is what registers it in the real page
 import "../../Et2Filterbox/Et2Filterbox";
 import type {Et2Datagrid} from "../../Et2Datagrid/Et2Datagrid";
+import {restoreResizeObserverNoise, silenceResizeObserverNoise} from "../../Et2Historylog/test/resizeObserverNoise";
 
 /**
  * Contract under test: where a nextmatch's filterbox goes, and how it is opened.
@@ -29,6 +30,11 @@ import type {Et2Datagrid} from "../../Et2Datagrid/Et2Datagrid";
  *
  * Pass criteria are the filterbox's parent, the datagrid's `filterAction` / `filterActive` and the
  * drawer's `open`.
+ *
+ * The nextmatch renders a real datagrid, whose virtualizer trips the benign "ResizeObserver loop
+ * completed with undelivered notifications" error once while it first sizes its rows (seen in
+ * Firefox only, a few runs in a hundred).  It is silenced for the whole file, as it is for the
+ * other tests that render a real datagrid.
  */
 
 const egwStub = {
@@ -90,6 +96,9 @@ const clearActionOf = (el : Et2Nextmatch) =>
 describe("Et2Nextmatch own filter drawer", () =>
 {
 	let container : HTMLElement;
+
+	before(() => silenceResizeObserverNoise());
+	after(() => restoreResizeObserverNoise());
 
 	beforeEach(() =>
 	{
