@@ -305,6 +305,50 @@ describe("Et2Customfields webcomponents", () =>
 	});
 
 	/**
+	 * Contract: a customfield's length sizes its input box, beside the label column.  The widget
+	 * also holds the label, so sizing the widget itself let the label take the whole length and
+	 * left the input a sliver as wide as its own padding.
+	 * Setup: render a labelled text customfield with a length of 12, and one without a length, with
+	 * labels kept beside their inputs the way an edit dialog's layout keeps them (that rule lives in
+	 * the theme stylesheet, which the test page does not load).
+	 * Pass: the sized input box is the length wide, beside its label, and the unsized one still takes
+	 * the rest of the row.
+	 */
+	it("gives a customfield's length to its input box, not to its label", async() =>
+	{
+		const wrapper = await fixture<HTMLElement>(html`
+			<div>
+				<style>
+					.cf-length-test .et2-label-fixed::part(form-control) {
+						flex-wrap: nowrap;
+					}
+				</style>
+				<et2-customfields class="cf-length-test" style="width: 60em"></et2-customfields>
+			</div>
+		`);
+		const element = wrapper.querySelector("et2-customfields") as any;
+		element.customfields = {
+			cf_vat: {label: "VAT ID", type: "text", rows: 1, len: 12},
+			cf_mail: {label: "Invoice email", type: "text", rows: 1}
+		};
+		element.fields = {cf_vat: true, cf_mail: true};
+		await element.updateComplete;
+
+		const sized = element.querySelector("[data-field='cf_vat'] > *") as any;
+		const unsized = element.querySelector("[data-field='cf_mail'] > *") as any;
+		await sized.updateComplete;
+		await unsized.updateComplete;
+		const em = parseFloat(getComputedStyle(sized).fontSize);
+		const sizedInput = sized.shadowRoot.querySelector("[part~='form-control-input']").getBoundingClientRect();
+		const unsizedInput = unsized.shadowRoot.querySelector("[part~='form-control-input']").getBoundingClientRect();
+		const sizedLabel = sized.shadowRoot.querySelector("[part~='form-control-label']").getBoundingClientRect();
+
+		assert.isAtMost(sizedLabel.right, sizedInput.left + 1, "the label should stay beside the input");
+		assert.approximately(sizedInput.width / em, 12, 0.5, "the input box should be as wide as the field's length");
+		assert.isAbove(unsizedInput.width, sizedInput.width * 2, "a field without a length still fills its row");
+	});
+
+	/**
 	 * Contract: a multi-line text customfield gets the AI assistant offered around it, the way the
 	 * legacy widget wrapped one - et2-ai works on whatever is slotted into it, so the textarea has
 	 * to be its child.  A single-line one, and an editor that carries its own tools, do not.

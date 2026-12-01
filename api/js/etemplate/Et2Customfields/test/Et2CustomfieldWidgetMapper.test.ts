@@ -1,5 +1,6 @@
 import {assert} from "@open-wc/testing";
 import {
+	CUSTOMFIELD_CONTROL_WIDTH,
 	isAllowedCustomfieldFilter,
 	mapCustomfieldToWidget,
 	mapCustomfieldToWidgets,
@@ -69,7 +70,7 @@ describe("Et2CustomfieldWidgetMapper", () =>
 			id: "#cf_text",
 			value: "Value",
 			maxlength: 40,
-			width: "40em"
+			[CUSTOMFIELD_CONTROL_WIDTH]: "40em"
 		});
 
 		const readonly = mapCustomfieldToWidget("cf_text", {type: "text", rows: 1}, "Value", {
