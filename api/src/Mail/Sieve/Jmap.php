@@ -264,7 +264,11 @@ class Jmap implements Connection
 				{
 					throw $e;
 				}
-				error_log(__METHOD__."('$scriptname') upload answered 401, retry $try of ".(self::UPLOAD_401_TRIES-1));
+				// the same token failed all 4 tries on 6 of 13 forward accounts at stiftung-innovation.de 2026-11-30 (a manual
+				// retry minutes later worked), so from the second retry on get new credentials, if the client can
+				$refreshed = $try > 1 && $this->jmap->refreshAuthentication();
+				error_log(__METHOD__."('$scriptname') upload answered 401, retry $try of ".(self::UPLOAD_401_TRIES-1).
+					($refreshed ? ' with new credentials' : ''));
 				usleep(static::$upload_401_delay_us * $try);
 			}
 		}
