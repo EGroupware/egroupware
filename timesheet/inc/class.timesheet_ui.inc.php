@@ -545,7 +545,8 @@ class timesheet_ui extends timesheet_bo
 			$etpl->setElementAttribute('ts_owner', 'type', 'et2-select-account');
 			$etpl->setElementAttribute('ts_owner', 'accountType', 'accounts');
 		}
-		$sel_options['ts_status']  = $this->get_status_labels($only_admin_edit);
+		// an entry only an admin may edit is shown read-only, with its admin-only status
+		$sel_options['ts_status']  = $only_admin_edit ? $this->get_status_labels(true) : $this->status_options();
 		if($this->config_data['history'] && $content['ts_status'] == self::DELETED_STATUS)
 		{
 			$sel_options['ts_status'][self::DELETED_STATUS] = 'Deleted';
@@ -1241,9 +1242,16 @@ class timesheet_ui extends timesheet_bo
 				'icon' => 'apply',
 				'caption' => 'Modify status',
 				'group' => $group,
-				'children' => $this->get_status_labels(),
+				// admin-only statuses are shown, but disabled for non-admins
+				'children' => array_map(static fn($option) => is_array($option) ? [
+					'caption' => $option['label'],
+					'enabled' => false,
+					'hint'    => $option['title'],
+				] : $option, $this->status_options()),
 				'prefix' => 'to_status_',
 				'enabled' => (bool)$this->get_status_labels(),
+				// an entry in an admin-only status cannot be edited, so neither can its status
+				'disableClass' => 'rowNoEdit',
 				'onExecute' => 'javaScript:app.timesheet.ajax_action',
 			),
 		);
