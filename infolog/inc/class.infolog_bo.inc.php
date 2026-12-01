@@ -480,7 +480,7 @@ class infolog_bo
 			(!!($grants[$owner] & $required_rights) ||
 				$this->is_responsible($info,$user) &&	// implicite rights for responsible user(s) and his memberships
 				($required_rights == Acl::READ || $required_rights == Acl::ADD || $implicit_edit && $required_rights == Acl::EDIT)) &&
-			($info['info_access'] == 'public' || !!($this->grants[$user] & Acl::PRIVAT));
+			($info['info_access'] == 'public' || !!($grants[$owner] & Acl::PRIVAT));
 	}
 
 	/**
