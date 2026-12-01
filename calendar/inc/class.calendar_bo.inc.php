@@ -1255,8 +1255,17 @@ class calendar_bo
 
 		// unset exceptions, as we need to add them as recurrence too, but marked as exception
 		unset($event['recur_exception']);
+		$rrule_event = $event;
+		if($event['whole_day'])
+		{
+			// A whole-day event is on a date, not at a time: recur from that date as it is, in server time.
+			// Converting the start as a point in time would move it, and the weekdays the event recurs on,
+			// to the day before or after whenever the timezone of the start is not the server timezone.
+			$rrule_event['start'] = new Api\DateTime($event['start']->format('Y-m-d 00:00:00'), Api\DateTime::$server_timezone);
+			$rrule_event['tzid'] = Api\DateTime::$server_timezone->getName();
+		}
 		// loop over all recurrences and insert them, if they are after $start
- 		$rrule = calendar_rrule::event2rrule($event, !$event['whole_day'], // true = we operate in usertime, like the rest of calendar_bo
+		$rrule = calendar_rrule::event2rrule($rrule_event, !$event['whole_day'], // true = we operate in usertime, like the rest of calendar_bo
 	                                                                       // For whole day events, just stay in server time.
 	                                                                       // Timed recurrences are defined in event timezone and converted to user timezone below.
 	                                         $event['whole_day'] ? Api\DateTime::$server_timezone->getName() : $event['tzid']
