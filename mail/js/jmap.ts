@@ -2345,7 +2345,7 @@ export class MailJmap
 			// request, the largest/slowest of this class of call (see getRootFolders()'s own
 			// comment for the full risk/evidence) - at least as exposed to the heartbeat race as
 			// any per-level fetch, likely more so for an account with many folders.
-			const [{mailboxes, allMailboxes}] = await client.requestMany((t) =>
+			const [{mailboxes, inboxMailbox}] = await client.requestMany((t) =>
 			{
 				const ids = t.Mailbox.query({
 					accountId: token.accountId,
@@ -2368,16 +2368,26 @@ export class MailJmap
 					// servers do (ticket #127461's own related finding: "Inbox and Trash can't be
 					// found in the import dialog's folder search") - the isSubscribed filter above
 					// would otherwise silently drop it from every getAllMailboxes() caller's folder
-					// search. Omitting "ids" fetches every mailbox regardless of that filter (RFC
-					// 8620 S5.1) in the SAME batched request/response as everything else here (no
-					// extra round trip), just to find Inbox if the filtered list excluded it -
-					// merged back in below. Inbox is a fixed UI anchor every account has and users
-					// always need to reach, so it's always included regardless of subscription
-					// state. Trash is deliberately NOT special-cased the same way (ralf,
-					// 2026-11-06): an unsubscribed Trash on a migrated account is a migration/
-					// provisioning bug to fix AT the migration, not something the folder picker
-					// should paper over.
-					result.allMailboxes = t.Mailbox.get({accountId: token.accountId});
+					// search. Inbox is a fixed UI anchor every account has and users always need to
+					// reach, so it's always included regardless of subscription state - merged back
+					// in below if the filtered list excluded it. Trash is deliberately NOT
+					// special-cased the same way (ralf, 2026-11-06): an unsubscribed Trash on a
+					// migrated account is a migration/provisioning bug to fix AT the migration, not
+					// something the folder picker should paper over.
+					//
+					// Found live 2026-12-01, ticket #128961 (Nordenham, jenlei01@nordenham.de, and a
+					// 612-mailbox reproduction account): this used to be an unconditional, unfiltered
+					// `Mailbox.get({accountId})` - "return every mailbox" - just to find Inbox among
+					// them, which Stalwart rejects outright as "requestTooLarge" once an account has
+					// more mailboxes than its own maxObjectsInGet. A role='inbox' filter is bounded to
+					// (at most) the one mailbox that actually has that role, regardless of how many
+					// other folders exist, in the SAME batched request/response as everything else
+					// here (no extra round trip).
+					const inboxIds = t.Mailbox.query({accountId: token.accountId, filter: {role: 'inbox'}});
+					result.inboxIds = inboxIds;
+					result.inboxMailbox = t.Mailbox.get({
+						accountId: token.accountId, ids: inboxIds.$ref('/ids'),
+					});
 				}
 				return result;
 			}, {retryIdempotentOnClose: true});
@@ -2385,7 +2395,7 @@ export class MailJmap
 			const list = mailboxes.list || [];
 			if (effectiveSubscribedOnly && !list.some((m : any) => m.role === 'inbox'))
 			{
-				const inbox = allMailboxes?.list?.find((m : any) => m.role === 'inbox');
+				const inbox = inboxMailbox?.list?.[0];
 				if (inbox) list.unshift(inbox);
 			}
 			return list;
@@ -8827,7 +8837,14 @@ export class MailJmap
 				// mailboxes (Inbox/Sent/Drafts/Trash/Junk/...) no matter how many plain folders also
 				// exist (confirmed live: only 5 of jenlei01's 553 mailboxes have a role).
 				const roleIds = t.Mailbox.query({accountId: token.accountId, filter: {hasAnyRole: true}});
+				// roleIds (and nameIds below) must stay properties of the returned object -
+				// jmap-jam's requestMany() only sends invocations it finds there, so dropping
+				// one leaves its own Mailbox/get's #ids back-reference dangling and Stalwart
+				// rejects the whole request ("missing field resultOf") - same gotcha
+				// getAllMailboxes()'s own `ids` property (a few hundred lines up) already has to
+				// guard against, found live 2026-12-01 testing THIS fix against a real account.
 				const queries : any = {
+					roleIds,
 					roleMailboxes: t.Mailbox.get({
 						accountId: token.accountId, ids: roleIds.$ref('/ids'),
 						properties: ['id', 'name', 'parentId', 'role'],
@@ -8846,6 +8863,7 @@ export class MailJmap
 					const nameIds = t.Mailbox.query({
 						accountId: token.accountId, filter: {name: token.sentFolder}, limit: 50,
 					});
+					queries.nameIds = nameIds;
 					queries.nameMailboxes = t.Mailbox.get({
 						accountId: token.accountId, ids: nameIds.$ref('/ids'),
 						properties: ['id', 'name', 'parentId', 'role'],
