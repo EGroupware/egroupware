@@ -316,11 +316,10 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 	 * sel_options['status'], the widgets of some fields in status-widgets.
 	 *
 	 * @param array $filters filters the client sends, record_id and appname are added
-	 * @param mixed $mode value of the nm_filter_validation server setting: 'enforce', 'report' or false, null to leave it unset
 	 * @param ?string $app app of the entry the history log is rendered for
 	 * @return string[] lines logged about the filters
 	 */
-	private function historyFilterLog(array $filters, $mode=null, string $app='api') : array
+	private function historyFilterLog(array $filters, string $app='api') : array
 	{
 		$record_id = 'phpunit-'.bin2hex(random_bytes(8));
 		$exec_id = $this->templateRequest(array(
@@ -336,7 +335,6 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 
 		$log = tempnam(sys_get_temp_dir(), 'history_report');
 		$old_log = ini_set('error_log', $log);
-		if ($mode !== null) $GLOBALS['egw_info']['server']['nm_filter_validation'] = $mode;
 		try
 		{
 			Nextmatch::ajax_get_rows($exec_id, array('start' => 0, 'num_rows' => 10),
@@ -344,7 +342,6 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 		}
 		finally
 		{
-			unset($GLOBALS['egw_info']['server']['nm_filter_validation']);
 			ini_set('error_log', (string)$old_log);
 			$lines = file($log, FILE_IGNORE_NEW_LINES) ?: array();
 			unlink($log);
@@ -364,7 +361,7 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 			'owner'   => (string)$GLOBALS['egw_info']['user']['account_id'],
 			'user_ts' => array('from' => '2026-01-01T00:00:00Z', 'to' => ''),
 		);
-		$lines = $this->historyFilterLog(array('search' => 'needle', 'col_filter' => $col_filter), 'enforce');
+		$lines = $this->historyFilterLog(array('search' => 'needle', 'col_filter' => $col_filter));
 
 		$this->assertSame(array(), $lines);
 		$this->assertSame($col_filter, self::$mock_get_rows_params['col_filter'] ?? null);
@@ -372,35 +369,17 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 	}
 
 	/**
-	 * Phase 1 of the rollout: a value failing its check is still passed on, and logged as "would
-	 * drop" in the same wording as the filters of a nextmatch.
+	 * Values failing their check do not reach get_rows and are logged, in the same wording as
+	 * the filters of a nextmatch.
 	 */
-	public function testHistoryFiltersWithInvalidValuesAreReportedButPassedOn()
-	{
-		$col_filter = array(
-			'status'  => array('De', 'bogus'),
-			'owner'   => 'x',
-			'user_ts' => array('from' => 'not a date'),
-		);
-		$lines = implode("\n", $this->historyFilterLog(array('col_filter' => $col_filter)));
-
-		$this->assertMatchesRegularExpression('/would drop: api\.historylog_test history_custom col_filter\[status\]=\["De","bogus"\]: not a status of this history log/', $lines);
-		$this->assertMatchesRegularExpression('/would drop: .* col_filter\[owner\]="x": not an account/', $lines);
-		$this->assertMatchesRegularExpression('/would drop: .* col_filter\[user_ts\]=\{"from":"not a date"\}: not a date/', $lines);
-		$this->assertSame($col_filter, self::$mock_get_rows_params['col_filter'] ?? null);
-	}
-
-	/**
-	 * When enforcing, values failing their check do not reach get_rows, valid ones do.
-	 */
-	public function testHistoryFiltersWithInvalidValuesAreDroppedWhenEnforcing()
+	public function testHistoryFiltersWithInvalidValuesAreDropped()
 	{
 		$lines = implode("\n", $this->historyFilterLog(array('col_filter' => array(
 			'status'  => array(array('De')),
 			'owner'   => array((string)$GLOBALS['egw_info']['user']['account_id'], '2147483647'),
 			'user_ts' => array('from' => '2026-01-01', 'evil' => '2026-01-02'),
 			'#phpunit_no_such_field' => '1',
-		)), 'enforce'));
+		))));
 
 		$this->assertMatchesRegularExpression('/dropped: .* col_filter\[status\]=\[\["De"\]\]: not a status/', $lines);
 		$this->assertMatchesRegularExpression('/dropped: .* col_filter\[owner\]=.*: not an account/', $lines);
@@ -431,7 +410,7 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 		$lines = $this->historyFilterLog(array('col_filter' => array(
 			'#'.$name => '1',
 			'status'  => '#'.$name,
-		)), 'enforce', $app);
+		)), $app);
 
 		$this->assertSame(array(), $lines);
 		$this->assertSame(array('#'.$name => '1', 'status' => '#'.$name), self::$mock_get_rows_params['col_filter'] ?? null);
@@ -439,7 +418,7 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 
 	/**
 	 * Columns the history log does not have, and another entry than the rendered one, are dropped
-	 * whatever the mode - and logged, so it shows up next to the values that would be dropped.
+	 * and logged like values failing their check.
 	 */
 	public function testHistoryDroppedFiltersAreLogged()
 	{
@@ -477,17 +456,5 @@ class HistoryLogTest extends Etemplate\WidgetBaseTest
 
 		$this->assertSame(array('status' => array('~file~'), 0 => 'cmd_parent IS NULL', 'cmd_account' => -5),
 			self::$mock_get_rows_params['col_filter'] ?? null);
-	}
-
-	/**
-	 * nm_filter_validation = false switches the value checks off, as for nextmatch filters.
-	 */
-	public function testHistoryFilterValidationCanBeSwitchedOff()
-	{
-		$col_filter = array('status' => 'bogus', 'owner' => 'x');
-		$lines = $this->historyFilterLog(array('col_filter' => $col_filter), false);
-
-		$this->assertSame(array(), $lines);
-		$this->assertSame($col_filter, self::$mock_get_rows_params['col_filter'] ?? null);
 	}
 }

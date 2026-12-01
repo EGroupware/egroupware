@@ -345,23 +345,17 @@ class calendar_uiviews extends calendar_ui
 	 * - filter "custom", row_id "row_id" and csv_export empty, which is what the views send
 	 * - anything else as the widget of calendar.filter for it, see self::templateFilterCheck()
 	 *
-	 * An invalid value, and anything else the client sent, is logged as "would drop" and sent as warning to
-	 * the console of the browser.  Depending on $GLOBALS['egw_info']['server']['nm_filter_validation']:
-	 * - "report" (default): everything is passed on, as the client sent it
-	 * - "enforce": only what is valid is passed on, an invalid date gives no events at all
-	 * - false: nothing is checked, everything is passed on
+	 * Only what is valid is passed on. An invalid value, and anything else the client sent, is dropped,
+	 * logged and sent as warning to the console of the browser; an invalid date gives no events at all.
 	 * get_rows, start and num_rows never come from the filters, a search only as a string, and order only if
 	 * it is a column name, as for a nextmatch.
 	 *
 	 * @param array $filters as sent by the client
 	 * @param array $queriedRange values for keys "start" and "num_rows", or "refresh" with row ids to fetch
-	 * @return array|null null if a date is invalid and validation is enforced
+	 * @return array|null null if a date is invalid
 	 */
 	protected static function viewsQuery(array $filters, array $queriedRange) : ?array
 	{
-		$mode = $GLOBALS['egw_info']['server']['nm_filter_validation'] ?? 'report';
-		$enforce = $mode === 'enforce';
-
 		// never from the client, as for a nextmatch
 		unset($filters['get_rows']);
 		// as for a nextmatch: a search has to be a string
@@ -375,102 +369,99 @@ class calendar_uiviews extends calendar_ui
 			$filters['col_filter'] = array_filter($filters['col_filter'], static fn($key) => !is_int($key), ARRAY_FILTER_USE_KEY);
 		}
 		$valid = $invalid = [];
-		if ($mode)
+		$is_ids = static fn($ids) => is_scalar($ids) || is_array($ids) && count(array_filter($ids, 'is_scalar')) === count($ids);
+		foreach($filters as $name => $value)
 		{
-			$is_ids = static fn($ids) => is_scalar($ids) || is_array($ids) && count(array_filter($ids, 'is_scalar')) === count($ids);
-			foreach($filters as $name => $value)
+			$reason = null;
+			switch($name)
 			{
-				$reason = null;
-				switch($name)
-				{
-					case 'startdate':
-					case 'enddate':
-						if (!is_scalar($value))
-						{
+				case 'startdate':
+				case 'enddate':
+					if (!is_scalar($value))
+					{
+						$reason = 'not a date';
+					}
+					elseif ((string)$value !== '')
+					{
+						try {
+							new Api\DateTime($value);
+						}
+						catch (\Exception $e) {
 							$reason = 'not a date';
 						}
-						elseif ((string)$value !== '')
+					}
+					break;
+				case 'status_filter':
+					if (!is_scalar($value) || (string)$value !== '' &&
+						!in_array((string)$value, array_column(calendar_ui::status_filter_options(), 'value'), true))
+					{
+						$reason = 'not an option of the status filter';
+					}
+					break;
+				case 'cat_id':
+					if (!empty($value)) $reason = self::invalidCategories($value);
+					break;
+				case 'col_filter':
+					foreach(is_array($value) ? $value : ['' => $value] as $col => $val)
+					{
+						if ($col === 'participant')
 						{
-							try {
-								new Api\DateTime($value);
-							}
-							catch (\Exception $e) {
-								$reason = 'not a date';
-							}
+							$col_reason = $is_ids($val) ? null : 'not a list of ids';
 						}
-						break;
-					case 'status_filter':
-						if (!is_scalar($value) || (string)$value !== '' &&
-							!in_array((string)$value, array_column(calendar_ui::status_filter_options(), 'value'), true))
+						elseif ($col === 'include_videocalls')
 						{
-							$reason = 'not an option of the status filter';
+							$col_reason = is_scalar($val) ? null : 'not a single value';
 						}
-						break;
-					case 'cat_id':
-						if (!empty($value)) $reason = self::invalidCategories($value);
-						break;
-					case 'col_filter':
-						foreach(is_array($value) ? $value : ['' => $value] as $col => $val)
+						else
 						{
-							if ($col === 'participant')
-							{
-								$col_reason = $is_ids($val) ? null : 'not a list of ids';
-							}
-							elseif ($col === 'include_videocalls')
-							{
-								$col_reason = is_scalar($val) ? null : 'not a single value';
-							}
-							else
-							{
-								$col_reason = self::templateFilterCheck("col_filter[$col]", $val);
-							}
-							if ($col_reason)
-							{
-								$invalid["col_filter[$col]"] = [$val, $col_reason];
-							}
-							else
-							{
-								$valid['col_filter'][$col] = $val;
-							}
+							$col_reason = self::templateFilterCheck("col_filter[$col]", $val);
 						}
-						continue 2;
-					case 'selected_owners':
-						if (!$is_ids($value)) $reason = 'not a list of ids';
-						break;
-					case 'order':
-						if (!in_array($value, ['', 'participants', 'categories'], true)) $reason = 'not an order of the views';
-						break;
-					case 'filter':
-						if ($value !== 'custom') $reason = 'the views only use "custom"';
-						break;
-					case 'row_id':
-						if ($value !== 'row_id') $reason = 'the views only use "row_id"';
-						break;
-					case 'csv_export':
-						if (!empty($value)) $reason = 'the views do not export';
-						break;
-					default:
-						// another filter of calendar.filter, eg. one added to a customised template
-						$reason = self::templateFilterCheck($name, $value);
-						break;
-				}
-				if ($reason)
-				{
-					$invalid[$name] = [$value, $reason];
-				}
-				else
-				{
-					$valid[$name] = $value;
-				}
+						if ($col_reason)
+						{
+							$invalid["col_filter[$col]"] = [$val, $col_reason];
+						}
+						else
+						{
+							$valid['col_filter'][$col] = $val;
+						}
+					}
+					continue 2;
+				case 'selected_owners':
+					if (!$is_ids($value)) $reason = 'not a list of ids';
+					break;
+				case 'order':
+					if (!in_array($value, ['', 'participants', 'categories'], true)) $reason = 'not an order of the views';
+					break;
+				case 'filter':
+					if ($value !== 'custom') $reason = 'the views only use "custom"';
+					break;
+				case 'row_id':
+					if ($value !== 'row_id') $reason = 'the views only use "row_id"';
+					break;
+				case 'csv_export':
+					if (!empty($value)) $reason = 'the views do not export';
+					break;
+				default:
+					// another filter of calendar.filter, eg. one added to a customised template
+					$reason = self::templateFilterCheck($name, $value);
+					break;
 			}
-			self::logInvalidFilters($invalid, $enforce);
-
-			if ($enforce && (isset($invalid['startdate']) || isset($invalid['enddate'])))
+			if ($reason)
 			{
-				return null;
+				$invalid[$name] = [$value, $reason];
+			}
+			else
+			{
+				$valid[$name] = $value;
 			}
 		}
-		$query = $enforce ? $valid : $filters;
+		self::logInvalidFilters($invalid);
+
+		if (isset($invalid['startdate']) || isset($invalid['enddate']))
+		{
+			return null;
+		}
+		$query = $valid;
 		$query['filter'] = $query['filter'] ?? 'custom';
 		$query['row_id'] = $query['row_id'] ?? 'row_id';
 
@@ -744,18 +735,17 @@ class calendar_uiviews extends calendar_ui
 	}
 
 	/**
-	 * Log filters of the views, which are invalid, to the PHP error-log and as warning to the console of the browser
+	 * Log filters of the views, which are invalid and therefore dropped, to the PHP error-log and as warning to the console of the browser
 	 *
 	 * Same lines as for the filters of a nextmatch, so both can be found the same way.
 	 *
 	 * @param array[] $invalid name => [value as sent, why it is invalid]
-	 * @param bool $enforce true: they are dropped, false: they are passed on nevertheless
 	 */
-	protected static function logInvalidFilters(array $invalid, bool $enforce) : void
+	protected static function logInvalidFilters(array $invalid) : void
 	{
 		foreach($invalid as $name => [$value, $reason])
 		{
-			$line = 'Nextmatch filter validation '.($enforce ? 'dropped' : 'would drop').": calendar.filter calendar $name=".
+			$line = "Nextmatch filter validation dropped: calendar.filter calendar $name=".
 				substr(json_encode($value), 0, 100).": $reason";
 			error_log($line);
 			Api\Json\Response::get()->apply('egw.debug', ['warn', $line]);

@@ -223,10 +223,8 @@ class HistoryLog extends Etemplate\Widget
 	 *  - record_id, appname: always replaced by the entry the history log was rendered for
 	 *  - column filters the app set in the content, other than the ones above: always kept as set
 	 *
-	 * Like the filters of a nextmatch (see Nextmatch::validate()), what happens to a value
-	 * failing its check depends on $GLOBALS['egw_info']['server']['nm_filter_validation']:
-	 * 'report' (default) passes it on and logs it as "would drop", 'enforce' drops and logs it,
-	 * false checks nothing.  Keys which are not allowed at all are always dropped.
+	 * Like the filters of a nextmatch (see Nextmatch::validate()), a value failing its check is
+	 * dropped and logged, as are keys which are not allowed at all.
 	 *
 	 * @param string $cname current namespace
 	 * @param array $expand values for keys 'c', 'row', 'c_', 'row_', 'cont'
@@ -248,9 +246,6 @@ class HistoryLog extends Etemplate\Widget
 		$request_content = is_object(self::$request) ? (array)self::$request->content : array();
 		$content_value = self::get_array($request_content, $form_name);
 		if (!is_array($content_value)) $content_value = array();
-
-		$mode = $GLOBALS['egw_info']['server']['nm_filter_validation'] ?? 'report';
-		$enforce = $mode === 'enforce';
 
 		// Which record's history this is, taken from the server's own content rather than from
 		// whatever the client sent - see self::$server_authoritative.  Their presence in the
@@ -277,15 +272,12 @@ class HistoryLog extends Etemplate\Widget
 		}
 		// The client sends what it was rendered with, so anything else is somebody trying
 		// another entry - or content the app changed without rendering the history log again.
-		if ($mode)
+		foreach($scope as $filter_key => $server_value)
 		{
-			foreach($scope as $filter_key => $server_value)
+			if ((string)$value[$filter_key] !== (string)$server_value)
 			{
-				if ((string)$value[$filter_key] !== (string)$server_value)
-				{
-					self::logRejected($form_name, $filter_key, $value[$filter_key],
-						'replaced by '.json_encode($server_value).', the entry the history log was rendered for', true);
-				}
+				self::logRejected($form_name, $filter_key, $value[$filter_key],
+					'replaced by '.json_encode($server_value).', the entry the history log was rendered for');
 			}
 		}
 		$app = $scope['appname'] ?? (($content_value['app'] ?? '') ?: ($GLOBALS['egw_info']['flags']['currentapp'] ?? null));
@@ -310,24 +302,21 @@ class HistoryLog extends Etemplate\Widget
 					}
 					if (isset(self::$allowed_col_filters[$column]))
 					{
-						$reason = $mode ? $this->{self::$allowed_col_filters[$column]}($val, $form_name, $content_value, $app) : null;
+						$reason = $this->{self::$allowed_col_filters[$column]}($val, $form_name, $content_value, $app);
 					}
 					elseif ($column[0] === '#')
 					{
-						$reason = $mode ? self::checkCustomfieldFilter($column, $val, $app) : null;
+						$reason = self::checkCustomfieldFilter($column, $val, $app);
 					}
 					else
 					{
-						if ($mode)
-						{
-							self::logRejected($form_name, "col_filter[$column]", $val, 'not a column of the history log', true);
-						}
+						self::logRejected($form_name, "col_filter[$column]", $val, 'not a column of the history log');
 						continue;
 					}
 					if (isset($reason))
 					{
-						self::logRejected($form_name, "col_filter[$column]", $val, $reason, $enforce);
-						if ($enforce) continue;
+						self::logRejected($form_name, "col_filter[$column]", $val, $reason);
+						continue;
 					}
 					$col_filter[$column] = $val;
 				}
@@ -478,7 +467,7 @@ class HistoryLog extends Etemplate\Widget
 	}
 
 	/**
-	 * Log a filter value failing its check
+	 * Log a filter value failing its check, which is therefore not passed on
 	 *
 	 * Same wording, log destination and browser-console warning as
 	 * Nextmatch::logUnvalidatedFilters(), so the findings of nextmatches and history logs can be
@@ -488,21 +477,19 @@ class HistoryLog extends Etemplate\Widget
 	 * @param string $filter name of the filter relative to the history log, eg. "col_filter[owner]"
 	 * @param mixed $val value the client sent
 	 * @param string $reason why it is not valid
-	 * @param bool $dropped true: it is not passed on, false: it is passed on nevertheless
 	 */
-	protected static function logRejected(string $form_name, string $filter, $val, string $reason, bool $dropped) : void
+	protected static function logRejected(string $form_name, string $filter, $val, string $reason) : void
 	{
 		static $logged = [];
-		$log_file = $GLOBALS['egw_info']['server']['nm_filter_validation_report'] ?? null;
 		$template = is_object(self::$request) ? (self::$request->template['name'] ?? '') : '';
-		$line = 'Nextmatch filter validation '.($dropped ? 'dropped' : 'would drop').": $template $form_name $filter=".
+		$line = "Nextmatch filter validation dropped: $template $form_name $filter=".
 			substr(json_encode($val), 0, 100).": $reason";
 		if (isset($logged[$line]))
 		{
 			return;
 		}
 		$logged[$line] = true;
-		is_string($log_file) ? error_log(date('c ').$line."\n", 3, $log_file) : error_log($line);
+		error_log($line);
 
 		if (Api\Json\Response::isJSONResponse())
 		{

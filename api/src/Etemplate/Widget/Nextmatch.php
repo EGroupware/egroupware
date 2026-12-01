@@ -1804,33 +1804,24 @@ class Nextmatch extends Etemplate\Widget
 		unset($value['nm_col_preference']);
 
 		// A filter is valid if a widget of this nextmatch validates it, the application registered
-		// it as extra attribute, or it is what the nextmatch was rendered with. What happens with
-		// the others depends on $GLOBALS['egw_info']['server']['nm_filter_validation']:
-		// - 'report' (default): they are passed on as before, and logged as "would drop"
-		// - 'enforce': they are dropped and logged
-		// - false: nothing is checked
-		$mode = $GLOBALS['egw_info']['server']['nm_filter_validation'] ?? 'report';
-		$enforce = $mode === 'enforce';
-		$report = !empty($GLOBALS['egw_info']['server']['nm_filter_validation_report']);
+		// it as extra attribute, or it is what the nextmatch was rendered with. The others are
+		// dropped and logged.
 		$rejected = $accepted = [];
 		$failed = false;
-		if ($mode || $report)
+		try
 		{
-			try
-			{
-				$rejected = $this->unvalidatedFilters($form_name, $content, $value, (array)$content_value, $accepted);
-			}
-			catch(\Throwable $e)
-			{
-				// without knowing which filters are valid, none but the registered ones is passed on
-				error_log(__METHOD__."() validating the filters of $form_name failed: ".$e->getMessage());
-				$failed = true;
-			}
+			$rejected = $this->unvalidatedFilters($form_name, $content, $value, (array)$content_value, $accepted);
+		}
+		catch(\Throwable $e)
+		{
+			// without knowing which filters are valid, none but the registered ones is passed on
+			error_log(__METHOD__."() validating the filters of $form_name failed: ".$e->getMessage());
+			$failed = true;
 		}
 		$extra_attributes = $content_value['extra_attributes'] ?? [];
-		$dropped = static function(string $name, $val) use ($enforce, $failed, $rejected, $extra_attributes) : bool
+		$dropped = static function(string $name, $val) use ($failed, $rejected, $extra_attributes) : bool
 		{
-			if (!$enforce || self::isEmptyFilter($val) || in_array($name, $extra_attributes, true))
+			if (self::isEmptyFilter($val) || in_array($name, $extra_attributes, true))
 			{
 				return false;
 			}
@@ -1881,17 +1872,14 @@ class Nextmatch extends Etemplate\Widget
 		}
 
 		// a filter only this application has is passed on too, if a widget of the filter-template accepted it
-		if ($mode)
+		foreach($accepted as $name => $val)
 		{
-			foreach($accepted as $name => $val)
+			if (!str_contains($name, '[') && !array_key_exists($name, $validated[$form_name] ?? []))
 			{
-				if (!str_contains($name, '[') && !array_key_exists($name, $validated[$form_name] ?? []))
-				{
-					$validated[$form_name][$name] = $val;
-				}
+				$validated[$form_name][$name] = $val;
 			}
 		}
-		$this->logUnvalidatedFilters($form_name, $value, (array)$content_value, $rejected, $enforce, $report);
+		$this->logUnvalidatedFilters($form_name, $value, (array)$content_value, $rejected);
 	}
 
 	/**
@@ -1908,54 +1896,38 @@ class Nextmatch extends Etemplate\Widget
 		'num_rows', 'start'];
 
 	/**
-	 * Log the filters the client sent, which no widget of this nextmatch validates
+	 * Log the filters validate() dropped, because no widget of this nextmatch validates them
 	 *
-	 * A standard filter or col_filter is always logged: as "dropped" if validate() did not pass
-	 * it on, as "would drop" if it only reports. It is written to the PHP error-log and, for a
-	 * JSON request, as warning to the console of the browser, so it can be seen without access
-	 * to the server.
-	 *
-	 * Setting $GLOBALS['egw_info']['server']['nm_filter_validation_report'] in header.inc.php
-	 * also logs the filters which are not passed on anyway, and - given the path of a file instead
-	 * of true - appends to that file instead of the PHP error-log. As the server settings are
-	 * kept in the session, it only applies to sessions started after it was set. Each finding is
-	 * logged once per request.
+	 * These are the standard filters and each col_filter. They are written to the PHP error-log
+	 * and, for a JSON request, sent as warning to the console of the browser, so they can be seen
+	 * without access to the server. Each one is logged once per request.
 	 *
 	 * @param string $form_name full name of this nextmatch
 	 * @param array $value value the client sent for this nextmatch
 	 * @param array $content_value settings this nextmatch was rendered with
 	 * @param string[] $rejected filter name relative to the nextmatch => why no widget validates it
-	 * @param bool $enforce true: the filters validate() passes on were dropped, false: they are passed on nevertheless
-	 * @param bool $report true: also log the filters which are not passed on anyway
 	 */
-	protected function logUnvalidatedFilters(string $form_name, array $value, array $content_value, array $rejected, bool $enforce, bool $report) : void
+	protected function logUnvalidatedFilters(string $form_name, array $value, array $content_value, array $rejected) : void
 	{
 		static $logged = [];
-		$log_file = $GLOBALS['egw_info']['server']['nm_filter_validation_report'] ?? null;
-		$passed_on = array_merge(self::STANDARD_FILTERS, ['startdate', 'enddate']);
 		$template = $content_value['template'] ?? $this->attrs['template'] ?? '';
 		foreach($rejected as $filter => $reason)
 		{
 			// filters validate() decides about: the standard ones and each col_filter
-			$decided = str_starts_with($filter, 'col_filter[') || in_array($filter, self::STANDARD_FILTERS, true);
-			if (!$decided && !$report)
+			if (!str_starts_with($filter, 'col_filter[') && !in_array($filter, self::STANDARD_FILTERS, true))
 			{
 				continue;
 			}
-			if (!str_contains($filter, '[') && !in_array($filter, $passed_on, true))
-			{
-				$reason .= ', and it is not passed on to get_rows';
-			}
-			$line = 'Nextmatch filter validation '.(!$decided ? 'report' : ($enforce ? 'dropped' : 'would drop')).": $template $form_name $filter=".
+			$line = "Nextmatch filter validation dropped: $template $form_name $filter=".
 				substr(json_encode(self::get_array($value, $filter)), 0, 100).": $reason";
 			if (isset($logged[$line]))
 			{
 				continue;
 			}
 			$logged[$line] = true;
-			is_string($log_file) ? error_log(date('c ').$line."\n", 3, $log_file) : error_log($line);
+			error_log($line);
 
-			if ($decided && Api\Json\Response::isJSONResponse())
+			if (Api\Json\Response::isJSONResponse())
 			{
 				Api\Json\Response::get()->apply('egw.debug', ['warn', $line]);
 			}

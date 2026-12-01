@@ -25,14 +25,13 @@ require_once realpath(__DIR__.'/../../api/tests/Etemplate/WidgetBaseTest.php');
  *
  * PASS CRITERIA
  * What the views send with valid values passes unchanged and is not logged.  An invalid value of each
- * filter, and anything the views do not send, is logged as "would drop" and sent as warning to the
- * browser, but passed on, unless validation is enforced: then only what is valid is passed on.
+ * filter, and anything the views do not send, is dropped, logged and sent as warning to the browser:
+ * only what is valid is passed on.
  */
 class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 {
 	protected function tearDown() : void
 	{
-		unset($GLOBALS['egw_info']['server']['nm_filter_validation']);
 		self::useFilterTemplate('calendar.filter');
 		parent::tearDown();
 	}
@@ -79,14 +78,12 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 	 * Call calendar_uiviews::viewsQuery()
 	 *
 	 * @param array $filters as sent by the client
-	 * @param mixed $mode value of the nm_filter_validation server setting, null to leave it unset
 	 * @param array $range queried range
 	 * @param ?string &$lines on return the lines logged about the filters
 	 * @return array|null query for get_rows
 	 */
-	private function viewsQuery(array $filters, $mode=null, array $range=['start' => 0, 'num_rows' => 400], ?string &$lines=null) : ?array
+	private function viewsQuery(array $filters, array $range=['start' => 0, 'num_rows' => 400], ?string &$lines=null) : ?array
 	{
-		if ($mode !== null) $GLOBALS['egw_info']['server']['nm_filter_validation'] = $mode;
 		$this->ajax_response->initResponseArray();
 
 		$log = tempnam(sys_get_temp_dir(), 'cal_filters');
@@ -127,7 +124,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 				'col_filter' => ['participant' => ['0', 'r1'], 'include_videocalls' => true], 'cat_id' => ['0']]),
 		] as $filters)
 		{
-			$query = $this->viewsQuery($filters, null, ['start' => 0, 'num_rows' => 400], $lines);
+			$query = $this->viewsQuery($filters, ['start' => 0, 'num_rows' => 400], $lines);
 			$this->assertSame('', $lines);
 			$this->assertSame([], $this->warnings());
 			foreach($filters as $name => $value)
@@ -148,7 +145,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 		$this->assertContains('deleted', $values);
 		foreach($values as $value)
 		{
-			$this->viewsQuery(self::query(['status_filter' => $value]), null, ['start' => 0], $lines);
+			$this->viewsQuery(self::query(['status_filter' => $value]), ['start' => 0], $lines);
 			$this->assertSame('', $lines, $value);
 		}
 	}
@@ -165,16 +162,16 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 		}
 		foreach([[$offered[0]], array_slice($offered, 0, 2), ['0', $offered[0]], implode(',', array_slice($offered, 0, 2))] as $cat_id)
 		{
-			$this->viewsQuery(self::query(['cat_id' => $cat_id]), null, ['start' => 0], $lines);
+			$this->viewsQuery(self::query(['cat_id' => $cat_id]), ['start' => 0], $lines);
 			$this->assertSame('', $lines, json_encode($cat_id));
 		}
 	}
 
 	/**
-	 * An invalid value of each filter, and anything the views do not send, is logged as "would drop",
-	 * sent as warning to the browser and, as filters are only reported for now, still passed on.
+	 * An invalid value of each filter, and anything the views do not send, is logged as dropped and
+	 * sent as warning to the browser. With an invalid date among them there is no query at all.
 	 */
-	public function testInvalidFiltersAreReportedButPassedOn()
+	public function testInvalidFiltersAreLogged()
 	{
 		$filters = self::query([
 			'status_filter' => 'bogus',
@@ -187,20 +184,16 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 			'row_id'        => 'cal_owner',
 			'session_for'   => 'session_data',
 		]);
-		$query = $this->viewsQuery($filters, null, ['start' => 0], $lines);
+		$query = $this->viewsQuery($filters, ['start' => 0], $lines);
 
 		foreach(['status_filter="bogus"', 'filter="bogus"', 'startdate="not-a-date"', 'cat_id=["999999999"]',
 			'col_filter[participant]=[["nested"]]', 'col_filter[cal_owner]="5"', 'selected_owners=[["nested"]]',
 			'order="cal_title"', 'row_id="cal_owner"', 'session_for="session_data"'] as $filter)
 		{
-			$this->assertMatchesRegularExpression('/would drop: calendar\.filter calendar '.preg_quote($filter, '/').': /', $lines, $filter);
+			$this->assertMatchesRegularExpression('/dropped: calendar\.filter calendar '.preg_quote($filter, '/').': /', $lines, $filter);
 		}
 		$this->assertCount(10, $this->warnings(), 'each invalid filter is a warning in the console of the browser');
-
-		foreach(['status_filter', 'filter', 'startdate', 'cat_id', 'col_filter', 'selected_owners', 'order', 'row_id', 'session_for'] as $name)
-		{
-			$this->assertSame($filters[$name], $query[$name] ?? null, "$name must still be passed on");
-		}
+		$this->assertNull($query, 'an invalid date gives no query');
 	}
 
 	/**
@@ -210,11 +203,11 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 	 */
 	public function testOtherFilterOfTheTemplateIsCheckedByItsWidget()
 	{
-		$query = $this->viewsQuery(self::query(['search' => 'meeting']), null, ['start' => 0], $lines);
+		$query = $this->viewsQuery(self::query(['search' => 'meeting']), ['start' => 0], $lines);
 		$this->assertSame('', $lines);
 		$this->assertSame('meeting', $query['search']);
 
-		$query = $this->viewsQuery(self::query(['search' => ['meeting']]), null, ['start' => 0], $lines);
+		$query = $this->viewsQuery(self::query(['search' => ['meeting']]), ['start' => 0], $lines);
 		$this->assertArrayNotHasKey('search', $query);
 	}
 
@@ -230,7 +223,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 		try
 		{
 			$this->viewsQuery(self::query(['search' => 'meeting', 'col_filter' => ['participant' => ['5'], 'nowhere' => 'x']]),
-				null, ['start' => 0], $lines);
+				['start' => 0], $lines);
 			$this->assertNull($request->getValue(), 'no request must be left behind');
 		}
 		finally
@@ -263,7 +256,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 				'due'         => '2026-12-24',
 			]),
 		];
-		$query = $this->viewsQuery(self::query($valid), null, ['start' => 0], $lines);
+		$query = $this->viewsQuery(self::query($valid), ['start' => 0], $lines);
 		$this->assertSame('', $lines);
 		$this->assertSame($valid['col_filter'], $query['col_filter']);
 
@@ -280,7 +273,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 				'due'         => 'not-a-date',
 				'link'        => 'addressbook:1',
 			],
-		]), 'enforce', ['start' => 0], $lines);
+		]), ['start' => 0], $lines);
 		foreach([
 			'country="XX": not an option of et2-select-country',
 			'limit="ten": not a number',
@@ -303,9 +296,9 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 	}
 
 	/**
-	 * When enforcing, only what is valid reaches get_rows, and an invalid date gives no events at all.
+	 * Only what is valid reaches get_rows, and an invalid date gives no events at all.
 	 */
-	public function testEnforcingPassesOnlyValidFilters()
+	public function testOnlyValidFiltersArePassedOn()
 	{
 		$query = $this->viewsQuery(self::query([
 			'status_filter' => 'bogus',
@@ -313,7 +306,7 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 			'col_filter'    => ['participant' => ['5'], 'cal_owner' => '5'],
 			'row_id'        => 'cal_owner',
 			'session_for'   => 'session_data',
-		]), 'enforce', ['start' => 0], $lines);
+		]), ['start' => 0], $lines);
 
 		$this->assertMatchesRegularExpression('/dropped: calendar\.filter calendar status_filter="bogus"/', $lines);
 		foreach(['status_filter', 'cat_id', 'session_for'] as $name)
@@ -324,22 +317,11 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 		$this->assertSame('row_id', $query['row_id'], 'row_id is set server-side');
 		$this->assertSame('custom', $query['filter']);
 
-		$this->assertNull($this->viewsQuery(self::query(['enddate' => 'not-a-date']), 'enforce'));
+		$this->assertNull($this->viewsQuery(self::query(['enddate' => 'not-a-date'])));
 	}
 
 	/**
-	 * nm_filter_validation = false switches the check off: everything is passed on, nothing logged.
-	 */
-	public function testValidationCanBeSwitchedOff()
-	{
-		$query = $this->viewsQuery(self::query(['status_filter' => 'bogus', 'session_for' => 'x']), false, ['start' => 0], $lines);
-		$this->assertSame('', $lines);
-		$this->assertSame('bogus', $query['status_filter']);
-		$this->assertSame('x', $query['session_for']);
-	}
-
-	/**
-	 * Whatever the mode: get_rows, start and num_rows never come from the filters, integer keys of
+	 * get_rows, start and num_rows never come from the filters, integer keys of
 	 * col_filter are dropped, order has to be a column name, and a refresh filters by the row ids.
 	 */
 	public function testClientCanNotChooseCallbackRangeOrSqlFragments()
@@ -349,14 +331,14 @@ class ViewFilterValidationTest extends Etemplate\WidgetBaseTest
 			'start'      => 999,
 			'col_filter' => ['participant' => ['5'], 0 => '1=1'],
 			'order'      => 'cal_start; DROP TABLE x',
-		]), null, ['start' => 10, 'num_rows' => 20]);
+		]), ['start' => 10, 'num_rows' => 20]);
 		$this->assertArrayNotHasKey('get_rows', $query);
 		$this->assertSame(10, $query['start']);
 		$this->assertSame(20, $query['num_rows']);
 		$this->assertSame(['participant' => ['5']], $query['col_filter']);
 		$this->assertSame('', $query['order']);
 
-		$query = $this->viewsQuery(self::query(), null, ['refresh' => ['8319:1795370400']]);
+		$query = $this->viewsQuery(self::query(), ['refresh' => ['8319:1795370400']]);
 		$this->assertSame(['8319:1795370400'], $query['col_filter']['row_id']);
 		$this->assertSame('refresh', $query['csv_export']);
 	}
