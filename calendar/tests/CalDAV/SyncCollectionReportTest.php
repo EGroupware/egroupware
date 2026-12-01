@@ -70,6 +70,8 @@ class SyncCollectionReportTest extends CalDAVTest
 	 */
 	protected function createEvent(string $uid) : void
 	{
+		// removed in tearDownAfterClass(), also if deleting the test-user does not remove its events
+		self::trackUid($uid);
 		$ical = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n".
 			"DTSTART:20350101T100000Z\r\nDTEND:20350101T110000Z\r\n".
 			"DTSTAMP:20260727T100000Z\r\nSUMMARY:$uid\r\nUID:$uid\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";

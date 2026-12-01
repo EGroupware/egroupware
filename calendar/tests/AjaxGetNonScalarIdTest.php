@@ -48,7 +48,9 @@ class AjaxGetNonScalarIdTest extends LoggedInTest
 	{
 		if ($this->other_event_id)
 		{
-			$this->bo->delete($this->other_event_id, 0, true);
+			// calendar_boupdate::delete() refuses this event, as the session user may not read the
+			// private event of the other user - remove it from the storage directly
+			$this->bo->so->delete($this->other_event_id);
 		}
 		if ($this->other_account_id)
 		{
@@ -149,6 +151,8 @@ class AjaxGetNonScalarIdTest extends LoggedInTest
 		}
 		finally
 		{
+			$this->bo->delete($event_id, 0, true);
+			// again, the first call only marks the event as deleted
 			$this->bo->delete($event_id, 0, true);
 		}
 	}

@@ -392,22 +392,40 @@ abstract class CalDAVTest extends TestCase
 		$cal_ids = self::$tracked_cal_ids[$class] ?? [];
 		$uids = self::$tracked_uids[$class] ?? [];
 
+		// A test class using only the user configured in phpunit.xml never calls createUser(), so
+		// nothing has connected to the database: connect now, or the tracked events stay behind
+		if(($cal_ids || $uids) && (empty($GLOBALS['egw']) || empty($GLOBALS['egw']->db)))
+		{
+			try
+			{
+				self::getSetup()->loaddb();
+			}
+			catch (\Throwable $e)
+			{
+				fwrite(STDERR, static::class.': could not connect to the database to remove the events of this test: '.$e->getMessage()."\n");
+			}
+		}
 		if(!empty($GLOBALS['egw']) && !empty($GLOBALS['egw']->db))
 		{
 			$so = new \calendar_so();
-			foreach(array_unique($cal_ids) as $cal_id)
-			{
-				if((int)$cal_id > 0)
-				{
-					$so->delete((int)$cal_id);
-				}
-			}
+			$cal_ids = array_filter(array_map('intval', $cal_ids), static fn($cal_id) => $cal_id > 0);
 			foreach(array_unique($uids) as $uid)
 			{
-				foreach(array_keys($so->read($uid) ?: []) as $cal_id)
+				// read() by uid returns the series master only, its exceptions are events of their own
+				$cal_ids = array_merge($cal_ids, array_keys($so->read($uid) ?: []), $so->get_related($uid));
+			}
+			// exceptions of a tracked series, in case its uid is not tracked
+			if ($cal_ids)
+			{
+				foreach($GLOBALS['egw']->db->select('egw_cal', 'cal_id', ['cal_reference' => $cal_ids],
+					__LINE__, __FILE__, false, '', 'calendar') as $row)
 				{
-					$so->delete((int)$cal_id);
+					$cal_ids[] = $row['cal_id'];
 				}
+			}
+			foreach(array_unique(array_map('intval', $cal_ids)) as $cal_id)
+			{
+				$so->delete($cal_id);
 			}
 		}
 		unset(self::$tracked_cal_ids[$class], self::$tracked_uids[$class]);

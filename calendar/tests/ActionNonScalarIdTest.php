@@ -124,6 +124,8 @@ class ActionNonScalarIdTest extends LoggedInTest
 		finally
 		{
 			$bo->delete($event_id, 0, true);
+			// again, the first call only marks the event as deleted
+			$bo->delete($event_id, 0, true);
 		}
 	}
 }

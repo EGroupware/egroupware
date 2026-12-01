@@ -43,6 +43,8 @@ class ReadWithTrailingRawFragmentTest extends LoggedInTest
 		if ($this->event_id)
 		{
 			$this->bo->delete($this->event_id, 0, true);
+			// again, the first call only marks the event as deleted
+			$this->bo->delete($this->event_id, 0, true);
 		}
 		parent::tearDown();
 	}
