@@ -3237,9 +3237,9 @@ class HTTP_WebDAV_Server
     }
 
     /**
-     * Unslashify - make sure path doesn't in a slash
+     * Unslashify - make sure path doesn't end in a slash
      *
-     * @param   string directory path
+     * @param   string $path directory path
      * @returns string directory path wihtout trailing slash
      */
     public static function _unslashify($path)

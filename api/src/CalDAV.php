@@ -2337,6 +2337,12 @@ class CalDAV extends HTTP_WebDAV_Server
 		{
 			array_shift($parts);
 		}
+		// if first part is an app-name, and second part is not (e.g. "/mail/1") prefer the app-name over a same named user
+		elseif (isset($GLOBALS['egw_info']['user']['apps'][$parts[0]]) && $this->app_handler($parts[0]) &&
+			!(isset($GLOBALS['egw_info']['user']['apps'][$parts[1] ?? '']) && $this->app_handler($parts[1])))
+		{
+			$app = array_shift($parts);
+		}
 		elseif (($account_id = $this->accounts->name2id($parts[0], 'account_lid')) ||
 			($account_id = $this->accounts->name2id($parts[0]=urldecode($parts[0]))))
 		{
