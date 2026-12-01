@@ -1021,14 +1021,9 @@ class infolog_bo
 
 		if (($status_only = !$ignore_acl && $values['info_id'] && !$this->check_access($values,Acl::EDIT)))
 		{
-			if (!isset($values['info_responsible']))
-			{
-				$responsible = $old['info_responsible'];
-			}
-			else
-			{
-				$responsible = $values['info_responsible'];
-			}
+			// who is responsible decides what the user may change, so it has to be the stored responsible:
+			// a submitted one would let anyone make themselves responsible to get that right
+			$responsible = $old['info_responsible'] ?? [];
 			if (!($status_only = in_array($this->user, (array)$responsible)))	// responsible has implicit right to change status
 			{
 				$status_only = !!array_intersect((array)$responsible,array_keys($GLOBALS['egw']->accounts->memberships($this->user)));
