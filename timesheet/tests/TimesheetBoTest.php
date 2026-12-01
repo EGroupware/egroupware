@@ -8,8 +8,10 @@
  */
 
 use EGroupware\Api\Acl;
+use EGroupware\Api\AclFixtureTrait;
 
 require_once realpath(__DIR__.'/../../api/tests/AppTest.php');
+require_once realpath(__DIR__.'/../../api/tests/AclFixtureTrait.php');
 
 /**
  * Regression test for the fix to timesheet_bo::check_acl(): before the fix, calling
@@ -20,6 +22,8 @@ require_once realpath(__DIR__.'/../../api/tests/AppTest.php');
  */
 class TimesheetBoTest extends \EGroupware\Api\AppTest
 {
+	use AclFixtureTrait;
+
 	/** @var int[] ts_ids created by the current test, cleaned up in tearDown */
 	private $ts_ids = array();
 
@@ -31,6 +35,7 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 			$so->delete(array('ts_id' => $ts_id));
 		}
 		$this->ts_ids = array();
+		$this->restoreAclFixtures();
 	}
 
 	/**
@@ -501,30 +506,35 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 		$this->assertNull($result, 'ajax_get_last_end() must tolerate unparsable client-supplied dates');
 	}
 
-	/**
-	 * A bo whose status configuration has one admin-only and one normal status, for a non-admin
-	 *
-	 * @param bool $may_delete false: the current user has every right but DELETE
-	 */
-	private function statusBo(bool $may_delete = true) : timesheet_bo
-	{
-		unset($GLOBALS['egw_info']['user']['apps']['admin']);
-		$bo = $may_delete ? new timesheet_bo() : new class extends timesheet_bo
-		{
-			function check_acl($required, $data = null, $user = null)
-			{
-				return $required == Acl::DELETE ? false : parent::check_acl($required, $data, $user);
-			}
-		};
-		$bo->status_labels_config = array(
-			self::ADMIN_STATUS => array('name' => 'phpunit admin only', 'admin' => true),
-			self::OPEN_STATUS  => array('name' => 'phpunit open', 'admin' => false),
-		);
-		return $bo;
-	}
-
 	const ADMIN_STATUS = 9901;
 	const OPEN_STATUS = 9902;
+
+	/**
+	 * Add one admin-only and one normal status to the timesheet configuration
+	 *
+	 * The instance's own statuses are kept: without its "not to invoice" and "invoiced" statuses
+	 * timesheet_bo would add and save them itself. Restored by restoreAclFixtures().
+	 */
+	private function configureStatuses(array $more_config = []) : void
+	{
+		$labels = (array)(\EGroupware\Api\Config::read('timesheet')['status_labels'] ?? []);
+		$labels[self::ADMIN_STATUS] = ['name' => 'phpunit admin only', 'parent' => '', 'admin' => true];
+		$labels[self::OPEN_STATUS]  = ['name' => 'phpunit open', 'parent' => '', 'admin' => false];
+		$this->setConfig('timesheet', 'status_labels', $labels);
+		foreach($more_config as $name => $value)
+		{
+			$this->setConfig('timesheet', $name, $value);
+		}
+	}
+
+	/**
+	 * A timesheet_bo for the current user as a non-admin, reading the configuration and grants
+	 */
+	private function nonAdminBo() : timesheet_bo
+	{
+		unset($GLOBALS['egw_info']['user']['apps']['admin']);
+		return new timesheet_bo();
+	}
 
 	private function storedStatus(int $ts_id) : ?int
 	{
@@ -550,10 +560,11 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 
 	public function testNonAdminCannotSetAdminOnlyStatus()
 	{
+		$this->configureStatuses();
 		$this->asNonAdmin(function()
 		{
 			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::OPEN_STATUS);
-			$bo = $this->statusBo();
+			$bo = $this->nonAdminBo();
 
 			$this->assertFalse($bo->set_status($ts_id, self::ADMIN_STATUS), 'set_status() must refuse an admin-only status');
 			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
@@ -562,10 +573,11 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 
 	public function testNonAdminCannotEditEntryInAdminOnlyStatus()
 	{
+		$this->configureStatuses();
 		$this->asNonAdmin(function()
 		{
 			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::ADMIN_STATUS);
-			$bo = $this->statusBo();
+			$bo = $this->nonAdminBo();
 			$bo->read($ts_id);
 			$bo->data['ts_title'] = 'phpunit_changed';
 
@@ -576,26 +588,51 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 
 	public function testNonAdminCanStillChangeToNormalStatus()
 	{
+		$this->configureStatuses();
 		$this->asNonAdmin(function()
 		{
 			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id']);
-			$bo = $this->statusBo();
+			$bo = $this->nonAdminBo();
 
 			$this->assertTrue($bo->set_status($ts_id, self::OPEN_STATUS));
 			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
 		});
 	}
 
+	/**
+	 * Another user's entry, who grants the current user READ and EDIT - with or without DELETE
+	 */
+	private function grantedEntry(int $rights) : int
+	{
+		$owner = $this->otherAccountId();
+		$this->grantToCurrentUser('timesheet', $owner, $rights);
+		return $this->createTestTimesheet($owner, null, 60, self::OPEN_STATUS);
+	}
+
 	public function testSettingDeletedStatusNeedsDeleteRight()
 	{
-		$this->asNonAdmin(function()
+		$this->configureStatuses();
+		$ts_id = $this->grantedEntry(Acl::READ|Acl::EDIT);
+		$this->asNonAdmin(function() use ($ts_id)
 		{
-			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::OPEN_STATUS);
-			$bo = $this->statusBo(false);
+			$bo = $this->nonAdminBo();
+			$this->assertTrue((bool)$bo->check_acl(Acl::EDIT, $ts_id), 'fixture: the entry must be editable');
+			$this->assertFalse((bool)$bo->check_acl(Acl::DELETE, $ts_id), 'fixture: the entry must not be deletable');
 
 			$this->assertFalse($bo->set_status($ts_id, timesheet_bo::DELETED_STATUS),
 				'set_status() must not delete without the DELETE right');
 			$this->assertSame(self::OPEN_STATUS, $this->storedStatus($ts_id));
+		});
+	}
+
+	public function testSettingDeletedStatusWithDeleteRight()
+	{
+		$this->configureStatuses();
+		$ts_id = $this->grantedEntry(Acl::READ|Acl::EDIT|Acl::DELETE);
+		$this->asNonAdmin(function() use ($ts_id)
+		{
+			$this->assertTrue($this->nonAdminBo()->set_status($ts_id, timesheet_bo::DELETED_STATUS));
+			$this->assertSame(timesheet_bo::DELETED_STATUS, $this->storedStatus($ts_id));
 		});
 	}
 
@@ -604,13 +641,12 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 	 */
 	public function testDeleteStillMarksEntryInAdminOnlyStatusDeleted()
 	{
+		$this->configureStatuses(['history' => 'history']);
 		$this->asNonAdmin(function()
 		{
 			$ts_id = $this->createTestTimesheet($GLOBALS['egw_info']['user']['account_id'], null, 60, self::ADMIN_STATUS);
-			$bo = $this->statusBo();
-			$bo->config_data['history'] = 'history';
 
-			$this->assertTrue((bool)$bo->delete($ts_id));
+			$this->assertTrue((bool)$this->nonAdminBo()->delete($ts_id));
 			$this->assertSame(timesheet_bo::DELETED_STATUS, $this->storedStatus($ts_id));
 		});
 	}
@@ -620,11 +656,10 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 	 */
 	public function testStatusOptionsDisableAdminOnlyStatusForNonAdmin()
 	{
+		$this->configureStatuses();
 		$this->asNonAdmin(function()
 		{
-			$bo = $this->statusBo();
-			$bo->status_labels = array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open');
-			$options = $bo->status_options();
+			$options = $this->nonAdminBo()->status_options();
 
 			$this->assertSame('phpunit open', $options[self::OPEN_STATUS]);
 			$this->assertIsArray($options[self::ADMIN_STATUS]);
@@ -635,15 +670,15 @@ class TimesheetBoTest extends \EGroupware\Api\AppTest
 
 	public function testStatusOptionsAreAllEnabledForAdmin()
 	{
+		$this->configureStatuses();
 		$had_admin = $GLOBALS['egw_info']['user']['apps']['admin'] ?? null;
 		try
 		{
-			$bo = $this->statusBo();
 			$GLOBALS['egw_info']['user']['apps']['admin'] = true;
-			$bo->status_labels = array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open');
+			$options = (new timesheet_bo())->status_options();
 
-			$this->assertSame(array(self::ADMIN_STATUS => 'phpunit admin only', self::OPEN_STATUS => 'phpunit open'),
-				$bo->status_options());
+			$this->assertSame('phpunit admin only', $options[self::ADMIN_STATUS]);
+			$this->assertSame('phpunit open', $options[self::OPEN_STATUS]);
 		}
 		finally
 		{
