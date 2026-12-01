@@ -1043,12 +1043,14 @@ class addressbook_ui extends addressbook_bo
 		$types = array();
 		foreach($this->content_types as $key => $type)
 		{
-			// Skip deleted
-			if($key == self::DELETED_TYPE) continue;
-
 			$types[$key] = array(
 					'caption' => $type['name'],
 			);
+			// "Deleted" deletes the contact: only on contacts the user may delete, see Contacts::save()
+			if($key == self::DELETED_TYPE)
+			{
+				$types[$key] += ['disableClass' => 'rowNoDelete', 'hideOnDisabled' => true];
+			}
 		}
 
 		return array(
@@ -3224,7 +3226,10 @@ class addressbook_ui extends addressbook_bo
 		{
 			foreach($this->content_types as $type => $data)
 			{
-				$sel_options['tid'][$type] = $data['name'];
+				// choosing "Deleted" deletes the contact: only with the DELETE right, otherwise it is
+				// only shown, and kept, as a deleted contact's current type (see Contacts::save())
+				$sel_options['tid'][$type] = $type === self::DELETED_TYPE ? ['value' => $type, 'label' => $data['name'],
+					'disabled' => empty($content['id']) || !$this->check_perms(Acl::DELETE, $content)] : $data['name'];
 			}
 			$content['typegfx'] = Api\Html::image('addressbook',$this->content_types[$content['tid']]['options']['icon'],'',' width="16px" height="16px"');
 		}
@@ -3660,7 +3665,10 @@ class addressbook_ui extends addressbook_bo
 		{
 			foreach($this->content_types as $type => $data)
 			{
-				$sel_options['tid'][$type] = $data['name'];
+				// choosing "Deleted" deletes the contact: only with the DELETE right, otherwise it is
+				// only shown, and kept, as a deleted contact's current type (see Contacts::save())
+				$sel_options['tid'][$type] = $type === self::DELETED_TYPE ? ['value' => $type, 'label' => $data['name'],
+					'disabled' => empty($content['id']) || !$this->check_perms(Acl::DELETE, $content)] : $data['name'];
 			}
 			$content['typegfx'] = Api\Html::image('addressbook',$this->content_types[$content['tid']]['options']['icon'],'',' width="16px" height="16px"');
 		}
