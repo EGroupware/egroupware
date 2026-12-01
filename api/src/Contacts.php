@@ -889,7 +889,8 @@ class Contacts extends Contacts\Storage
 					$delete = $old;
 					$delete['tid'] = self::DELETED_TYPE;
 					if ($check_etag) $delete['etag'] = $check_etag;
-					if (($ok = $this->save($delete))) $ok = true;	// we have to return true or false
+					// the DELETE right was checked above, unless the caller asked not to check permissions
+					if (($ok = $this->save($delete, $no_permission_check))) $ok = true;	// we have to return true or false
 					Link::unlink(0,'addressbook',$id,'','','',true);
 				}
 				elseif (($ok = parent::delete($id,$check_etag)))
@@ -975,6 +976,14 @@ class Contacts extends Contacts\Storage
 			$contact['private'] = 0;
 		}
 		if(!$ignore_acl && !$this->check_perms($isUpdate ? Acl::EDIT : Acl::ADD,$contact))
+		{
+			$this->error = 'access denied';
+			return false;
+		}
+		// marking a contact deleted is deleting it: that needs the DELETE right, not just EDIT
+		if (!$ignore_acl && $isUpdate && ($contact['tid'] ?? null) === self::DELETED_TYPE &&
+			($stored = $old ?? $this->read($contact['id'], true)) && $stored['tid'] !== self::DELETED_TYPE &&
+			!$this->check_perms(Acl::DELETE, $stored))
 		{
 			$this->error = 'access denied';
 			return false;
@@ -2145,7 +2154,7 @@ class Contacts extends Contacts\Storage
 			$lists = $this->read_distributionlist(array($contact['id']));
 			foreach($lists[$contact['id']] as $list_id => $list_name)
 			{
-				parent::add2list($target['id'], $list_id);
+				$this->add2list($target['id'], $list_id);	// only lists the user may edit
 			}
 		}
 		if (!$this->save($target)) return 0;
@@ -2267,6 +2276,8 @@ class Contacts extends Contacts\Storage
 	/**
 	 * Adds contacts to a distribution list
 	 *
+	 * Needs the EDIT right on the list, and only adds the contacts the user may read.
+	 *
 	 * @param int|array $contact contact_id(s)
 	 * @param int $list list-id
 	 * @param ?array $existing =null array of existing contact-id(s) of list, to not reread it, eg. array()
@@ -2276,9 +2287,16 @@ class Contacts extends Contacts\Storage
 	{
 		if (!$this->check_list($list,Acl::EDIT)) return false;
 
+		// only contacts the user may read
+		$readable = array_filter((array)$contact, function($id)
+		{
+			return $this->check_perms(Acl::READ, $id);
+		});
+		if (!$readable) return false;
+
 		unset(self::$list_cache[$list]);
 
-		return parent::add2list($contact,$list,$existing);
+		return parent::add2list(is_array($contact) ? array_values($readable) : $contact, $list, $existing);
 	}
 
 	/**
