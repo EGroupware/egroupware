@@ -38,82 +38,87 @@ function createFakeApp() : MailApp
 }
 
 /**
- * @param mailboxes Mailbox.get's own list (drafts/sent/any extra by-name candidates)
+ * @param mailboxes Mailbox.get's own list (drafts/sent/any extra by-name candidates) - resolveComposeContext()
+ *  issues its role-filtered query AND (only if token.sentFolder is set) a second, name-filtered
+ *  query, but BOTH are batched into the very same single requestMany() round-trip (one callback,
+ *  see mail/js/jmap.ts's own docblock there) - so Mailbox.get is simply called once or twice
+ *  SYNCHRONOUSLY within that one callback, always returning this same fixed list either way; which
+ *  of the two calls a given entry "really" belongs to doesn't matter to the code under test
  * @param folderQueryResults keyed by the Mailbox.query 'name' filter mailboxId() looks up, for
  *  each extra folder path under test - {name: mailboxId}
  */
-function createFakeClient(identity : {id : string, email : string}, mailboxes : any[], folderQueryResults : Record<string, string> = {}) :
+function createFakeClient(identity : {id : string, email : string}, mailboxes : any[],
+	folderQueryResults : Record<string, string> = {}) :
 	{client : any, submitCalls : any[], updateCalls : any[]}
 {
-	let call = 0;
 	const submitCalls : any[] = [];
 	const updateCalls : any[] = [];
+
+	// Each entry is the fake 't' object for one requestMany() round, in the exact order
+	// sendNewEmail() issues them.
+	const steps : any[] = [
+		{
+			Mailbox : {
+				query : (_args : any) => ({$ref : (_path : string) => undefined}),
+				get : (_args : any) => ({list : mailboxes}),
+			},
+			Identity : {get : (_args : any) => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
+		},
+		{Email : {set : (_args : any) => ({created : {s1 : {id : 'draft-id'}}, notCreated : {}})}},
+	];
+	// mailboxId()'s own per-path-segment Mailbox.query+get resolution for email.folder, if any -
+	// query is only ever a candidate net (RFC 8621 §2's name filter is a substring match), so the
+	// matching candidate itself is synthesized by the chained Mailbox.get below, keyed off the
+	// SAME filter.name the query received (see mailboxId()'s own docblock); these test folders are
+	// single-segment, so parentId is always null
+	for (const name of Object.keys(folderQueryResults))
+	{
+		// an undefined result means "this folder no longer resolves" (ids: [], no candidate at
+		// all) - a defined one is this segment's exact-match candidate
+		let found = false;
+		steps.push({
+			Mailbox : {
+				query : (args : any) =>
+				{
+					found = args.filter?.name === name && folderQueryResults[name] !== undefined;
+					return {ids : found ? [folderQueryResults[name]] : [], $ref : (_p : string) => ({})};
+				},
+				get : (_args : any) => ({list : found ? [{id : folderQueryResults[name], name, parentId : null}] : []}),
+			},
+		});
+	}
+	steps.push({
+		EmailSubmission : {
+			set : (args : any) =>
+			{
+				submitCalls.push(args);
+				return {created : {sub1 : {id : 'sub-id', blobId : 'blob-id'}}, notCreated : {}};
+			},
+		},
+	});
+	// the self-cleanup EmailSubmission/set destroy, issued right after a successful create - not
+	// asserted on here (see MailJmapSendNewEmailOverQuotaSelfHeal.test.ts for that coverage), only
+	// given a harmless responder so it doesn't run off the end of `steps`
+	steps.push({EmailSubmission : {set : (args : any) => ({destroyed : args.destroy, notDestroyed : {}})}});
+	// sendNewEmail()'s own separate, explicit, notUpdated-checked follow-up Email/set call that
+	// files the Drafts->Sent move (no longer riding along as EmailSubmission/set's own
+	// onSuccessUpdateEmail for a real-JMAP/non-local account - see that method's own docblock)
+	steps.push({
+		Email : {
+			set : (args : any) =>
+			{
+				updateCalls.push(args);
+				return {updated : {'draft-id' : {}}, notUpdated : {}};
+			},
+		},
+	});
+
+	let call = 0;
 	const client = {
 		requestMany : async(buildFn : (t : any) => any) =>
 		{
+			const t = steps[call];
 			call++;
-			if (call === 1)
-			{
-				const t = {
-					Mailbox : {get : (_args : any) => ({list : mailboxes})},
-					Identity : {get : (_args : any) => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
-				};
-				return [buildFn(t)];
-			}
-			if (call === 2)
-			{
-				const t = {Email : {set : (_args : any) => ({created : {s1 : {id : 'draft-id'}}, notCreated : {}})}};
-				return [buildFn(t)];
-			}
-			// mailboxId()'s own per-path-segment Mailbox.query+get resolution for email.folder, if
-			// any - query is only ever a candidate net (RFC 8621 §2's name filter is a substring
-			// match), so the matching candidate itself is synthesized by the chained Mailbox.get
-			// below, keyed off the SAME filter.name the query received (see mailboxId()'s own
-			// docblock); these test folders are single-segment, so parentId is always null
-			const name = Object.keys(folderQueryResults)[call - 3];
-			if (name !== undefined)
-			{
-				// an undefined result means "this folder no longer resolves" (ids: [], no
-				// candidate at all) - a defined one is this segment's exact-match candidate
-				let found = false;
-				const t = {
-					Mailbox : {
-						query : (args : any) =>
-						{
-							found = args.filter?.name === name && folderQueryResults[name] !== undefined;
-							return {ids : found ? [folderQueryResults[name]] : [], $ref : (_p : string) => ({})};
-						},
-						get : (_args : any) => ({list : found ? [{id : folderQueryResults[name], name, parentId : null}] : []}),
-					},
-				};
-				return [buildFn(t)];
-			}
-			if (submitCalls.length === 0)
-			{
-				const t = {
-					EmailSubmission : {
-						set : (args : any) =>
-						{
-							submitCalls.push(args);
-							return {created : {sub1 : {id : 'sub-id', blobId : 'blob-id'}}, notCreated : {}};
-						},
-					},
-				};
-				return [buildFn(t)];
-			}
-			// sendNewEmail()'s own separate, explicit, notUpdated-checked follow-up Email/set call
-			// that files the Drafts->Sent move (no longer riding along as EmailSubmission/set's
-			// onSuccessUpdateEmail for a real-JMAP/non-local account - see that method's own
-			// docblock on why)
-			const t = {
-				Email : {
-					set : (args : any) =>
-					{
-						updateCalls.push(args);
-						return {updated : {'draft-id' : {}}, notUpdated : {}};
-					},
-				},
-			};
 			return [buildFn(t)];
 		},
 	};
@@ -298,7 +303,7 @@ describe("MailJmap.sendNewEmail() surfaces a failed Sent-folder copy instead of 
 				if (call === 1)
 				{
 					const t = {
-						Mailbox : {get : () => ({list : mailboxes})},
+						Mailbox : {query : () => ({$ref : () => undefined}), get : () => ({list : mailboxes})},
 						Identity : {get : () => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
 					};
 					return [buildFn(t)];
@@ -345,7 +350,7 @@ describe("MailJmap.sendNewEmail() surfaces a failed Sent-folder copy instead of 
 				if (call === 1)
 				{
 					const t = {
-						Mailbox : {get : () => ({list : mailboxes})},
+						Mailbox : {query : () => ({$ref : () => undefined}), get : () => ({list : mailboxes})},
 						Identity : {get : () => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
 					};
 					return [buildFn(t)];
@@ -392,7 +397,7 @@ describe("MailJmap.sendNewEmail() surfaces a failed Sent-folder copy instead of 
 				if (callCount === 1)
 				{
 					const t = {
-						Mailbox : {get : () => ({list : mailboxes})},
+						Mailbox : {query : () => ({$ref : () => undefined}), get : () => ({list : mailboxes})},
 						Identity : {get : () => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
 					};
 					return [buildFn(t)];

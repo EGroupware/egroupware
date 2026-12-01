@@ -8810,29 +8810,64 @@ export class MailJmap
 		// once identities came from EGroupware's own synthesis at all (Stalwart's own ids are
 		// opaque and never matched ident_id either).
 		const [accId, identId] = profileID.split(':', 2);
-		let identities : any[], mailboxes : any, stalwartIdentities : any;
-		[identities, [{mailboxes, stalwartIdentities}]] = await Promise.all([
+		let identities : any[], roleMailboxes : any, nameMailboxes : any, stalwartIdentities : any;
+		[identities, [{roleMailboxes, nameMailboxes, stalwartIdentities}]] = await Promise.all([
 			this.getIdentities(accId),
-			client.requestMany((t) => ({
-				mailboxes: t.Mailbox.get({accountId: token.accountId}),
-				// needed only to resolve submissionIdentityId below, but cheap enough to always
-				// fetch alongside mailboxes in the same round-trip rather than branching on needSent
-				stalwartIdentities: t.Identity.get({accountId: token.accountId}),
-			})),
+			client.requestMany((t) =>
+			{
+				// Fetch only the mailboxes actually needed (bounded regardless of the account's
+				// total folder count), NOT every mailbox in the account - found live 2026-12-01,
+				// ticket #128961 (Nordenham, jenlei01@nordenham.de): their account has 553 own
+				// folders, almost all with no role at all - the previous unconditional
+				// `Mailbox.get({accountId})` (no `ids` -> "return everything") made Stalwart reject
+				// the whole call as "requestTooLarge" the moment an account has more mailboxes than
+				// its own maxObjectsInGet. Same class of bug as mailboxId()'s own candidate-net fix
+				// (249d6bff93), just a DIFFERENT, unbounded Get call that one never touched. RFC
+				// 8621 S2.3's "hasAnyRole" filter condition returns only the handful of special-use
+				// mailboxes (Inbox/Sent/Drafts/Trash/Junk/...) no matter how many plain folders also
+				// exist (confirmed live: only 5 of jenlei01's 553 mailboxes have a role).
+				const roleIds = t.Mailbox.query({accountId: token.accountId, filter: {hasAnyRole: true}});
+				const queries : any = {
+					roleMailboxes: t.Mailbox.get({
+						accountId: token.accountId, ids: roleIds.$ref('/ids'),
+						properties: ['id', 'name', 'parentId', 'role'],
+					}),
+					// needed only to resolve submissionIdentityId below, but cheap enough to always
+					// fetch alongside mailboxes in the same round-trip rather than branching on needSent
+					stalwartIdentities: t.Identity.get({accountId: token.accountId}),
+				};
+				if (token.sentFolder)
+				{
+					// token.sentFolder is a plain folder NAME (acc_folder_sent override), which
+					// "hasAnyRole" can't find - same bounded candidate-net + exact-match pattern
+					// mailboxId() uses for a name lookup (see resolveSentFolderId()'s own docblock
+					// for why a name match still needs disambiguating against every candidate, not
+					// just the first one found)
+					const nameIds = t.Mailbox.query({
+						accountId: token.accountId, filter: {name: token.sentFolder}, limit: 50,
+					});
+					queries.nameMailboxes = t.Mailbox.get({
+						accountId: token.accountId, ids: nameIds.$ref('/ids'),
+						properties: ['id', 'name', 'parentId', 'role'],
+					});
+				}
+				return queries;
+			}),
 		]);
 		const identity = identities.find((i) => i.id === identId) ?? identities[0];
 		if (!identity)
 		{
 			throw new JmapUserError(this.egw.lang('No identity found for this account'));
 		}
-		const draftsId = mailboxes.list?.find((m : any) => m.role === 'drafts')?.id;
+		const mailboxList = [...(roleMailboxes.list ?? []), ...(nameMailboxes?.list ?? [])];
+		const draftsId = mailboxList.find((m : any) => m.role === 'drafts')?.id;
 		// token.sentFolder is the account's own OPTIONAL override (acc_folder_sent, matched by
 		// mailbox name - same convention Api\Mail\Jmap\Transport::resolveMailboxesAndIdentities()
 		// uses server-side) - found live (help forum "sent mail going to Send folder instead of
 		// the defined folder"): this always used role='sent' unconditionally before, silently
 		// ignoring it. Falls back to role='sent' if not configured, or if the configured mailbox
 		// no longer exists (renamed/deleted) - never hard-fails the send over a stale override.
-		const sentId = needSent ? this.resolveSentFolderId(mailboxes.list, token.sentFolder) : undefined;
+		const sentId = needSent ? this.resolveSentFolderId(mailboxList, token.sentFolder) : undefined;
 		if (!draftsId || (needSent && !sentId))
 		{
 			throw new JmapUserError(this.egw.lang('Could not find Drafts/Sent folder'));

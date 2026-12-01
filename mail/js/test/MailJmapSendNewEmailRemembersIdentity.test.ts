@@ -45,9 +45,12 @@ function createFakeClient(identity : {id : string, email : string}) : {client : 
 			if (call === 1)
 			{
 				const t = {
-					Mailbox : {get : (_args : any) => ({
-						list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}],
-					})},
+					Mailbox : {
+						query : (_args : any) => ({$ref : (_path : string) => undefined}),
+						get : (_args : any) => ({
+							list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}],
+						}),
+					},
 					Identity : {get : (_args : any) => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
 				};
 				return [buildFn(t)];
@@ -118,7 +121,10 @@ describe("MailJmap.sendNewEmail() calls rememberLastUsedIdentity() after a succe
 				if (call === 1)
 				{
 					const t = {
-						Mailbox : {get : () => ({list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}]})},
+						Mailbox : {
+							query : () => ({$ref : () => undefined}),
+							get : () => ({list : [{id : 'drafts-id', role : 'drafts'}, {id : 'sent-id', role : 'sent'}]}),
+						},
 						Identity : {get : () => ({list : [{id : 'stalwart-opaque-id', email : identity.email}]})},
 					};
 					return [buildFn(t)];
