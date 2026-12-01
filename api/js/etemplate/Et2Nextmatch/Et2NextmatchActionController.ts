@@ -350,8 +350,8 @@ export class Et2NextmatchActionController implements ReactiveController
 
 		// This runs in the capture phase, before the datagrid's own bubble-phase keydown handler processes the same event and moves/selects rows accordingly
 		// (see Et2Datagrid._handleTableKeydown()).
-		// Calling forceActiveRowSelected() here for a grid-owned key would act on the *pre-move* active row, one step behind the row the datagrid is about to make active.
-		//for selection-toggle keys (Space,Ctrl+A) it would corrupt the pre-existing selection the datagrid's own handler still needs to read.
+		// Executing an action here for a grid-owned key would act on the *pre-move* selection, one step behind the row the datagrid is about to select;
+		// for selection-toggle keys (Space, Ctrl+A) it would race the selection change the datagrid's own handler is about to make.
 		// Leave these keys to the datagrid entirely.
 		if(Et2NextmatchActionController.isGridOwnedKey(event))
 		{
@@ -364,17 +364,11 @@ export class Et2NextmatchActionController implements ReactiveController
 		// rows were re-stamped acts on an empty selection and silently does nothing.
 		this.resyncSelectionActionObjects();
 
-		// executeActionImplementation() below runs against `this.objectManager`, which
-		// is flagged EGW_AO_FLAG_IS_CONTAINER - so its own forceSelection() gate never
-		// fires (that only applies when a leaf row object executes an action on itself,
-		// see the popup/default-action/placeholder paths elsewhere in this file, which
-		// already select their target row - or call forceSelection() directly - before
-		// executing). Arrow-key navigation moves the active row without touching
-		// selection, so without an equivalent guard here, a shortcut like Delete would
-		// silently act on whatever was last explicitly selected (e.g. by an earlier
-		// click) rather than the row the user is now focused on.
-		this.forceActiveRowSelected();
-
+		// A shortcut acts on the selection only, never on the active (focused) row:
+		// the active row is not necessarily selected - a ctrl-click that deselects a row
+		// leaves it active, as does ctrl+arrow navigation - and pulling it into the
+		// selection here would make Delete remove exactly the row the user just deselected.
+		// Plain arrow navigation already selects the row it moves to.
 		return !!this.objectManager?.executeActionImplementation?.({
 			keyEvent: {
 				keyCode,
@@ -383,25 +377,6 @@ export class Et2NextmatchActionController implements ReactiveController
 				alt: event.altKey
 			}
 		}, "popup", EGW_AO_EXEC_SELECTED);
-	}
-
-	/**
-	 * Mirror of EgwActionObject.forceSelection() for the container-level
-	 * shortcut path: if the row currently focused via keyboard/pointer navigation
-	 * isn't part of the current selection, collapse the selection down to just that
-	 * row before a shortcut acts on "the selected rows". Left untouched when there's
-	 * no active row, the active row is already selected, or everything is selected -
-	 * so an explicit multi-selection that already includes the active row (built via
-	 * ctrl-click or the Space-bar toggle) survives intact.
-	 */
-	private forceActiveRowSelected() : void
-	{
-		const activeRowId = this.host.getActiveRowId?.();
-		if(!activeRowId || this.allSelected || this.selectedRowIds.includes(activeRowId))
-		{
-			return;
-		}
-		this.host.selectSingleRow?.(activeRowId);
 	}
 
 	/**

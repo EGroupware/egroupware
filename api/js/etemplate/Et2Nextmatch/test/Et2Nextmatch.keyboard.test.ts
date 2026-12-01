@@ -95,8 +95,8 @@ describe("Et2Nextmatch keyboard actions", () =>
 	 *
 	 * Why it matters: handleShortcut() runs in the capture phase, ahead of the datagrid's
 	 * own bubble-phase handler.  Consuming one of these keys there would both stop the row
-	 * from moving and - through forceActiveRowSelected() - rewrite the very selection the
-	 * datagrid handler is about to read, one row behind where the user actually is.
+	 * from moving and run the action on the selection as it was before the datagrid
+	 * handler updates it, one row behind where the user actually is.
 	 *
 	 * Setup strategy:
 	 * - Register an action on each grid-owned key, then press it.
