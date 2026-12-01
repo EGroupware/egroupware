@@ -238,6 +238,13 @@ class Token
 			{
 				$row['class'] = 'template';
 			}
+			// only a revoked token can be activated, and only an admin can re-activate a token
+			// someone else revoked, see Api\Auth\Token::save()
+			if (!$row['token_revoked'] || empty($GLOBALS['egw_info']['user']['apps']['admin']) &&
+				$row['token_revoked_by'] != $GLOBALS['egw_info']['user']['account_id'])
+			{
+				$row['class'] = trim(($row['class'] ?? '').' rowNoActivate');
+			}
 		}
 		return $this->token->total;
 	}
@@ -318,7 +325,7 @@ class Token
 			'activate' => [
 				'caption' => 'Activate',
 				'confirm' => 'Active this token again',
-				'enableClass' => 'revoked',
+				'disableClass' => 'rowNoActivate',
 				'group' => $group=5,
 				'onExecute' => 'javaScript:app.'.$app.'.ajax_action',
 				// the list is shown from two apps, so the endpoint has to be named per app: a
