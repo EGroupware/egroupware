@@ -408,6 +408,8 @@ export class EgwMenuShoelace extends LitElement
 		};
 		const captionStyle = item.color ? `color:${item.color};` : '' +
 		item.indentation ? `padding-left:${item.indentation}em;` : '';
+		// the action's hint, eg. why it is disabled, as tooltip and accessible description
+		const hint = typeof item.hint === "string" && item.hint.trim() ? item.hint : null;
 		return html`
             <et2-menu-item
                     class=${classMap({
@@ -418,6 +420,8 @@ export class EgwMenuShoelace extends LitElement
                     data-action-id="${item.id}"
                     ?checked=${item.checkbox && item.checked}
                     ?disabled=${!item.enabled}
+                    .statustext=${hint ?? nothing}
+                    aria-description=${hint ?? nothing}
                     ?loading=${item.children.length > 0}
                     .value=${item}
                     @click=${item.children?.length == 0 ? (item.checkbox ? this.handleCheckboxClick : nothing) : this.handleParentClick}
