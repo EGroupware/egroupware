@@ -328,3 +328,77 @@ describe("MailJmap.clearLabelsForAll()", () =>
 		assert.isTrue(threw);
 	});
 });
+
+/**
+ * Ticket #128331: the "readall" tree action ("mark folder as read") never actually marked
+ * anything read at all on a Stalwart/JMAP account - see MailJmap.markAllRead()'s own docblock for
+ * the full root-cause writeup (Api\Mail::flagMessages()'s 'all' handling only works for a real
+ * IMAP STORE, its JMAP-native fast path explicitly never attempts 'all', and the classic JSON
+ * handler never checked that failure).
+ */
+describe("MailJmap.markAllRead()", () =>
+{
+	it("queries only the currently-unread messages and sets $seen on them when marking read", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, capturedQueries, capturedSets} = createQueryThenSetFakeClient(() =>
+			({ids : ["unread1", "unread2"], total : 2}));
+		primeToken(jmap, "1", client);
+		seedMailboxId(jmap, "1", "INBOX", "mbx-inbox");
+
+		await jmap.markAllRead({selectedFolder : "1::INBOX"});
+
+		assert.equal(capturedQueries.length, 1, "unlike toggleForAll(), this is never a toggle - only one direction to query");
+		const condition = capturedQueries[0].filter.conditions[1];
+		assert.equal(condition.notKeyword, '$seen', "marking read only needs the currently-UNread messages");
+
+		assert.equal(capturedSets.length, 1);
+		assert.deepEqual(capturedSets[0].update, {
+			unread1 : {"keywords/$seen" : true},
+			unread2 : {"keywords/$seen" : true},
+		});
+	});
+
+	it("queries only the currently-read messages and clears $seen on them when marking unread", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, capturedQueries, capturedSets} = createQueryThenSetFakeClient(() =>
+			({ids : ["read1"], total : 1}));
+		primeToken(jmap, "1", client);
+		seedMailboxId(jmap, "1", "INBOX", "mbx-inbox");
+
+		await jmap.markAllRead({selectedFolder : "1::INBOX"}, false);
+
+		const condition = capturedQueries[0].filter.conditions[1];
+		assert.equal(condition.hasKeyword, '$seen', "marking unread only needs the currently-read messages");
+		assert.deepEqual(capturedSets[0].update, {read1 : {"keywords/$seen" : null}});
+	});
+
+	it("is a no-op Email/set-wise when nothing matches (whole folder already read)", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, capturedSets} = createQueryThenSetFakeClient(() => ({ids : [], total : 0}));
+		primeToken(jmap, "1", client);
+		seedMailboxId(jmap, "1", "INBOX", "mbx-inbox");
+
+		await jmap.markAllRead({selectedFolder : "1::INBOX"});
+
+		assert.equal(capturedSets.length, 0, "updateIds() must not issue an Email/set for an empty id list");
+	});
+
+	it("throws when there is no usable token", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		let threw = false;
+		try
+		{
+			await jmap.markAllRead({selectedFolder : "1::INBOX"});
+		}
+		catch (e)
+		{
+			threw = true;
+			assert.instanceOf(e, JmapUserError);
+		}
+		assert.isTrue(threw);
+	});
+});

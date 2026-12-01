@@ -6108,7 +6108,7 @@ export class MailApp extends EgwApp
 		{
 			data.msg = this.getFormData(_elems).msg;
 		}
-		if (_action.id == 'read')
+		if (_action.id == 'read' || _action.id == 'readall')
 		{
 			let tree;
 			if (data.popup)
@@ -6149,7 +6149,25 @@ export class MailApp extends EgwApp
 		}
 		else if (_action.id=='readall')
 		{
-			this.flagMessages('read',data);
+			// Ticket #128331: flagMessages('read', data) with data.all=true falls through to the
+			// classic ajax_flagMessages() round trip (flagMessages()'s own jmapKeywordAction gate
+			// deliberately excludes _elems.all - see its own docblock on why "toggle matching the
+			// current filter" stays classic) - which never actually marked anything read on a
+			// Stalwart/JMAP account (Api\Mail::flagMessages()'s own 'all' handling only works for a
+			// real IMAP STORE, its JMAP fast path explicitly never attempts 'all', and the
+			// classic JSON handler never checked that failure, just always reported success).
+			// "Mark folder as read" has no active filter to be filter-aware about (data.activeFilters
+			// is always false here, set a few lines up), so it can go straight to a dedicated
+			// JMAP-native "every message in the folder" path instead of flagMessages()'s shared,
+			// filter-aware dispatch.
+			this.jmap.markAllRead(this.buildJmapQuery(data)).then(() =>
+			{
+				this.refreshMessageGrid(!!data.popup);
+				this.refreshFolderStatus(folder, 'thisfolderonly', false, true);
+			}).catch((error) =>
+			{
+				this.egw.message(error?.message || this.egw.lang('Failed to mark the folder as read'), 'error');
+			});
 		}
 		else
 		{

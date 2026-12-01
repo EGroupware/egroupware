@@ -9964,6 +9964,51 @@ export class MailJmap
 	}
 
 	/**
+	 * Mark every message in a folder as read (or unread) - the "readall" tree action
+	 * (mail/js/app.ts's callFlagMessages()). Deliberately its own method, not routed through
+	 * flagMessages()'s shared `_elems.all` dispatch (see that method's own docblock): "readall"
+	 * is never filter-aware (data.activeFilters is always false for it - app.ts's own
+	 * callFlagMessages() sets it that way), unlike "select all matching the current filter" for
+	 * a label/custom flag (toggleForAll()), so there's no toggle-direction ambiguity to resolve -
+	 * just "every message in this folder now has(n't) $seen", unconditionally.
+	 *
+	 * Ticket #128331: this never actually marked anything read at all on a Stalwart/JMAP account
+	 * before this method existed. Api\Mail::flagMessages()'s own 'all' handling (api/src/Mail.php)
+	 * only works for a real raw IMAP STORE command (ids=>null there means "every message" to
+	 * Horde_Imap_Client); its own JMAP-native fast path (jmapFlagMessages()) explicitly never
+	 * attempts to translate 'all' (see that method's own docblock - "this doesn't attempt to
+	 * translate 'all' to a JMAP-wide operation"), so falling past it on a JMAP(S)-only connection
+	 * hit the fallthrough-guard added 2026-08-27 (ticket/commit 3a0397e0e6) and returned false
+	 * without flagging anything - while the classic ajax_flagMessages() JSON handler never checked
+	 * that return value and sent a success response regardless, so the UI showed "done" with
+	 * nothing actually changed on the server. Classic IMAP (and the IMAP-shim) accounts were never
+	 * affected, since a real STORE with ids=>null genuinely does mean "every message" there.
+	 *
+	 * @param value true marks read ($seen set), false marks unread ($seen removed)
+	 */
+	async markAllRead(query : JmapGetRowsQuery, value : boolean = true) : Promise<void>
+	{
+		const [profileID, folder] = (query.selectedFolder || '').split('::', 2);
+		const token = await this.ensureToken(profileID);
+		if (!token)
+		{
+			throw new JmapUserError(this.egw.lang('Unable to connect to the mail server'));
+		}
+		const client = this.clients[profileID];
+		const owner = await this.resolveMailboxOwner(token, profileID, folder);
+		const mailboxId = await this.mailboxId(client, owner.accountId, owner.cacheProfileID, owner.folder);
+		const encodedMailboxId = MailJmap.encodeSharedMailboxId(owner.accountId, token.accountId, mailboxId);
+		// only the messages that actually need it - a real correctness difference for "mark
+		// unread" (not just an optimization): without this, every ALREADY-unread message would
+		// also get a pointless no-op $seed removal patch, harmless but wasteful; for "mark read"
+		// it's a pure optimization (setting $seen=true on an already-read message is a no-op either
+		// way), skipped anyway for the same single code path to serve both directions identically.
+		const filter = this.withKeyword(this.buildFilter(query, mailboxId), '$seen', !value);
+		const ids = await this.queryAllIds(client, owner.accountId, filter);
+		await this.updateIds(profileID, encodedMailboxId, ids, this.keywordPatch('$seen', value));
+	}
+
+	/**
 	 * Map a JMAP Email object to a row shaped like mail_ui::header2gridelements()'s output
 	 *
 	 * Simplified for Phase 1: no smime-type detection, no attachment-list preview block,
