@@ -61,7 +61,7 @@ class DistributionListActionTest extends LoggedInTest
 		{
 			// Contacts::delete() only marks tid='D' first time round
 			$this->bo->delete($this->contact_id);
-			$this->bo->delete($this->contact_id);
+			$this->bo->delete($this->contact_id, true, null, true);	// purge: skip the admin-only purge rule
 			$this->contact_id = null;
 		}
 	}

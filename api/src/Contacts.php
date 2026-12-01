@@ -1319,6 +1319,13 @@ class Contacts extends Contacts\Storage
 				}
 			}
 		}
+		// a contact already marked as deleted is purged by delete(): only admins may do that, unless
+		// the site configuration lets users purge their deleted contacts too ('userpurge')
+		if ($access && $needed == Acl::DELETE && ($contact['tid'] ?? null) === self::DELETED_TYPE &&
+			empty($GLOBALS['egw_info']['user']['apps']['admin']) && $this->delete_history !== 'userpurge')
+		{
+			$access = false;
+		}
 		//error_log(__METHOD__."($needed,$contact[id],$deny_account_delete,$user,$check_shared) returning ".array2string($access));
 		return $access;
 	}

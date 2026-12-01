@@ -57,7 +57,7 @@ class CategoryActionTest extends LoggedInTest
 			// only a second call on an already-deleted contact really removes the row. One call
 			// would leave every test's fixture behind in the address book.
 			$this->bo->delete($this->contact_id);
-			$this->bo->delete($this->contact_id);
+			$this->bo->delete($this->contact_id, true, null, true);	// purge: skip the admin-only purge rule
 			$this->contact_id = null;
 		}
 	}
@@ -70,7 +70,7 @@ class CategoryActionTest extends LoggedInTest
 	{
 		$id = $this->makeContact('1');
 		$this->bo->delete($id);
-		$this->bo->delete($id);
+		$this->bo->delete($id, true, null, true);	// purge: skip the admin-only purge rule
 		$this->contact_id = null;
 		// read() answers null (not false) for a row that is gone
 		$this->assertEmpty($this->bo->read($id), 'the test fixture was not actually removed');
