@@ -33,6 +33,15 @@ export interface Et2CustomfieldWidgetMapping
  */
 export const CUSTOMFIELD_FILE_LIST_CLASS = "customfields__file-list";
 
+/**
+ * Custom property a field's length goes into, as the width of its input box.
+ *
+ * Carried in the mapping's attrs under this name, and set on the widget as a style property by
+ * applyCustomfieldWidgetMapping().  Only the et2-customfields stylesheet reads it, so a list column
+ * or a filter keeps the width its own layout gives the control.
+ */
+export const CUSTOMFIELD_CONTROL_WIDTH = "--customfield-control-width";
+
 export function mapCustomfieldToWidget(
 	fieldName : string,
 	field : Et2CustomfieldDefinition & Record<string, any>,
@@ -378,6 +387,17 @@ export function applyCustomfieldWidgetMapping(element : Element | undefined, map
 		return;
 	}
 	const attrs = {...(mapping.attrs || {})};
+	if(typeof attrs[CUSTOMFIELD_CONTROL_WIDTH] !== "undefined")
+	{
+		// Read by the customfields stylesheet, which sizes only the input part with it
+		(element as HTMLElement).style.setProperty(CUSTOMFIELD_CONTROL_WIDTH, attrs[CUSTOMFIELD_CONTROL_WIDTH]);
+		delete attrs[CUSTOMFIELD_CONTROL_WIDTH];
+	}
+	else
+	{
+		// The same element can be handed a field whose length was since removed
+		(element as HTMLElement).style.removeProperty(CUSTOMFIELD_CONTROL_WIDTH);
+	}
 	const transformed = typeof (element as any).transformAttributes === "function";
 	if(transformed)
 	{
@@ -651,12 +671,15 @@ function finalizeMapping(widgetType : string, attrs : Record<string, any>) : Et2
 		attrs.required = attrs.needed;
 		delete attrs.needed;
 	}
+	// A customfield's length is how wide its input box is, not the widget: the widget also holds the
+	// label column, so a width on the widget squeezed the input down to nothing once the label took
+	// its share.  Shoelace's own size is small/medium/large, never a number.
 	if(typeof attrs.size !== "undefined" && !["small", "medium", "large"].includes(String(attrs.size)))
 	{
 		const size = Number(attrs.size);
 		if(size > 0)
 		{
-			attrs.width = size + "em";
+			attrs[CUSTOMFIELD_CONTROL_WIDTH] = size + "em";
 		}
 		delete attrs.size;
 	}

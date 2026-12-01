@@ -85,6 +85,16 @@ export default css`
 	}
 
 	/*
+	 * A field with a length gets an input box that wide, beside the label column rather than
+	 * sharing it.  max-width too, so it stays that wide where the label goes above the field and
+	 * the input would otherwise take the whole row.  Never wider than the row.
+	 */
+	et2-customfields .customfields__field > [style*="--customfield-control-width"]::part(form-control-input) {
+		flex: 0 1 var(--customfield-control-width);
+		max-width: var(--customfield-control-width);
+	}
+
+	/*
 	 * A customfield is usually one widget, but a filemanager field also gets a button to link an
 	 * existing file, and a button field with several label=onclick values gets one button each.
 	 * Those belong beside each other - they are all still the one field.  Scoped to fields that
