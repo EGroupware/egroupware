@@ -516,23 +516,19 @@ describe("Et2Nextmatch action setup", () =>
 
 	/**
 	 * Contract under test:
-	 * - A shortcut runs against "the selected rows", but arrow-key navigation only
-	 *   moves the active row without changing selection.  Mirroring legacy
-	 *   EgwActionObject.forceSelection(), the active row must be folded into the
-	 *   selection before the shortcut executes whenever it isn't already part of it -
-	 *   otherwise a shortcut like Delete would silently act on a stale, previously
-	 *   clicked/selected row instead of the row currently shown as active.
+	 * - A shortcut runs against the selection only. The active (focused) row is not
+	 *   folded into it: a ctrl-click that deselects a row leaves that row active, and
+	 *   Delete must then act on the rows still selected, not on the deselected one.
 	 *
 	 * Setup strategy:
 	 * - Provide a Delete action and a host stub exposing getActiveRowId()/selectSingleRow().
-	 * - Exercise three selection states: active row not selected, active row already
-	 *   part of an explicit multi-selection, and "all rows" selected.
+	 * - Exercise: active row deselected out of a multi-selection, active row with an
+	 *   empty selection, and "all rows" selected.
 	 *
 	 * Pass criteria:
-	 * - selectSingleRow() is called only in the first case; the other two leave the
-	 *   existing selection untouched.
+	 * - selectSingleRow() is never called, and the shortcut still executes.
 	 */
-	it("folds the active row into selection before running a shortcut, unless it already qualifies", () =>
+	it("runs a shortcut on the selection without pulling in the unselected active row", () =>
 	{
 		const controller : any = new Et2NextmatchActionController({} as any);
 		controller.actionManager = {
@@ -542,6 +538,7 @@ describe("Et2Nextmatch action setup", () =>
 			}]
 		};
 		controller.objectManager = {executeActionImplementation: sinon.stub().returns(true)};
+		controller.materializeVisibleSelectedRows = sinon.stub();
 
 		const deleteEvent = () =>
 		{
@@ -550,32 +547,21 @@ describe("Et2Nextmatch action setup", () =>
 			return event;
 		};
 
-		// Active row (row-2) was reached by arrow keys, not clicked/selected - a
-		// previously clicked row-0 is still the only thing in `selectedRowIds`.
-		controller.host = {getActiveRowId: () => "row-2", selectSingleRow: sinon.stub()};
-		controller.selectedRowIds = ["row-0"];
-		controller.allSelected = false;
-		controller.handleShortcut(deleteEvent());
-		assert.isTrue(controller.host.selectSingleRow.calledOnceWith("row-2"),
-			"active row not in the selection should be folded in before executing");
-
-		// Active row is already part of an explicit multi-selection (e.g. built via
-		// ctrl-click or the Space-bar toggle) - must survive untouched.
-		controller.host = {getActiveRowId: () => "row-2", selectSingleRow: sinon.stub()};
-		controller.selectedRowIds = ["row-0", "row-2"];
-		controller.allSelected = false;
-		controller.handleShortcut(deleteEvent());
-		assert.isFalse(controller.host.selectSingleRow.called,
-			"active row already selected should not collapse an existing multi-selection");
-
-		// "Select all" doesn't enumerate every id in selectedRowIds - must not be
-		// mistaken for "active row is unselected".
-		controller.host = {getActiveRowId: () => "row-2", selectSingleRow: sinon.stub()};
-		controller.selectedRowIds = [];
-		controller.allSelected = true;
-		controller.handleShortcut(deleteEvent());
-		assert.isFalse(controller.host.selectSingleRow.called,
-			"select-all should not be collapsed just because the active row isn't literally listed");
+		const cases = [
+			{label: "row-2 ctrl-click deselected out of row-0..row-4", selected: ["row-0", "row-4"], all: false},
+			{label: "only selected row deselected", selected: [], all: false},
+			{label: "select all", selected: [], all: true}
+		];
+		for(const c of cases)
+		{
+			controller.host = {getActiveRowId: () => "row-2", selectSingleRow: sinon.stub()};
+			controller.selectedRowIds = c.selected;
+			controller.allSelected = c.all;
+			controller.objectManager.executeActionImplementation.resetHistory();
+			controller.handleShortcut(deleteEvent());
+			assert.isFalse(controller.host.selectSingleRow.called, `${c.label}: selection must not collapse to the active row`);
+			assert.isTrue(controller.objectManager.executeActionImplementation.calledOnce, `${c.label}: shortcut should still execute`);
+		}
 	});
 
 	/**
