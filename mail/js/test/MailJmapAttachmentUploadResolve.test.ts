@@ -285,14 +285,15 @@ describe("MailJmap.isLocalAccount()", () =>
 
 describe("MailJmap.fetchAttachmentsMetadata()", () =>
 {
-	function primeWithAttachments(jmap : MailJmap, profileID : string, attachments : any[] | undefined) : void
+	function primeWithAttachments(jmap : MailJmap, profileID : string, attachments : any[] | undefined,
+		bodyStructure? : any) : void
 	{
 		primeToken(jmap, profileID, {
 			requestMany : async(buildFn : (t : any) => any) =>
 			{
 				const t = {Email : {get : (_args : any) => null}};
 				buildFn(t);
-				return [{emails : {list : attachments === undefined ? [] : [{attachments}]}}];
+				return [{emails : {list : attachments === undefined ? [] : [{attachments, bodyStructure}]}}];
 			},
 		});
 	}
@@ -313,6 +314,22 @@ describe("MailJmap.fetchAttachmentsMetadata()", () =>
 		primeWithAttachments(jmap, "1", undefined);
 
 		assert.deepEqual(await jmap.fetchAttachmentsMetadata("1::1::INBOX::42"), []);
+	});
+
+	it("ticket #128441 follow-up: recovers a named inline image with no cid that attachments itself omitted", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		primeWithAttachments(jmap, "1", [], {
+			type : 'multipart/mixed',
+			subParts : [
+				{partId : '1', type : 'text/plain', name : null, cid : null, disposition : null, size : 0},
+				{partId : '2', type : 'image/jpeg', name : 'IMG_1437.JPG', cid : null, disposition : 'inline', size : 1377031},
+			],
+		});
+
+		const result = await jmap.fetchAttachmentsMetadata("1::1::INBOX::42");
+
+		assert.deepEqual(result.map((a : any) => a.partId), ['2']);
 	});
 
 	it("returns null (not throw) when there is no usable token", async() =>
