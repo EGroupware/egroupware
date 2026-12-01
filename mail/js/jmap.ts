@@ -5114,7 +5114,7 @@ export class MailJmap
 	 * client-side one) is a genuine HTTP response header, and can exceed a simple reverse-proxy's
 	 * default header buffer once a user's allowExternalDomains allowlist grows large enough.
 	 */
-	private isSpecialCase(part : any) : boolean
+	private isSpecialCase(part : any, topLevel : boolean = true) : boolean
 	{
 		if (!part)
 		{
@@ -5140,13 +5140,31 @@ export class MailJmap
 			// the server-side Mail::jmapHasCalendarPart() this fix is the client-side twin of).
 			return !MailJmap.hasInlineCalendarPart(part);
 		}
-		if ((MailJmap.SPECIAL_CASE_TYPES.has(type) &&
-				(type !== 'text/calendar' || ((part.disposition || '').toLowerCase() !== 'attachment' && (part.size || 0) > 0))) ||
-			(part.name || '').toLowerCase() === 'winmail.dat')
+		// TNEF (winmail.dat) stays TOP-LEVEL ONLY, matching the server's own JmapImap::
+		// specialCaseType() scoping exactly (that method's own docblock: "the S/MIME/TNEF checks
+		// stay top-level only... only the whole-message-is-TNEF case, not TNEF-as-a-regular-
+		// attachment"). Ticket #128271 (Birgit's own root-cause analysis in the ticket, 2026-11-27):
+		// Outlook forwarding a TNEF message alongside the forwarder's own plain-text note produces
+		// multipart/mixed[text/plain, application/ms-tnef] - a NESTED winmail.dat, which the
+		// unconditional recursive walk below used to still match, routing the whole message to the
+		// server's special-case resolver. That resolver only recognizes a TOP-LEVEL TNEF part and
+		// correctly returns null for this nested one, so the Stalwart-only safety net in
+		// MessageDisplayHandler::get_load_email_data() showed "Could not load this message." instead
+		// of the perfectly ordinary text/plain body one level up. winmail.dat itself still shows up
+		// as a regular (already-unpacked) attachment either way, independent of this check -
+		// resolveJmapAttachmentsBlock()'s own TNEF-splicing (mail/js/app.ts) was never top-level-only
+		// in the first place.
+		const isTnef = type === 'application/ms-tnef' || (part.name || '').toLowerCase() === 'winmail.dat';
+		if (isTnef)
+		{
+			return topLevel;
+		}
+		if (MailJmap.SPECIAL_CASE_TYPES.has(type) &&
+			(type !== 'text/calendar' || ((part.disposition || '').toLowerCase() !== 'attachment' && (part.size || 0) > 0)))
 		{
 			return true;
 		}
-		return (part.subParts || []).some((sub : any) => this.isSpecialCase(sub));
+		return (part.subParts || []).some((sub : any) => this.isSpecialCase(sub, false));
 	}
 
 	/**
