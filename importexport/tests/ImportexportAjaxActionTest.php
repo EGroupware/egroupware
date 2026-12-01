@@ -278,4 +278,34 @@ class ImportexportAjaxActionTest extends \EGroupware\Api\AppTest
 			$this->assertTrue($this->exists($id), 'nothing may be deleted without a cached query');
 		}
 	}
+
+	/**
+	 * Setting the owner to "None" shares a definition by its allowed users alone: like the wizard,
+	 * that needs the share_definitions right
+	 */
+	public function testOwnerNoneNeedsShareRight()
+	{
+		if ($GLOBALS['egw']->acl->check('share_definitions', Api\Acl::READ, 'importexport'))
+		{
+			$this->markTestSkipped('the test user has the share_definitions right');
+		}
+		$id = $this->makeDefinition('ImportexportAjaxActionTest owner none '.bin2hex(random_bytes(3)));
+		$had_admin = $GLOBALS['egw_info']['user']['apps']['admin'] ?? null;
+		unset($GLOBALS['egw_info']['user']['apps']['admin']);
+		try
+		{
+			$success = $failed = 0;
+			$action_msg = $msg = null;
+			(new \importexport_definitions_ui())->action('owner_', [$id], false, $success, $failed, $action_msg, 'index', $msg);
+		}
+		finally
+		{
+			if ($had_admin !== null) $GLOBALS['egw_info']['user']['apps']['admin'] = $had_admin;
+		}
+		$this->assertSame(0, $success);
+		$this->assertSame(1, $failed);
+		$owner = $GLOBALS['egw']->db->select(importexport_definitions_bo::_defintion_table, 'owner',
+			['definition_id' => $id], __LINE__, __FILE__, false, '', 'importexport')->fetchColumn();
+		$this->assertEquals($GLOBALS['egw_info']['user']['account_id'], $owner, 'the owner must stay');
+	}
 }

@@ -207,6 +207,12 @@ class importexport_definitions_ui
 		if($msg) $content['msg'] = $msg;
 
 		$etpl = new Etemplate(self::_appname.'.definition_index');
+		// no "None" owner without the share_definitions right, see action()
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']) &&
+			!$GLOBALS['egw']->acl->check('share_definitions', Acl::READ, 'importexport'))
+		{
+			$etpl->setElementAttribute('owner_popup[owner]', 'emptyLabel', '');
+		}
 		return $etpl->exec( self::_appname.'.importexport_definitions_ui.index', $content, $sel_options, $readonlys, $preserv );
 	}
 
@@ -416,6 +422,15 @@ class importexport_definitions_ui
 				// Fall through
 			case 'owner':
 				$action_msg = lang('changed'. ' ' . $action);
+				// a definition without owner is shared by its allowed users alone: like the wizard,
+				// that needs the share_definitions right.  Not checked in importexport_definition::
+				// save(), as importing the apps' default definitions saves them without owner too.
+				if ($action === 'owner' && !$settings && empty($GLOBALS['egw_info']['user']['apps']['admin']) &&
+					!$GLOBALS['egw']->acl->check('share_definitions', Acl::READ, 'importexport'))
+				{
+					$failed = count($selected);
+					break;
+				}
 				foreach($selected as $id) {
 					$definition = $bodefinitions->read((int)$id);
 					if($definition['definition_id']) {
