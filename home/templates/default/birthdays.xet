@@ -9,7 +9,7 @@
             </columns>
             <rows>
                 <row>
-                    <et2-link  id="$row_cont[id]" app="$row_cont[app]" title="$row_cont[title]"></et2-link>
+                    <et2-link  id="${row}"></et2-link>
                 </row>
             </rows>
         </grid>
