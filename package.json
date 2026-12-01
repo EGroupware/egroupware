@@ -59,7 +59,7 @@
     "rollup": "^4.68.7",
     "sinon": "^18.0.0",
     "smartquotes": "^2.3.2",
-    "terser": "^4.8.1",
+    "terser": "^4.8.2",
     "typescript": "^4.9.5"
   },
   "jshintConfig": {
