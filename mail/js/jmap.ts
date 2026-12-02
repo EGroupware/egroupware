@@ -25,6 +25,7 @@ import {JamWebSocketClient} from "./jmap-jam-websocket";
 import type {RetryableRequestOptions, StateChange} from "./jmap-jam-websocket";
 import DOMPurify from "../../api/js/etemplate/Et2Image/dompurify-shim";
 import {isNamespaceRootName, sortTopLevel} from "./folderTree";
+import {isTnefEntry} from "./tnef";
 import {formatDateTime} from "../../api/js/etemplate/Et2Date/Et2Date";
 import {convert as htmlToText} from "html-to-text";
 import {defaultFontCssRule} from "../../api/js/etemplate/Et2HtmlArea/Et2HtmlAreaConfig";
@@ -4484,9 +4485,34 @@ export class MailJmap
 			// rendered through the plain-text path so Mailvelope's mailvelopeDisplay()
 			// (mail/js/app.ts) finds it in the `td.td_display > pre` it already scans for.
 			const pgpPart = this.findPgpPart(email.bodyStructure);
-			const html = pgpPart ?
+			let html = pgpPart ?
 				this.wrapDocument(MailJmap.textToHtml(await this.downloadPartText(ref.profileID, accountId, pgpPart)), true) :
 				this.assembleBodyHtml(email, htmlOptions);
+			// ticket #129011: Outlook/M365 often puts a message's ENTIRE real HTML body nowhere in
+			// the MIME structure at all - only inside a nested winmail.dat (TNEF) attachment's own
+			// RTF, "encapsulated" HTML per Microsoft's own [MS-OXRTFEX] spec. isSpecialCase() above
+			// deliberately never routes this shape here (ticket #128271: a nested TNEF can just as
+			// easily be a genuinely separate forwarded attachment, unrelated to the body - routing
+			// it to the special-case resolver would wrongly discard a real sibling text/plain note
+			// in that case) - recovered here instead, but ONLY when there's no genuine separate
+			// HTML part already (a real text/html part always wins; a TNEF attached alongside an
+			// ordinary HTML message has nothing to gain from this, and isn't worth the extra round
+			// trip). htmlBody always has an entry even for a plain-text-only message (Stalwart
+			// echoes the plain-text part into it, see this method's own htmlParts/useHtml comment
+			// above) - only a part whose own type is really text/html counts as "genuine".
+			if (!pgpPart && !(email.htmlBody || []).some((p : any) => p.type === 'text/html'))
+			{
+				const tnefAttachment = (email.attachments || []).find(isTnefEntry);
+				if (tnefAttachment)
+				{
+					const recovered = await this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_resolveWinmailBody',
+						[rowId, tnefAttachment.blobId]).catch(() => null);
+					if (recovered)
+					{
+						html = this.wrapDocument(recovered);
+					}
+				}
+			}
 			return {
 				special: false,
 				html,

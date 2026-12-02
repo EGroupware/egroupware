@@ -487,6 +487,67 @@ class AttachmentJmap
 	}
 
 	/**
+	 * Ticket #129011: recover the real HTML body from a TNEF/winmail.dat attached ALONGSIDE a
+	 * normal message (as opposed to resolveTnef()/the whole-message-is-TNEF case, see
+	 * JmapImap::recoverTnefHtmlBody()'s own docblock for the full story) - called by
+	 * MailJmap.fetchBody()'s own normal (non-special-case) path, which deliberately never routes
+	 * this shape to the special-case TNEF resolver at all (ticket #128271: a nested TNEF can just
+	 * as easily be a genuinely separate forwarded attachment, unrelated to the body - routing
+	 * THERE would wrongly discard a real sibling text/plain note in that case).
+	 *
+	 * Only ever called with a partId/blobId the client already found itself (same
+	 * MailJmap.fetchAttachmentsMetadata() lookup resolveWinmailJmap()'s own fast path uses) - no
+	 * "search the whole attachment list" fallback needed here, unlike that method, since the
+	 * caller already has the TNEF entry in hand from its own Email/get.
+	 *
+	 * Downloads+decodes the SAME TNEF blob resolveWinmailJmap() independently downloads+decodes
+	 * for the attachment list - a real, accepted duplicate cost (not cached/shared between the
+	 * two), since the two calls happen in parallel from two unrelated async flows (body vs.
+	 * attachment-list resolution) and TNEF messages are relatively rare to begin with.
+	 *
+	 * @param string $rowID
+	 * @param string $blobId the TNEF attachment's own blobId (MailJmap.fetchAttachmentsMetadata())
+	 * @param Mail\RowIdParts|null $idParts test-only seam, see resolveWinmailJmap()'s own docblock
+	 *  for why - every real caller leaves this null (the normal Mail::splitRowID($rowID) call
+	 *  below runs as before)
+	 * @return ?string sanitized HTML body, or null if not recoverable (no "Untitled.rtf", not
+	 *  RTF-encapsulated HTML, decode failure, ...) - caller falls back to the plain-text body
+	 */
+	public static function resolveWinmailBodyJmap(string $rowID, string $blobId, ?Mail\RowIdParts $idParts=null) : ?string
+	{
+		$idParts ??= Mail::splitRowID($rowID);
+		$acc_id = $idParts['profileID'];
+		if (!$acc_id)
+		{
+			return null;
+		}
+		try
+		{
+			$raw = self::fetchBlobBytes($acc_id, $blobId, 'winmail.dat', 'application/ms-tnef');
+			if ($raw === null)
+			{
+				return null;
+			}
+			$decoded = Mail::tnef_decoder($raw);
+			if (!$decoded)
+			{
+				return null;
+			}
+			$recovered = JmapImap::recoverTnefHtmlBody($decoded);
+			if ($recovered === $decoded)
+			{
+				return null;	// nothing to recover - same object returned unchanged
+			}
+			return JmapImap::structureToHtml($recovered);
+		}
+		catch (\Throwable $e)
+		{
+			_egw_log_exception($e);
+			return null;	// fall back to the plain-text body rather than showing an error
+		}
+	}
+
+	/**
 	 * JMAP-native attachment listing for resolveAttachmentsBlock()'s general (non-winmail) case -
 	 * backend-uniform, mirroring resolveWinmailJmap()'s shape exactly (splitRowID()/Account::read()/
 	 * instanceof-check header, catch-and-return-null fall-through).
