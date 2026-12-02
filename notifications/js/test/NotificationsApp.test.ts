@@ -60,6 +60,7 @@ function createFakeApp(overrides : any = {}) : NotificationsApp
 		filter: '',
 		total: 0,
 		popupOpen: false,
+		badgedApps: new Set<string>(),
 		// null by default: most tests exercise either the plain-poll or the
 		// fully-stopped-while-available path, not the mail-check-keep-alive one - see the
 		// dedicated tests under run_notifications() below
