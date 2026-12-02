@@ -3045,11 +3045,12 @@ class Ui
 	 *
 	 * @param string $icServerID id of the server to empty its junkFolder
 	 * @param string $selectedFolder seleted(active) folder by nm filter
+	 * @param ?string $clickedFolder (ticket #128801) see MessageActionHandler::emptySpam()
 	 * @return nothing
 	 */
-	function ajax_emptySpam($icServerID, $selectedFolder)
+	function ajax_emptySpam($icServerID, $selectedFolder, $clickedFolder=null)
 	{
-		$this->messageActionHandler()->emptySpam($icServerID, $selectedFolder);
+		$this->messageActionHandler()->emptySpam($icServerID, $selectedFolder, $clickedFolder);
 	}
 
 	/**
@@ -3057,11 +3058,12 @@ class Ui
 	 *
 	 * @param string $icServerID id of the server to empty its trashFolder
 	 * @param string $selectedFolder seleted(active) folder by nm filter
+	 * @param ?string $clickedFolder (ticket #128801) see MessageActionHandler::emptyTrash()
 	 * @return nothing
 	 */
-	function ajax_emptyTrash($icServerID, $selectedFolder)
+	function ajax_emptyTrash($icServerID, $selectedFolder, $clickedFolder=null)
 	{
-		$this->messageActionHandler()->emptyTrash($icServerID, $selectedFolder);
+		$this->messageActionHandler()->emptyTrash($icServerID, $selectedFolder, $clickedFolder);
 	}
 
 	/**
