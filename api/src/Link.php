@@ -2033,9 +2033,11 @@ class Link extends Link\Storage
 			return $ret;
 		}
 
+		// The cache holds the rights known to be granted, or 0 once Acl::READ is known to be denied,
+		// which denies everything. Any other value without $required proves nothing about it, so ask.
 		$ret = $cache =& self::get_cache($app, $id,'file_access');
 
-		if(!isset($ret) || $ret == self::NO_CACHE_FLAG || $required == Acl::EDIT && !($ret & $required))
+		if(!isset($ret) || $ret === self::NO_CACHE_FLAG || $ret && !($ret & $required))
 		{
 			if(($method = self::get_registry($app, 'file_access')))
 			{
@@ -2043,7 +2045,16 @@ class Link extends Link\Storage
 				// bool return value means cacheable, non-bool, means not cacheable, because of $rel_path
 				if(is_bool($ret) && $cache !== self::NO_CACHE_FLAG)
 				{
-					$cache |= $ret ? $required | Acl::READ : 0;
+					if ($ret)
+					{
+						$cache |= $required | Acl::READ;
+					}
+					// a failed check only proves $required is missing: record a denial (0) only
+					// for Acl::READ, a failed Acl::EDIT says nothing about Acl::READ
+					elseif ($required == Acl::READ)
+					{
+						$cache = 0;
+					}
 				}
 				else
 				{
@@ -2099,8 +2110,9 @@ class Link extends Link\Storage
 		{
 			return;
 		}
-		// only READ is primed: file_access() re-checks a cached EDIT ($required == Acl::EDIT &&
-		// !($ret & $required)) rather than trusting it, so priming it would buy nothing
+		// only READ is primed: file_access() caches a failed check as a denial (0) only for READ, so
+		// a primed failed EDIT would have to be dropped again, and a cached READ grant without EDIT
+		// is re-checked for EDIT anyway
 		if ($required != Acl::READ ||
 			!($ids = array_unique(array_filter($ids, static function($id) { return isset($id) && $id !== ''; }))))
 		{
@@ -2161,8 +2173,9 @@ class Link extends Link\Storage
 	private static function cacheFileAccess($app, $id, $access, $required)
 	{
 		// same rule file_access() applies: only a bool verdict is independent of $rel_path and may
-		// be cached, anything else is left for it to deal with per entry
-		if (!is_bool($access)) return;
+		// be cached, anything else is left for it to deal with per entry - and a denial (0) means
+		// READ is denied, so a failed check of any other right is not cached either
+		if (!is_bool($access) || !$access && $required != Acl::READ) return;
 
 		$cache =& self::get_cache($app, $id, 'file_access');
 		// never overwrite what file_access() already worked out, incl. its NO_CACHE_FLAG
