@@ -4306,7 +4306,10 @@ export class MailJmap
 	// (mail_ui::displayMessage() / get_load_email_data() / getdisplayableBody()) instead of the
 	// fast client-side JMAP path below - see the plan's "Key findings" for why each needs to stay
 	// server-side (S/MIME needs private key material server-side, TNEF decoding is a binary-format
-	// library job, meeting invites render via calendar.calendar_uiforms::meeting()).
+	// library job, meeting invites render via calendar.calendar_uiforms::meeting()). The bare S/MIME
+	// content-types (pkcs7-mime/pkcs7-signature) are NOT flat members of this set - isSmimeBareType()
+	// below checks them separately, since (ticket #129111) they must be TOP-LEVEL ONLY, unlike every
+	// member of this set, which stays recursive.
 	// multipart/encrypted (PGP/MIME) is NOT in this set - Mailvelope decrypts entirely client-side
 	// already and needs no server involvement at all, see findPgpPart()/fetchBody() below.
 	// Bare "multipart/signed" is deliberately NOT in this flat set either (found live 2026-09-08,
@@ -4320,10 +4323,15 @@ export class MailJmap
 	// a PGP/MIME-signed message needs no special handling at all - it's plain, readable MIME
 	// already, same as any other message (no verification UI exists for it client-side either way).
 	private static readonly SPECIAL_CASE_TYPES = new Set([
-		'application/pkcs7-mime', 'application/x-pkcs7-mime',
-		'application/pkcs7-signature', 'application/x-pkcs7-signature',
 		'text/calendar', 'application/ms-tnef',
 	]);
+
+	/** bare S/MIME content-type, either opaque-signed/encrypted or a detached signature on its own */
+	private static isSmimeBareType(type : string) : boolean
+	{
+		return type === 'application/pkcs7-mime' || type === 'application/x-pkcs7-mime' ||
+			MailJmap.isSmimeSignaturePart(type);
+	}
 
 	/**
 	 * Cacheable Email/get, local shim only - never sent to a real JMAP server, which requires POST
@@ -4465,33 +4473,20 @@ export class MailJmap
 			this.touchPgpCache(rowId);
 			if (this.isSpecialCase(email.bodyStructure) || this.isBareAttachmentBody(email.bodyStructure))
 			{
-				if (MailJmap.decodeSharedMailboxId(ref.mailboxId))
-				{
-					// ajax_resolveSpecialCaseBody() below (and the classic iframe fallback this whole
-					// branch exists to avoid calling into on failure) are both 100% server-side PHP,
-					// which has NO notion of this client-only shared-account row-id encoding at all -
-					// same documented gap getRows()'s own docblock flags for every per-row ACTION.
-					// Calling either anyway would resolve the row's folder/uid against THIS account
-					// instead of the message's real owning one - the exact "wrong account, silently
-					// wrong message" bug rowAccountId() exists to prevent, just one layer further
-					// down a path this method can't fix client-side. Show a clear, honest message
-					// instead of either silently-wrong content or a raw PHP exception.
-					return {
-						special: false,
-						html: this.wrapDocument(MailJmap.textToHtml(this.egw.lang(
-							"Viewing an S/MIME, TNEF or calendar-invite message from another user's folder is not supported yet."))),
-						attachments: [],
-						profileID: ref.profileID,
-						accountId,
-						isLocal: token.isLocal,
-					};
-				}
 				// S/MIME/TNEF/bare: rendering is 100% server-side either way (private key material,
 				// binary-format decoding, or just structureToHtml()'s own bare-content data: URI
 				// embed for the "bare" case) - mail.EGroupware\\Mail\\Ui.ajax_resolveSpecialCaseBody()
 				// is the lean JSON counterpart of the classic full-page iframe fallback
 				// (MessageDisplayHandler::tryJmapNativeSpecialCase()), reusing the exact same
-				// resolveSmime()/resolveTnef()/resolveBare() primitives. Returns null for anything it
+				// resolveSmime()/resolveTnef()/resolveBare() primitives. This now works correctly for
+				// a mail:share-shared mailbox's row too (ticket #129111, case 1): rowId's own folder
+				// segment still carries the client-only shared-account encoding
+				// (decodeSharedMailboxId()'s own docblock), and Api\Mail::splitRowID() ->
+				// Imap\Jmap::splitRowID() decodes that into RowIdParts' 'accountId' server-side,
+				// threaded through from there into emailGet()/downloadBlob() - previously it was
+				// decoded only far enough to resolve 'folder' (for the path alone), discarded before
+				// ever reaching the actual body-fetching calls, which then silently looked in the
+				// VIEWER's own account and found nothing. Returns null for anything it
 				// can't handle (meeting invites/text-calendar - unrelated to S/MIME/TNEF/bare and
 				// never routed here server-side either, JMAP unreachable, ...), in which case this
 				// falls back to the classic iframe load exactly as before. A still-needed passphrase
@@ -4905,8 +4900,17 @@ export class MailJmap
 			// carried 2 such 2-byte text/plain parts, which showed up as blank, unlabeled rows in
 			// the forward compose's attachment list. A genuine attachment is never both nameless AND
 			// this tiny, so this can't false-positive on real content.
+			//
+			// ticket #129111 case 2 (Birgit): an S/MIME detached signature (application/pkcs7-
+			// signature, typically named smime.p7s) is worthless once carried into a reply/forward -
+			// the signed content it covers is this message's OWN original bytes, long gone by the
+			// time a NEW message is composed/sent. Worse, left in, it makes the new message itself
+			// unreadable afterward (case 3: isSpecialCase() above routes the nested pkcs7-signature
+			// to the server's special-case resolver, which only recognizes S/MIME at the top level
+			// and returns null, leaving "Could not load this message." instead of the perfectly fine
+			// quoted/forwarded body).
 			const attachments : JmapAttachment[] = (email.attachments || [])
-				.filter((a : any) => MailJmap.isRealAttachmentPart(a))
+				.filter((a : any) => MailJmap.isRealAttachmentPart(a) && !MailJmap.isSmimeSignaturePart(a.type))
 				.map((a : any) => ({
 					blobId: a.blobId,
 					name: a.name || this.namelessAttachmentFallbackName(a),
@@ -5176,23 +5180,31 @@ export class MailJmap
 			return false;
 		}
 		const type = (part.type || '').toLowerCase();
-		if (type === 'multipart/signed' &&
+		// S/MIME (both the multipart/signed-wrapped and the bare pkcs7-mime/-signature shapes) is
+		// deliberately TOP-LEVEL ONLY, matching the server's own JmapImap::specialCaseType() exactly
+		// (that method only ever inspects the bodyStructure's own top-level "type", never recurses
+		// for S/MIME) - same reasoning/fix as the TNEF case right below (ticket #128271), just for
+		// S/MIME (ticket #129111, case 3): inline-forwarding an S/MIME-signed message carries its
+		// detached signature along as a plain attachment (carryForwardAttachments()), nested one
+		// level down inside multipart/mixed - the unconditional recursive walk used to still match
+		// that nested application/pkcs7-signature and route the whole message to the server's
+		// special-case resolver, which correctly finds nothing to do at the top level and returns
+		// null, leaving "Could not load this message." instead of the message's own fine body.
+		if (topLevel && type === 'multipart/signed' &&
 			(part.subParts || []).some((sub : any) => MailJmap.isSmimeSignaturePart(sub?.type)))
 		{
 			// Decisive here - deliberately does NOT fall through to the generic recursive walk
 			// below. That walk would otherwise independently rediscover the signature sub-part
-			// itself (application/pkcs7-signature is its own, separate SPECIAL_CASE_TYPES member)
-			// and return true regardless of this check, undoing it - found while fixing ticket
-			// #127061 (Birgit, 2026-10-28): an S/MIME-signed meeting invite (multipart/signed
-			// wrapping eg. multipart/alternative with an inline text/calendar part) must still fall
-			// through to the classic, calendar-aware server path instead of being claimed here -
-			// the server-side special-case renderer this routes to (resolveSmime()/
-			// structureToHtml(), via ajax_resolveSpecialCaseBody()) has zero text/calendar
-			// awareness, which is exactly why these showed up as a plain-text invitation instead of
-			// the usual Accept/Decline/Tentative buttons. Same carve-out as the flat
-			// SPECIAL_CASE_TYPES match below, just needed separately here since this is its own,
-			// independent condition - see MailJmap.hasInlineCalendarPart()'s own docblock (mirrors
-			// the server-side Mail::jmapHasCalendarPart() this fix is the client-side twin of).
+			// itself (via isSmimeBareType() below) and return true regardless of this check,
+			// undoing it - found while fixing ticket #127061 (Birgit, 2026-10-28): an S/MIME-signed
+			// meeting invite (multipart/signed wrapping eg. multipart/alternative with an inline
+			// text/calendar part) must still fall through to the classic, calendar-aware server path
+			// instead of being claimed here - the server-side special-case renderer this routes to
+			// (resolveSmime()/structureToHtml(), via ajax_resolveSpecialCaseBody()) has zero
+			// text/calendar awareness, which is exactly why these showed up as a plain-text
+			// invitation instead of the usual Accept/Decline/Tentative buttons - see
+			// MailJmap.hasInlineCalendarPart()'s own docblock (mirrors the server-side
+			// Mail::jmapHasCalendarPart() this fix is the client-side twin of).
 			return !MailJmap.hasInlineCalendarPart(part);
 		}
 		// TNEF (winmail.dat) stays TOP-LEVEL ONLY, matching the server's own JmapImap::
@@ -5211,6 +5223,14 @@ export class MailJmap
 		// in the first place.
 		const isTnef = type === 'application/ms-tnef' || (part.name || '').toLowerCase() === 'winmail.dat';
 		if (isTnef)
+		{
+			return topLevel;
+		}
+		// bare S/MIME content-type (opaque-signed/encrypted pkcs7-mime, or a detached pkcs7-signature
+		// not wrapped in multipart/signed - exactly ticket #129111 case 3's shape, a signature carried
+		// along by carryForwardAttachments() as a plain sibling attachment) - same top-level-only
+		// scoping as the multipart/signed branch above, see that branch's own docblock.
+		if (MailJmap.isSmimeBareType(type))
 		{
 			return topLevel;
 		}
