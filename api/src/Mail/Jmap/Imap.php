@@ -2269,7 +2269,7 @@ class Imap extends Jmap\Base
 		$list = [];
 		foreach ($ids as $id)
 		{
-			if (($data = $results[(int)$id] ?? null))
+			if (($data = $results[(int)$id] ?? null) && self::messageExists($data))
 			{
 				/** @var \Horde_Imap_Client_Data_Fetch $data */
 				$email = self::emailFromFetch($imap, $mailbox, $id, $data, $wantPreview, (bool)$wantBody, $wantMdn, $wantBlobId, $wantContentType, (bool)$wantThreadHeaders, (bool)$wantSendHeaders, $wantAutocrypt);
@@ -2287,6 +2287,26 @@ class Imap extends Jmap\Base
 			'list' => $list,
 			'notFound' => array_values(array_diff($ids, $found)),
 		];
+	}
+
+	/**
+	 * Did the IMAP server actually report this message, or is it just a placeholder?
+	 *
+	 * With caching enabled, Horde's fetch() creates a result entry for every UID asked for, before
+	 * it queries the server, and never removes the ones the server stays silent about (a message
+	 * not yet visible, already moved or expunged). Such an entry holds nothing but its UID - or,
+	 * for a message seen earlier, whatever was still cached - and would otherwise be turned into
+	 * a message without subject or sender, received "now" and flagged as having an attachment.
+	 *
+	 * FLAGS are requested for every message and answered by the server for every one it has
+	 * (as an empty list for a message without flags), so their absence identifies a placeholder.
+	 *
+	 * @param \Horde_Imap_Client_Data_Fetch $data one entry of a fetch() result which asked for flags
+	 * @return bool false if the entry must be reported as not found
+	 */
+	public static function messageExists(\Horde_Imap_Client_Data_Fetch $data) : bool
+	{
+		return $data->exists(\Horde_Imap_Client::FETCH_FLAGS);
 	}
 
 	/**

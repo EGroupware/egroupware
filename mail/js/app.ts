@@ -398,6 +398,9 @@ export class MailApp extends EgwApp
 			this.egw.dataUnregisterFetch('mail',this.jmap.fetchRows, this.jmap);
 		}
 
+		this.newMailRetryTimers?.forEach(timer => window.clearTimeout(timer));
+		this.newMailRetryTimers?.clear();
+
 		this.tree_wdg?.destroy && this.tree_wdg.destroy();
 		this.tree_wdg?.remove && this.tree_wdg.remove();
 		this.tree_wdg = null;
@@ -1154,9 +1157,53 @@ export class MailApp extends EgwApp
 					break;
 				default:
 					// Just update the nm (todo: pushData.message = total number of messages in folder)
+					// the mail server might not show a just delivered mail to us yet, see retryMissingNewMail()
+					if (pushData.type === 'add')
+					{
+						this.jmap?.expectNewMail(pushData.id, folder);
+					}
 					nm.refresh(pushData.id, pushData.type === 'update' ? 'update-in-place' : pushData.type, pushData.messages);
 			}
 		}
+	}
+
+	/** How long to wait before asking once more for a pushed new mail the mail server did not have yet, ms */
+	static readonly NEW_MAIL_RETRY_DELAY = 3000;
+
+	/** Pending retryMissingNewMail() timers, cleared when the app is destroyed */
+	private newMailRetryTimers : Set<number>;
+
+	/**
+	 * Ask once more for a pushed new mail, which the mail server answered not to have
+	 *
+	 * The push about a new mail can arrive before the mail server shows the message to us, eg. when
+	 * several mails are delivered within a few seconds. The list then gets no row for it and nothing
+	 * would ask again before the next push or reload.
+	 *
+	 * Only called for a mail a push announced and the server reported as not found, see
+	 * MailJmap.expectNewMail(). A list which meanwhile displays another folder is left alone.
+	 * A mail still missing on the retry is given up: it was moved or deleted right after delivery.
+	 *
+	 * @param id row id as pushed, with or without the "mail::" prefix
+	 * @param folder "<acc_id>::<folder path>" the mail was pushed for
+	 */
+	retryMissingNewMail(id : string, folder : string)
+	{
+		const timer = window.setTimeout(() =>
+		{
+			this.newMailRetryTimers.delete(timer);
+			const nm = this.et2?.getWidgetById('nm');
+			if (!nm) return;
+
+			const foldertree = this.et2.getWidgetById('nm[foldertree]');
+			let displayed_folder = nm.getValue()?.selectedFolder || (foldertree ? foldertree.getValue() : '');
+			if (!displayed_folder.match(/::/)) displayed_folder += '::INBOX';
+			if (displayed_folder === folder)
+			{
+				nm.refresh(id, 'add');
+			}
+		}, MailApp.NEW_MAIL_RETRY_DELAY);
+		(this.newMailRetryTimers ??= new Set()).add(timer);
 	}
 
 	/**
