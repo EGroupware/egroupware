@@ -250,6 +250,11 @@ class Stalwart extends Sql
 				// the primary email is the one of the addressbook, see primaryAndAliases()
 				$aliases = array_values(array_unique(array_map('strtolower', array_merge($userData['mailAlternateAddress'] ?? [], $aliases))));
 			}
+			// do not show the aliases created by expandAliases(), they are derived from the main domain's ones
+			if (($fullDomains = $this->fullAliasDomains()))
+			{
+				$aliases = self::collapseAliases(array_map('strtolower', $aliases), $account['name'], strtolower($this->defaultDomain), array_keys($fullDomains));
+			}
 			[$email, $aliases] = $this->primaryAndAliases($this->primaryEmail($account_id ?? $user), $account, $aliases);
 			// forwards are a Sieve rule "Forward mail to ..." of the account (see Sieve\Forward), other scripts are ignored
 			$forward = $this->forward($account['id']);
@@ -311,6 +316,11 @@ class Stalwart extends Sql
 		// the mailbox address of the account itself is no alias (primary email on the alias-domain, or the mailbox address listed as alias)
 		$own = ['name' => self::name2stalwart($account_lid), 'domainId' => $this->domainId($this->defaultDomain)];
 		$aliases = array_values(array_filter($aliases, static fn($a) => $a['name'] !== $own['name'] || $a['domainId'] !== $own['domainId']));
+		// regular domains standing in for full alias-domains get the account's name and all aliases of the main domain too
+		if (($fullDomains = $this->fullAliasDomains()))
+		{
+			$aliases = self::expandAliases($aliases, $own['name'], $own['domainId'], array_values($fullDomains));
+		}
 		$prefs = (new Api\Preferences($_uidnumber))->read_repository();
 		// ToDo: make sure combination of language and country is a valid local BEFORE sending it to Stalwart
 		[$lang, $country] = explode('-', $prefs['common']['lang'])+[null, null];
@@ -1783,6 +1793,109 @@ class Stalwart extends Sql
 			}
 		}
 		return self::$aliasDomains[$key];
+	}
+
+	/**
+	 * Marker in the description of a regular Stalwart domain, which stands in for a full alias-domain of the main domain
+	 *
+	 * A full alias-domain of the old mail farm has all name-parts of the main domain. Stalwart's own alias-domains can not carry a single
+	 * address of their own, so a domain with one is created as a regular domain of the tenant (by an admin, via the migration, never by
+	 * the customer) and marked with "<marker><main domain>" in its description. Only such domains get the aliases expanded, see expandAliases().
+	 */
+	const FULL_ALIAS_DOMAIN_MARKER = 'full alias-domain of ';
+
+	protected static $fullAliasDomains = [];
+
+	/**
+	 * Regular domains of the tenant, which stand in for a full alias-domain of a domain (see self::FULL_ALIAS_DOMAIN_MARKER)
+	 *
+	 * Domains are never created here: only domains an admin already created and marked this way qualify.
+	 *
+	 * @param ?string $domain =null main domain, default the account's domain (self::$defaultDomain)
+	 * @return string[] lower-case domain name => domainId
+	 */
+	function fullAliasDomains(?string $domain=null) : array
+	{
+		$domain = strtolower($domain ?? $this->defaultDomain ?? '');
+		$key = (isset($this->account) ? $this->account->acc_smtp_host : '').'|'.$domain;
+		if (!isset(self::$fullAliasDomains[$key]))
+		{
+			self::$fullAliasDomains[$key] = [];
+			if ($domain)
+			{
+				$response = $this->jmapClient()->jmapCall([
+					['x:Domain/get', [
+						'ids' => null,
+						'properties' => ['name', 'description'],
+					], 'a'],
+				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+				foreach($response['methodResponses'][0][1]['list'] ?? [] as $d)
+				{
+					if (strtolower(trim((string)($d['description'] ?? ''))) === self::FULL_ALIAS_DOMAIN_MARKER.$domain)
+					{
+						self::$fullAliasDomains[$key][strtolower($d['name'])] = $d['id'];
+					}
+				}
+			}
+		}
+		return self::$fullAliasDomains[$key];
+	}
+
+	/**
+	 * Expand the aliases of an account into the regular domains, which stand in for full alias-domains
+	 *
+	 * Old farm: an alias on the main domain is valid on all full alias-domains, an alias on an alias-domain only there. Stalwart has no such
+	 * thing for a domain with addresses of its own, so on each such domain the account gets its own name and every alias of the main domain.
+	 * Aliases on the domain itself are kept as they are.
+	 *
+	 * @param array[] $aliases alias objects with name and domainId (without the account's own address)
+	 * @param string $ownName Stalwart name of the account
+	 * @param string $mainId domainId of the account's main domain
+	 * @param string[] $fullDomainIds domainIds of the full alias-domains
+	 * @return array[] alias objects without duplicates
+	 */
+	public static function expandAliases(array $aliases, string $ownName, string $mainId, array $fullDomainIds) : array
+	{
+		$expanded = [];
+		foreach($aliases as $alias)
+		{
+			$expanded[$alias['name'].'@'.$alias['domainId']] = $alias;
+		}
+		$names = array_unique(array_merge([$ownName], array_column(array_filter($aliases, static fn($a) => $a['domainId'] === $mainId), 'name')));
+		foreach($fullDomainIds as $domainId)
+		{
+			foreach($names as $name)
+			{
+				$expanded[$name.'@'.$domainId] ??= ['enable' => true, 'name' => $name, 'domainId' => $domainId, 'description' => null];
+			}
+		}
+		return array_values($expanded);
+	}
+
+	/**
+	 * Inverse of expandAliases() for display: remove the addresses, which are only there because of the expansion
+	 *
+	 * Without that, saving the account again would store them as explicit aliases of the domain, and they would stay when the main alias is removed.
+	 *
+	 * @param string[] $emails lower-case addresses of the account (aliases, lists, mailbox address)
+	 * @param string $ownName Stalwart name of the account
+	 * @param string $mainDomain lower-case main domain
+	 * @param string[] $fullDomains lower-case names of the full alias-domains
+	 * @return string[]
+	 */
+	public static function collapseAliases(array $emails, string $ownName, string $mainDomain, array $fullDomains) : array
+	{
+		$names = [$ownName => true];
+		foreach($emails as $email)
+		{
+			[$name, $domain] = explode('@', $email, 2)+[1 => ''];
+			if ($domain === $mainDomain) $names[$name] = true;
+		}
+		return array_values(array_filter($emails, static function($email) use ($names, $fullDomains)
+		{
+			[$name, $domain] = explode('@', $email, 2)+[1 => ''];
+			return !in_array($domain, $fullDomains, true) || !isset($names[$name]);
+		}));
 	}
 
 	/**
