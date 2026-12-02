@@ -301,17 +301,26 @@ class mail_integration
 			$uid = $hA['is_jmap'] ? $hA['emailID'] : $hA['msgUID'];
 			$mailbox = $hA['folder'];
 			$icServerID = $hA['profileID'];
+			// real owning JMAP accountId, when this row came from a mail:share-shared mailbox
+			// (Mail::splitRowID()'s 'accountId' - ticket #128551, same reasoning as
+			// MessageDisplayHandler's own threading, ticket #129111 case 1): without it, every
+			// JMAP-native fast path below defaults to the VIEWER's own account and finds nothing.
+			$accountId = $hA['accountId'] ?? null;
 
 			if ($uid && $mailbox)
 			{
 				if (!isset($icServerID)) $icServerID = Api\Cache::getSession($sessionLocation,'activeProfileID');
 				$mo	= Mail::getInstance(true,$icServerID);
 				$mo->openConnection();
+				// reopen() is a no-op for a JMAP account (Api\Mail::reopen()'s own
+				// JMAP-FALLTHROUGH-GUARD) - calling it here used to throw "Mailbox not found" for a
+				// shared/delegated mailbox's bare folder name, since its existence-check only ever
+				// resolves within the VIEWER's own account (ticket #128551).
 				$mo->reopen($mailbox);
 				try {
 					$mailcontent = Mail::get_mailcontent($mo, $uid, '', $mailbox, null, true,
 						!in_array($GLOBALS['egw_info']['user']['preferences'][$sessionLocation]['saveAsOptions'], ['text_only','no_attachments']),
-						false); // do NOT output pdf or images, if there is not mail-body
+						false, $accountId); // do NOT output pdf or images, if there is not mail-body
 					// link ALL addresses of the mail (To, Cc, Bcc, From) like with the raw message option, not just the one(s)
 					// Mail::get_mailcontent() picks as 'mailaddress', depending on the folder being a Sent folder
 					$headers = $mailcontent['headers'] ?? [];
@@ -319,8 +328,8 @@ class mail_integration
 					// this is done to have a simple archive functionality (ToDo: opening .eml in email module)
 					if (in_array($GLOBALS['egw_info']['user']['preferences'][$sessionLocation]['saveAsOptions'],['add_raw','no_attachments']))
 					{
-						$message = $mo->getMessageRawBody($uid, '',$mailbox);
-						$headers = $mo->getMessageHeader($uid, '',true,false,$mailbox);
+						$message = $mo->getMessageRawBody($uid, '',$mailbox,false,$accountId);
+						$headers = $mo->getMessageHeader($uid, '',true,false,$mailbox,$accountId);
 						$attachment_file =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."mail_integrate");
 						$tmpfile = fopen($attachment_file,'w');
 						fwrite($tmpfile,$message);
