@@ -496,6 +496,9 @@ class Jmap extends Mail\Imap
 	 * @param string $rowId this message's own row id - only needed to build
 	 *  JmapImap::smimeAttachments()'s own blobIds (see its docblock for why), never touched for
 	 *  anything else here
+	 * @param ?string $accountId real owning JMAP accountId, when this message came from a
+	 *  mail:share-shared mailbox (ticket #129111, case 1 - see Imap\Jmap::splitRowID()'s own
+	 *  docblock) - null (the default: "my own account") for every other, non-shared row
 	 * @return array{body: string, smime: ?array, attachments: array} sanitized HTML body, the
 	 *  decrypt/verify metadata (Mail\Smime::resolveMessage()'s 'X-EGroupware-Smime' convention) for
 	 *  the caller to push to the client (app.mail.setSmimeFlags) - never sent to the client itself -
@@ -505,11 +508,11 @@ class Jmap extends Mail\Imap
 	 * @throws Api\Exception
 	 */
 	public function resolveSmimeJmap(string $emailId, string $topLevelType, string $fromAddress,
-		string $htmlOptions='', string $passphrase='', string $rowId='') : array
+		string $htmlOptions='', string $passphrase='', string $rowId='', ?string $accountId=null) : array
 	{
 		$client = $this->jmapClient();
-		$email = $client->emailGet($emailId, ['blobId']);
-		$raw = $client->downloadBlob($email['blobId'], 'message.eml', 'message/rfc822');
+		$email = $client->emailGet($emailId, ['blobId'], true, $accountId);
+		$raw = $client->downloadBlob($email['blobId'], 'message.eml', 'message/rfc822', $accountId);
 		$structure = Mail\Smime::resolveMessage($this->acc_id, $raw, $topLevelType, $passphrase, $fromAddress);
 		return [
 			'body' => JmapImap::structureToHtml($structure, $htmlOptions),
@@ -528,19 +531,21 @@ class Jmap extends Mail\Imap
 	 * @param string $emailId JMAP Email id
 	 * @param string $partId the whole-message TNEF part's JMAP partId
 	 * @param string $htmlOptions
+	 * @param ?string $accountId real owning JMAP accountId for a mail:share-shared mailbox row -
+	 *  see resolveSmimeJmap()'s own docblock (ticket #129111, case 1)
 	 * @return string sanitized HTML body
 	 * @throws Api\Exception part not found, or TNEF decoding failed
 	 */
-	public function resolveTnefJmap(string $emailId, string $partId, string $htmlOptions='') : string
+	public function resolveTnefJmap(string $emailId, string $partId, string $htmlOptions='', ?string $accountId=null) : string
 	{
 		$client = $this->jmapClient();
-		$email = $client->emailGet($emailId, ['attachments']);
+		$email = $client->emailGet($emailId, ['attachments'], true, $accountId);
 		$attachment = current(array_filter($email['attachments'] ?? [], static fn($a) => ($a['partId'] ?? null) === $partId)) ?: null;
 		if (!$attachment)
 		{
 			throw new Api\Exception("Part '$partId' not found on Email '$emailId'");
 		}
-		$raw = $client->downloadBlob($attachment['blobId'], $attachment['name'] ?? 'winmail.dat', $attachment['type'] ?? 'application/ms-tnef');
+		$raw = $client->downloadBlob($attachment['blobId'], $attachment['name'] ?? 'winmail.dat', $attachment['type'] ?? 'application/ms-tnef', $accountId);
 		$decoded = Mail::tnef_decoder($raw);
 		if (!$decoded)
 		{
@@ -558,13 +563,15 @@ class Jmap extends Mail\Imap
 	 *
 	 * @param string $emailId JMAP Email id
 	 * @param string $htmlOptions
+	 * @param ?string $accountId real owning JMAP accountId for a mail:share-shared mailbox row -
+	 *  see resolveSmimeJmap()'s own docblock (ticket #129111, case 1)
 	 * @return string sanitized HTML body
 	 */
-	public function resolveBareJmap(string $emailId, string $htmlOptions='') : string
+	public function resolveBareJmap(string $emailId, string $htmlOptions='', ?string $accountId=null) : string
 	{
 		$client = $this->jmapClient();
-		$email = $client->emailGet($emailId, ['blobId']);
-		$raw = $client->downloadBlob($email['blobId'], 'message.eml', 'message/rfc822');
+		$email = $client->emailGet($emailId, ['blobId'], true, $accountId);
+		$raw = $client->downloadBlob($email['blobId'], 'message.eml', 'message/rfc822', $accountId);
 		return JmapImap::structureToHtml(\Horde_Mime_Part::parseMessage($raw), $htmlOptions);
 	}
 
@@ -588,21 +595,23 @@ class Jmap extends Mail\Imap
 	 *
 	 * @param string $emailId JMAP Email id
 	 * @param string $partId the invite's own JMAP partId (JmapImap::findInlineCalendarPart())
+	 * @param ?string $accountId real owning JMAP accountId for a mail:share-shared mailbox row -
+	 *  see resolveSmimeJmap()'s own docblock (ticket #129111, case 1)
 	 * @return array{charset: string, attachment: string, method: ?string} same shape
 	 *  MessageDisplayHandler's classic path caches to the 'calendar'/'ical' session slot for
 	 *  calendar_uiforms::meeting() to consume
 	 * @throws Api\Exception part not found
 	 */
-	public function resolveCalendarJmap(string $emailId, string $partId) : array
+	public function resolveCalendarJmap(string $emailId, string $partId, ?string $accountId=null) : array
 	{
 		$client = $this->jmapClient();
-		$email = $client->emailGet($emailId, ['bodyStructure']);
+		$email = $client->emailGet($emailId, ['bodyStructure'], true, $accountId);
 		$part = JmapImap::findInlineCalendarPart($email['bodyStructure'] ?? []);
 		if (!$part || ($part['partId'] ?? null) !== $partId)
 		{
 			throw new Api\Exception("Calendar part '$partId' not found on Email '$emailId'");
 		}
-		$raw = $client->downloadBlob($part['blobId'], 'invite.ics', 'text/calendar');
+		$raw = $client->downloadBlob($part['blobId'], 'invite.ics', 'text/calendar', $accountId);
 		return [
 			'charset' => $part['charset'] ?: 'utf-8',
 			'attachment' => $raw,
@@ -1909,7 +1918,13 @@ class Jmap extends Mail\Imap
 		// every flag/delete toast and folder-status update on a shared mailbox's row).
 		$shared = Mail::decodeSharedMailboxId($folder);
 		return new Mail\RowIdParts(
-			['folderID' => $folder, 'emailID' => $uid, 'is_jmap' => true,
+			// 'accountId' (ticket #129111, case 1): the real JMAP accountId owning this row, when
+			// it came from a mail:share-shared mailbox - MessageDisplayHandler's S/MIME/TNEF/bare
+			// resolvers (tryJmapNativeSpecialCase()/resolveSpecialCaseBody()) need this passed
+			// through to emailGet()/downloadBlob(), which otherwise default to the VIEWER's own
+			// account and simply find nothing there, same root cause splitRowID() itself already
+			// had to fix for 'folder' above.
+			['folderID' => $folder, 'emailID' => $uid, 'is_jmap' => true, 'accountId' => $shared['accountId'] ?? null,
 				'folder' => $this->jmapClient()->folderId2path($shared['mailboxId'] ?? $folder, $shared['accountId'] ?? null)],
 			function() use ($folder, $uid)
 		{
