@@ -1566,6 +1566,14 @@ class Session
 			return false;
 		}
 
+		// re-validate a token-authenticated session on every reuse, not just at login
+		if (!empty($this->token_auth) && isset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']) &&
+			Auth\Token::reverifyState($this->account_lid, $_SERVER['PHP_AUTH_PW']) === false)
+		{
+			if (self::ERROR_LOG_DEBUG) error_log("*** Session::verify($sessionid) token no longer valid");
+			return false;
+		}
+
 		// query accesslog-id, if not set in session (session is made persistent after login!)
 		if (!$this->sessionid_access_log && $this->session_flags != 'A')
 		{
