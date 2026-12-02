@@ -492,9 +492,12 @@ class MessageDisplayHandler
 	 * @param string|null $smimePassphrase
 	 * @param string|null $emailID JMAP opaque Email id - only available/meaningful for
 	 *  Stalwart-backed rows (Api\Mail::splitRowID()'s 'emailID', see loadEmailBody())
+	 * @param string|null $accountId real owning JMAP accountId, when this row came from a
+	 *  mail:share-shared mailbox (Api\Mail::splitRowID()'s 'accountId' - ticket #129111, case 1,
+	 *  see Imap\Jmap::splitRowID()'s own docblock) - null for every other, non-shared row
 	 * @return string|null final page HTML, or null to fall through to the classic path
 	 */
-	private function tryJmapNativeSpecialCase($uid, $partID, $mailbox, $htmlOptions, $smimePassphrase, $emailID)
+	private function tryJmapNativeSpecialCase($uid, $partID, $mailbox, $htmlOptions, $smimePassphrase, $emailID, $accountId=null)
 	{
 		unset($partID);	// not used by the S/MIME/TNEF resolvers (they always resolve the whole message)
 		$icServer = $this->ui->mail_bo->icServer;
@@ -508,7 +511,7 @@ class MessageDisplayHandler
 				{
 					return null;
 				}
-				$email = $icServer->jmapClient()->emailGet($emailID, ['bodyStructure', 'from']);
+				$email = $icServer->jmapClient()->emailGet($emailID, ['bodyStructure', 'from'], true, $accountId);
 				$bodyStructure = $email['bodyStructure'] ?? null;
 				$from = $email['from'][0]['email'] ?? null;
 			}
@@ -542,7 +545,7 @@ class MessageDisplayHandler
 				{
 					return null;
 				}
-				$ical = $icServer->resolveCalendarJmap($emailID, $calendarPart['partId']);
+				$ical = $icServer->resolveCalendarJmap($emailID, $calendarPart['partId'], $accountId);
 				Api\Cache::setSession('calendar', 'ical', [
 					'charset' => $ical['charset'],
 					'attachment' => $ical['attachment'],
@@ -556,7 +559,7 @@ class MessageDisplayHandler
 			if ($type === 'smime')
 			{
 				$result = $isStalwart ?
-					$icServer->resolveSmimeJmap($emailID, $bodyStructure['type'], (string)$from, $htmlOptions, (string)$smimePassphrase) :
+					$icServer->resolveSmimeJmap($emailID, $bodyStructure['type'], (string)$from, $htmlOptions, (string)$smimePassphrase, '', $accountId) :
 					JmapImap::resolveSmime((string)$this->ui->mail_bo->profileID, base64_encode($mailbox), $uid,
 						$bodyStructure['type'], (string)$from, $htmlOptions, (string)$smimePassphrase);
 				// only cache on CONFIRMED success (resolveSmime()/resolveSmimeJmap() would have
@@ -585,7 +588,7 @@ class MessageDisplayHandler
 			else if ($type === 'bare')
 			{
 				$body = $isStalwart ?
-					$icServer->resolveBareJmap($emailID, $htmlOptions) :
+					$icServer->resolveBareJmap($emailID, $htmlOptions, $accountId) :
 					JmapImap::resolveBare((string)$this->ui->mail_bo->profileID, base64_encode($mailbox), $uid, $htmlOptions);
 			}
 			else	// 'tnef'
@@ -596,7 +599,7 @@ class MessageDisplayHandler
 				// meaningless/wrong for a non-top-level match)
 				$tnefPart = JmapImap::findTnefPart($bodyStructure);
 				$body = $isStalwart ?
-					$icServer->resolveTnefJmap($emailID, $tnefPart['partId'], $htmlOptions) :
+					$icServer->resolveTnefJmap($emailID, $tnefPart['partId'], $htmlOptions, $accountId) :
 					JmapImap::resolveTnef((string)$this->ui->mail_bo->profileID, base64_encode($mailbox), $uid, $tnefPart['partId'], $htmlOptions);
 			}
 
@@ -673,6 +676,7 @@ class MessageDisplayHandler
 		{
 			return null;
 		}
+		$accountId = $idParts['accountId'] ?? null;
 		try
 		{
 			$icServer = Mail\Account::read((int)$profileID)->imapServer();
@@ -691,7 +695,7 @@ class MessageDisplayHandler
 				{
 					return null;
 				}
-				$email = $icServer->jmapClient()->emailGet($idParts['emailID'], ['bodyStructure', 'from']);
+				$email = $icServer->jmapClient()->emailGet($idParts['emailID'], ['bodyStructure', 'from'], true, $accountId);
 				$bodyStructure = $email['bodyStructure'] ?? null;
 				$from = $email['from'][0]['email'] ?? null;
 			}
@@ -729,7 +733,7 @@ class MessageDisplayHandler
 			if ($type === 'smime')
 			{
 				$result = $isStalwart ?
-					$icServer->resolveSmimeJmap($idParts['emailID'], $bodyStructure['type'], (string)$from, $htmlOptions, $passphrase, $rowId) :
+					$icServer->resolveSmimeJmap($idParts['emailID'], $bodyStructure['type'], (string)$from, $htmlOptions, $passphrase, $rowId, $accountId) :
 					JmapImap::resolveSmime((string)$profileID, base64_encode($mailbox), $uid, $bodyStructure['type'], (string)$from, $htmlOptions, $passphrase, $rowId);
 				// only cache on CONFIRMED success (resolveSmime()/resolveSmimeJmap() would have
 				// thrown PassphraseMissing above otherwise) - same "never cache before it's proved
@@ -753,13 +757,13 @@ class MessageDisplayHandler
 			if ($type === 'bare')
 			{
 				$body = $isStalwart ?
-					$icServer->resolveBareJmap($idParts['emailID'], $htmlOptions) :
+					$icServer->resolveBareJmap($idParts['emailID'], $htmlOptions, $accountId) :
 					JmapImap::resolveBare((string)$profileID, base64_encode($mailbox), $uid, $htmlOptions);
 				return ['type' => 'bare', 'body' => $body, 'smime' => null];
 			}
 			// 'tnef'
 			$body = $isStalwart ?
-				$icServer->resolveTnefJmap($idParts['emailID'], $bodyStructure['partId'], $htmlOptions) :
+				$icServer->resolveTnefJmap($idParts['emailID'], $bodyStructure['partId'], $htmlOptions, $accountId) :
 				JmapImap::resolveTnef((string)$profileID, base64_encode($mailbox), $uid, $bodyStructure['partId'], $htmlOptions);
 			return ['type' => 'tnef', 'body' => $body, 'smime' => null];
 		}
@@ -842,8 +846,10 @@ class MessageDisplayHandler
 	 *  genuinely needs a real UID. mail/profile.php and Ui.inc.php's own direct callers always
 	 *  pass a plain string, unaffected.
 	 * @param string|\Closure $mailbox same deferred-resolution treatment as $uid
+	 * @param string|null $accountId real owning JMAP accountId, when this row came from a
+	 *  mail:share-shared mailbox (Api\Mail::splitRowID()'s 'accountId' - ticket #129111, case 1)
 	 */
-	public function get_load_email_data($uid, $partID, $mailbox, $htmlOptions=null, $smimePassphrase='', $emailID=null)
+	public function get_load_email_data($uid, $partID, $mailbox, $htmlOptions=null, $smimePassphrase='', $emailID=null, $accountId=null)
 	{
 		$this->ui->partID = $partID;
 		$bufferHtmlOptions = $this->ui->mail_bo->htmlOptions;
@@ -855,7 +861,7 @@ class MessageDisplayHandler
 		// Deliberately called BEFORE reopen()/resolving $uid/$mailbox below (2026-09-01 follow-up) -
 		// its own Stalwart branch needs neither at all, and reopen() itself is real IMAP-connection
 		// work a Stalwart account has no business paying for either.
-		if (($jmapHtml = $this->tryJmapNativeSpecialCase($uid, $partID, $mailbox, $htmlOptions, $smimePassphrase, $emailID)) !== null)
+		if (($jmapHtml = $this->tryJmapNativeSpecialCase($uid, $partID, $mailbox, $htmlOptions, $smimePassphrase, $emailID, $accountId)) !== null)
 		{
 			$this->ui->mail_bo->htmlOptions = $bufferHtmlOptions;
 			return $jmapHtml;
@@ -1064,7 +1070,7 @@ class MessageDisplayHandler
 			if (empty($messageID)) return "";
 		}
 
-		$bodyResponse = $this->get_load_email_data($messageID,$_partID,$folder,$_htmloptions, $_POST['smime_passphrase'] ?? null, $uidA['emailID'] ?? null);
+		$bodyResponse = $this->get_load_email_data($messageID,$_partID,$folder,$_htmloptions, $_POST['smime_passphrase'] ?? null, $uidA['emailID'] ?? null, $uidA['accountId'] ?? null);
 		echo $bodyResponse;
 	}
 
