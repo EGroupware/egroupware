@@ -6684,10 +6684,27 @@ class Mail
 					$type = Horde_Mime_Magic::filenameToMIME($data['name']);
 				}
 				$tmp_part->setType($type);
+				// ticket #129011: resolve this attachment's own cid: references in a recovered TNEF
+				// HTML body, instead of always listing it as a separate, regular attachment - see
+				// Horde_Compress_Tnef_File::$contentId's own docblock (egroupware/compress)
+				if (!empty($data['contentId']))
+				{
+					$tmp_part->setContentId($data['contentId']);
+				}
 				//error_log(__METHOD__.__LINE__.array2string($tmp_part));
 				$parts_obj->addPart($tmp_part);
 			}
 			$parts_obj->buildMimeIds();
+			// ticket #129011: the rarer of the two shapes a real-world Outlook/M365 message uses
+			// for its HTML content - the TNEF carries the real HTML directly (PidTagHtml) instead
+			// of (or in addition to) the compressed RTF body every message already gets unpacked
+			// into a file above. Stashed as metadata (not a return-shape change, every existing
+			// caller of this long-standing method is unaffected) for JmapImap::recoverTnefHtmlBody()
+			// to prefer over RTF de-encapsulation when present.
+			if (($html = $tnef_object->getMsgInfo()->html ?? null))
+			{
+				$parts_obj->setMetadata('tnef_html', $html);
+			}
 			return $parts_obj;
 		}
 		return false;
