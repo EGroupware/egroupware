@@ -98,6 +98,36 @@ class Token extends APi\Storage\Base
 	}
 
 	/**
+	 * Re-check the current state (revoked/expired/deleted) of an already authenticated token,
+	 * without re-verifying the password hash
+	 *
+	 * @param string $user
+	 * @param ?string $token must start with "token<token_id>_", or method returns null
+	 * @param ?array& $limits on return limits of token
+	 * @return bool|null null: $token is no token, false: token no longer valid, true: still valid
+	 */
+	public static function reverifyState(string $user, ?string $token, array& $limits=null)
+	{
+		if (!$token || !preg_match(self::TOKEN_REGEXP, $token, $matches))
+		{
+			return null;    // not a token
+		}
+		$data = self::getInstance()->read(['token_id' => (int)$matches[1]]);
+		if (!is_array($data) || !empty($data['token_revoked']) ||
+			!empty($data['token_valid_until']) && Api\DateTime::to($data['token_valid_until'], 'ts') <= time())
+		{
+			return false;   // token deleted, revoked or expired
+		}
+		$account_id = (int)Api\Accounts::getInstance()->name2id($user, 'account_lid', 'u');
+		if (!empty($data['account_id']) && (int)$data['account_id'] !== $account_id)
+		{
+			return false;   // token bound to a different account
+		}
+		$limits = $data['token_limits'];
+		return true;
+	}
+
+	/**
 	 * Create a token and return it
 	 *
 	 * @param int $account_id
