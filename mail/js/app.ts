@@ -5450,10 +5450,10 @@ export class MailApp extends EgwApp
 	 * folder-tree badge (setFolderStatus - the folder is now empty) and, if the purged folder
 	 * is the one currently displayed, refresh the grid (classic path's conditional egw.refresh()).
 	 */
-	private tryJmapPurgeFolder(profileID : string, which : 'trash' | 'junk', selectedFolder : string,
+	private tryJmapPurgeFolder(profileID : string, which : 'trash' | 'junk', clickedFolderId : string | null, selectedFolder : string,
 		onSuccess : () => void, fallback : () => Promise<any>) : Promise<any>
 	{
-		return this.jmap.purgeFolder(profileID, which).then((purgedFolder) =>
+		return this.jmap.purgeFolder(profileID, which, clickedFolderId).then((purgedFolder) =>
 		{
 			this.setFolderStatus({[purgedFolder]: 0});
 			if (purgedFolder === selectedFolder)
@@ -5471,16 +5471,25 @@ export class MailApp extends EgwApp
 	 * @param {object} _senders
 	 */
 	emptySpam(action,_senders) {
-		const server = _senders[0].id.split('::');
+		// ticket #128801: the clicked node's OWN folder id (everything after the first "::") -
+		// when it's a mail:share-shared account's own tree branch, this is what lets
+		// tryJmapPurgeFolder()/purgeFolder() (and, server-side, ajax_emptySpam()) resolve THAT
+		// account's own Junk mailbox instead of always purging the viewer's personal one (the
+		// bug: this was previously discarded entirely by the old `_senders[0].id.split('::')`,
+		// keeping only the bare profileID in server[0])
+		const nodeId = _senders[0].id;
+		const sepIdx = nodeId.indexOf('::');
+		const server = [sepIdx === -1 ? nodeId : nodeId.substring(0, sepIdx)];
+		const clickedFolderId = sepIdx === -1 ? null : nodeId.substring(sepIdx + 2);
 		const activeFilters = this.getActiveFilters();
 		const self = this;
 
 		this.jmap.invalidateQuota(server[0]);
 		this.egw.message(this.egw.lang('empty junk'), 'success');
 		const classicEmptySpam = () => egw.json('mail.EGroupware\\Mail\\Ui.ajax_emptySpam',
-			[server[0], activeFilters['selectedFolder']? activeFilters['selectedFolder']:null],
+			[server[0], activeFilters['selectedFolder']? activeFilters['selectedFolder']:null, clickedFolderId],
 			() =>{self.unlockTree();}).sendRequest(true);
-		this.tryJmapPurgeFolder(server[0], 'junk', activeFilters['selectedFolder'], () => self.unlockTree(), classicEmptySpam)
+		this.tryJmapPurgeFolder(server[0], 'junk', clickedFolderId, activeFilters['selectedFolder'], () => self.unlockTree(), classicEmptySpam)
 			.catch((e) => this.egw.message(e?.message || this.egw.lang('Failed to empty junk'), 'error'));
 
 		// Directly delete any trash cache for selected server
@@ -5507,16 +5516,20 @@ export class MailApp extends EgwApp
 	 * @param {object} _senders
 	 */
 	emptyTrash(action,_senders) {
-		const server = _senders[0].id.split('::');
+		// see emptySpam()'s identical comment (ticket #128801)
+		const nodeId = _senders[0].id;
+		const sepIdx = nodeId.indexOf('::');
+		const server = [sepIdx === -1 ? nodeId : nodeId.substring(0, sepIdx)];
+		const clickedFolderId = sepIdx === -1 ? null : nodeId.substring(sepIdx + 2);
 		const activeFilters = this.getActiveFilters();
 		const self = this;
 
 		this.jmap.invalidateQuota(server[0]);
 		this.egw.message(this.egw.lang('empty trash'), 'success');
 		const classicEmptyTrash = () => egw.json('mail.EGroupware\\Mail\\Ui.ajax_emptyTrash',
-			[server[0], activeFilters['selectedFolder']? activeFilters['selectedFolder']:null],
+			[server[0], activeFilters['selectedFolder']? activeFilters['selectedFolder']:null, clickedFolderId],
 			() =>{self.unlockTree();}).sendRequest(true);
-		this.tryJmapPurgeFolder(server[0], 'trash', activeFilters['selectedFolder'], () => self.unlockTree(), classicEmptyTrash)
+		this.tryJmapPurgeFolder(server[0], 'trash', clickedFolderId, activeFilters['selectedFolder'], () => self.unlockTree(), classicEmptyTrash)
 			.catch((e) => this.egw.message(e?.message || this.egw.lang('Failed to empty trash'), 'error'));
 
 		// Directly delete any trash cache for selected server

@@ -531,3 +531,112 @@ describe("MailJmap.purgeFolder() - empty trash/junk", () =>
 		assert.isTrue(threw);
 	});
 });
+
+/**
+ * Ticket #128801: "empty trash"/"empty junk" invoked under a mail:share-shared account's own tree
+ * branch must purge THAT account's own Trash/Junk mailbox (resolved by its own JMAP role, since a
+ * shared account has no bootstrap-known trashFolder/junkFolder name of its own at all - those are
+ * only ever populated for the viewer's own account) - not silently fall back to the viewer's
+ * personal one, which previously happened because the clicked folder's own id was discarded
+ * entirely before ever reaching purgeFolder().
+ */
+describe("MailJmap.purgeFolder() - shared account (ticket #128801)", () =>
+{
+	const SHARED_ACCOUNTS_ROOT_ID = "\u0001shared-accounts\u0001";
+	const SHARED_ACCOUNT_SEP = "\u0002";
+
+	function sharedFolderId(sharedAccountId : string, realFolderId : string) : string
+	{
+		return SHARED_ACCOUNTS_ROOT_ID + sharedAccountId + SHARED_ACCOUNT_SEP + realFolderId;
+	}
+
+	/** Mailbox.query({filter:{hasAnyRole}}) + Mailbox.get({ids, properties}) against an ARBITRARY accountId, not just the viewer's own token.accountId. */
+	function createRoleAwareClient(mailboxesByAccount : Record<string, {id : string, role : string}[]>)
+	{
+		const captured : {mailboxGetAccountId? : string, emailQueryAccountId? : string, emailSet : any[]} = {emailSet : []};
+		const client = {
+			requestMany : async(buildFn : (t : any) => any) =>
+			{
+				const t = {
+					Mailbox : {
+						query : (_args : any) => ({$ref : (_path : string) => ({})}),
+						get : (args : any) =>
+						{
+							captured.mailboxGetAccountId = args.accountId;
+							return {list : mailboxesByAccount[args.accountId] ?? []};
+						},
+					},
+					Email : {
+						query : (args : any) => { captured.emailQueryAccountId = args.accountId; return {ids : ['m1'], total : 1}; },
+						set : (args : any) => { captured.emailSet.push(args); return {destroyed : args.destroy, notDestroyed : {}}; },
+					},
+				};
+				return [buildFn(t)];
+			},
+		};
+		return {client, captured};
+	}
+
+	it("resolves the SHARED account's own Trash mailbox by role, not the viewer's personal trashFolder", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createRoleAwareClient({
+			'shared-acc' : [{id : 'mbx-shared-trash', role : 'trash'}, {id : 'mbx-shared-inbox', role : 'inbox'}],
+		});
+		// the viewer's OWN trashFolder is deliberately something else entirely, to prove it's not what gets used
+		primeToken(jmap, "1", client, {accountId : 'viewer-acc', trashFolder : 'INBOX/Trash'});
+
+		const selectedFolder = await jmap.purgeFolder("1", "trash", sharedFolderId('shared-acc', 'whatever-was-clicked'));
+
+		assert.equal(captured.mailboxGetAccountId, 'shared-acc');
+		assert.equal(captured.emailQueryAccountId, 'shared-acc', 'must query/destroy against the SHARED account, not the viewer\'s own');
+		assert.equal(selectedFolder, '1::' + sharedFolderId('shared-acc', 'mbx-shared-trash'));
+		assert.sameMembers(captured.emailSet[0].destroy, ['m1']);
+	});
+
+	it("resolves the SHARED account's own Junk mailbox for 'junk'", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createRoleAwareClient({
+			'shared-acc' : [{id : 'mbx-shared-junk', role : 'junk'}],
+		});
+		primeToken(jmap, "1", client, {accountId : 'viewer-acc', junkFolder : 'INBOX/Junk'});
+
+		const selectedFolder = await jmap.purgeFolder("1", "junk", sharedFolderId('shared-acc', 'anything'));
+
+		assert.equal(selectedFolder, '1::' + sharedFolderId('shared-acc', 'mbx-shared-junk'));
+		assert.sameMembers(captured.emailSet[0].destroy, ['m1']);
+	});
+
+	it("throws when the shared account has no mailbox with that role at all", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client} = createRoleAwareClient({'shared-acc' : [{id : 'mbx-shared-inbox', role : 'inbox'}]});
+		primeToken(jmap, "1", client, {accountId : 'viewer-acc'});
+
+		let threw = false;
+		try
+		{
+			await jmap.purgeFolder("1", "trash", sharedFolderId('shared-acc', 'anything'));
+		}
+		catch (e)
+		{
+			threw = true;
+			assert.instanceOf(e, JmapUserError);
+		}
+		assert.isTrue(threw);
+	});
+
+	it("a non-shared (viewer's own) clicked folder id behaves exactly as before - unaffected", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createFakeClient({emailQuery : () => ({ids : ["a"], total : 1})});
+		primeToken(jmap, "1", client, {trashFolder : "Trash"});
+		seedMailboxId(jmap, "1", "Trash", "mbx-trash");
+
+		const selectedFolder = await jmap.purgeFolder("1", "trash", "Trash");
+
+		assert.equal(selectedFolder, "1::Trash");
+		assert.sameMembers(captured.emailSet[0].destroy, ["a"]);
+	});
+});

@@ -703,9 +703,16 @@ class MessageActionHandler
 	 *
 	 * @param string $icServerID id of the server to empty its junkFolder
 	 * @param string $selectedFolder seleted(active) folder by nm filter
+	 * @param ?string $clickedFolder (ticket #128801) the folder actually right-clicked in the
+	 *  tree, when available (mail/js/app.ts's emptySpam()) - when it's under a shared/delegated
+	 *  account's own namespace (not the logged-in user's personal one), resolves THAT account's
+	 *  own Junk folder (resolveSharedSpecialUseFolder()) instead of always using this profile's
+	 *  own configured junk folder - previously ignored entirely, so this action silently purged
+	 *  the viewer's personal junk folder regardless of which account's tree branch it was invoked
+	 *  from
 	 * @return nothing
 	 */
-	public function emptySpam($icServerID, $selectedFolder)
+	public function emptySpam($icServerID, $selectedFolder, $clickedFolder=null)
 	{
 		Api\Translation::add_app('mail');
 		$response = Api\Json\Response::get();
@@ -714,7 +721,8 @@ class MessageActionHandler
 		{
 			$this->ui->changeProfile($icServerID);
 		}
-		$junkFolder = $this->ui->mail_bo->getJunkFolder();
+		$junkFolder = ($clickedFolder ? $this->ui->mail_bo->resolveSharedSpecialUseFolder($clickedFolder, '\\Junk') : null)
+			?? $this->ui->mail_bo->getJunkFolder();
 		if(!empty($junkFolder)) {
 			if ($selectedFolder == $icServerID.Ui::$delimiter.$junkFolder)
 			{
@@ -747,9 +755,11 @@ class MessageActionHandler
 	 *
 	 * @param string $icServerID id of the server to empty its trashFolder
 	 * @param string $selectedFolder seleted(active) folder by nm filter
+	 * @param ?string $clickedFolder (ticket #128801) see emptySpam()'s own docblock - identical
+	 *  reasoning, for Trash instead of Junk
 	 * @return nothing
 	 */
-	public function emptyTrash($icServerID, $selectedFolder)
+	public function emptyTrash($icServerID, $selectedFolder, $clickedFolder=null)
 	{
 		Api\Translation::add_app('mail');
 		$response = Api\Json\Response::get();
@@ -758,7 +768,8 @@ class MessageActionHandler
 		{
 			$this->ui->changeProfile($icServerID);
 		}
-		$trashFolder = $this->ui->mail_bo->getTrashFolder();
+		$trashFolder = ($clickedFolder ? $this->ui->mail_bo->resolveSharedSpecialUseFolder($clickedFolder, '\\Trash') : null)
+			?? $this->ui->mail_bo->getTrashFolder();
 		if(!empty($trashFolder)) {
 			if ($selectedFolder == $icServerID.Ui::$delimiter.$trashFolder)
 			{

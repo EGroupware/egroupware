@@ -10008,26 +10008,83 @@ export class MailJmap
 	}
 
 	/**
-	 * Permanently destroy every message in the account's Trash or Junk mailbox - "empty trash"/
+	 * Find an account's special-use mailbox by RFC 8621 role (eg. 'trash'/'junk') - bounded via
+	 * the same "hasAnyRole" filter condition getAllMailboxes()/resolveComposeContext() already use
+	 * for the viewer's OWN account (see resolveComposeContext()'s own docblock, ticket #128961),
+	 * applied here to an ARBITRARY accountId instead - a mail:share-shared account has no bootstrap
+	 * token.trashFolder/junkFolder of its own at all (those are only ever populated for the
+	 * viewer's own account, see ajax_jmapBootstrap()), so purgeFolder() needs this to resolve
+	 * ITS OWN Trash/Junk mailbox when "empty trash"/"empty junk" is invoked under a shared
+	 * account's own tree branch (ticket #128801).
+	 *
+	 * @return the mailbox's own (real, un-prefixed) JMAP id, or null if that account has no
+	 *  mailbox with this role at all
+	 */
+	private async findMailboxIdByRole(client : JamClient, accountId : string, role : 'trash' | 'junk') : Promise<string | null>
+	{
+		const [{mailboxes}] = await client.requestMany((t) =>
+		{
+			const ids = t.Mailbox.query({accountId, filter: {hasAnyRole: true}});
+			const mailboxes = t.Mailbox.get({accountId, ids: ids.$ref('/ids'), properties: ['id', 'role']});
+			return {ids, mailboxes};
+		});
+		return (mailboxes.list ?? []).find((m : any) => m.role === role)?.id ?? null;
+	}
+
+	/**
+	 * Permanently destroy every message in an account's Trash or Junk mailbox - "empty trash"/
 	 * "empty junk". Reuses deleteAllMatching() with a query that has no search/filter/dates, just
 	 * a selectedFolder - buildFilter() then produces a filter of just "inMailbox", i.e. everything
 	 * in that one folder, minus whatever JMAP already never exposes (\Deleted-flagged messages).
 	 *
 	 * @param which 'trash' or 'junk' - resolved via the JMAP bootstrap's trashFolder/junkFolder
-	 *  (see ajax_jmapBootstrap()'s docblock); throws (caller falls back to the classic
-	 *  ajax_emptyTrash()/ajax_emptySpam() call) if the profile has no such folder configured
-	 * @return the resolved "profileID::folder" selectedFolder key that was purged, so the caller
-	 *  can update the folder-tree badge / refresh the grid without a server round trip (the classic
-	 *  ajax call's response used to push these via app.mail.setFolderStatus/egw.refresh)
+	 *  (see ajax_jmapBootstrap()'s docblock) for the viewer's own account; throws (caller falls
+	 *  back to the classic ajax_emptyTrash()/ajax_emptySpam() call) if the profile has no such
+	 *  folder configured
+	 * @param clickedFolderId (ticket #128801) the tree node id that was actually right-clicked,
+	 *  when available (mail/js/app.ts's emptyTrash()/emptySpam()) - previously ignored entirely,
+	 *  so "empty trash/junk" invoked anywhere under a mail:share-shared account's own tree branch
+	 *  silently purged the VIEWER's own personal trash/junk instead of that account's. Decoded via
+	 *  decodeSharedMailboxId(): a non-shared (viewer's own) folder id resolves to null here and
+	 *  changes nothing - same token.trashFolder/junkFolder lookup as before. A shared one resolves
+	 *  THAT account's own Trash/Junk mailbox by role instead (findMailboxIdByRole() above) - that
+	 *  account has no bootstrap-known folder NAME at all, only its JMAP accountId.
+	 * @return the resolved "profileID::folder" selectedFolder key that was purged (folder
+	 *  re-encoded with encodeSharedMailboxId() for the shared case) - so the caller can update the
+	 *  folder-tree badge / refresh the grid without a server round trip (the classic ajax call's
+	 *  response used to push these via app.mail.setFolderStatus/egw.refresh)
 	 */
-	async purgeFolder(profileID : string, which : 'trash' | 'junk') : Promise<string>
+	async purgeFolder(profileID : string, which : 'trash' | 'junk', clickedFolderId? : string | null) : Promise<string>
 	{
 		const token = await this.ensureToken(profileID);
 		if (!token)
 		{
 			throw new JmapUserError(this.egw.lang('Unable to connect to the mail server'));
 		}
-		const folder = which === 'trash' ? token.trashFolder : token.junkFolder;
+		const shared = clickedFolderId ? MailJmap.decodeSharedMailboxId(clickedFolderId) : null;
+		let folder : string | null;
+		if (shared)
+		{
+			const client = this.clients[profileID];
+			folder = await this.findMailboxIdByRole(client, shared.accountId, which);
+			if (!folder)
+			{
+				throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
+			}
+			// deliberately NOT deleteAllMatching({selectedFolder}, 'destroy') here - that method's
+			// own resolveMailboxOwner() expects a PLAIN "user/<name>/<path>" text path (resolved by
+			// NAME via resolveSharedAccountId()), a completely different addressing scheme from
+			// decodeSharedMailboxId()'s own accountId+opaque-mailboxId encoding this method already
+			// has both halves of directly - so its own final 2 steps (queryAllIds()+destroyIds(),
+			// the same ones deleteAllMatching() itself ends with) are called straight away instead,
+			// skipping the redundant/incompatible name-based re-resolution entirely.
+			const encodedMailboxId = MailJmap.encodeSharedMailboxId(shared.accountId, token.accountId, folder);
+			const selectedFolder = profileID + '::' + encodedMailboxId;
+			const ids = await this.queryAllIds(client, shared.accountId, this.buildFilter({selectedFolder}, folder));
+			await this.destroyIds(profileID, encodedMailboxId, ids);
+			return selectedFolder;
+		}
+		folder = which === 'trash' ? token.trashFolder : token.junkFolder;
 		if (!folder)
 		{
 			throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));

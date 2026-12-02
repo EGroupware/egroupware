@@ -1051,6 +1051,73 @@ class Mail
 	}
 
 	/**
+	 * Resolve the Trash or Junk folder of the SHARED (non-personal) account $folder lives under
+	 * (eg. "user/othername/INBOX"), via that account's own IMAP SPECIAL-USE attribute (RFC 6154) -
+	 * NOT this connection's own configured acc_folder_trash/acc_folder_junk preference
+	 * (_getSpecialUseFolder()), which only ever describes the LOGGED-IN user's own account.
+	 *
+	 * Ticket #128801: "empty trash"/"empty junk", invoked anywhere under a shared mailbox's own
+	 * tree branch, used to always purge the VIEWER's personal trash/junk instead of that shared
+	 * account's own - _getSpecialUseFolder() has no concept of "which account the actually
+	 * right-clicked folder belongs to" at all, it only ever resolves the current connection's own
+	 * account-level preference. Classic-IMAP counterpart of MailJmap.findMailboxIdByRole()
+	 * (mail/js/jmap.ts) - same intent (resolve a DIFFERENT account's own special-use folder by its
+	 * server-side attribute/role, not a preference bound to the currently logged-in account), each
+	 * using whichever mechanism its own backend actually offers for that (JMAP Mailbox role vs.
+	 * classic IMAP LIST's SPECIAL-USE attributes).
+	 *
+	 * @param string $folder the actually right-clicked folder (mail/js/app.ts's
+	 *  emptyTrash()/emptySpam(), threaded through unchanged since - a plain IMAP path, not
+	 *  base64-encoded, same convention as $selectedFolder/Ui::$delimiter elsewhere in this class)
+	 * @param string $attribute '\Trash' or '\Junk' (RFC 6154 SPECIAL-USE attribute, backslash
+	 *  included, matching isSpecialUseTrashFolder()'s own convention)
+	 * @return ?string the shared account's own Trash/Junk folder path, or null if $folder isn't
+	 *  under any (non-personal) shared namespace, that account has no such folder, or this isn't a
+	 *  real IMAP connection to begin with (a JMAP/Stalwart account has its own, separate path - see
+	 *  MailJmap.purgeFolder()/findMailboxIdByRole())
+	 */
+	function resolveSharedSpecialUseFolder(string $folder, string $attribute) : ?string
+	{
+		if ($this->icServer instanceof Mail\Imap\Jmap)
+		{
+			return null;
+		}
+		foreach ($this->_getNameSpaces() as $namespace)
+		{
+			if ($namespace['type'] === 'personal' || empty($namespace['prefix']) ||
+				strpos($folder, $namespace['prefix']) !== 0)
+			{
+				continue;
+			}
+			$delimiter = $namespace['delimiter'] ?: $this->getHierarchyDelimiter();
+			$rest = substr($folder, strlen($namespace['prefix']));
+			$ownerEnd = strpos($rest, $delimiter);
+			$owner = $ownerEnd === false ? $rest : substr($rest, 0, $ownerEnd);
+			if ($owner === '')
+			{
+				continue;
+			}
+			try
+			{
+				$mailboxes = $this->icServer->getMailboxes($namespace['prefix'].$owner.$delimiter, 0, true);
+			}
+			catch (\Exception $e)
+			{
+				return null;
+			}
+			foreach ((array)$mailboxes as $mailboxName => $box)
+			{
+				if (in_array(strtolower($attribute), array_map('strtolower', (array)($box['ATTRIBUTES'] ?? []))))
+				{
+					return $mailboxName;
+				}
+			}
+			return null;	// matched the shared namespace, but it has no such special-use folder
+		}
+		return null;	// $folder is not under any shared namespace at all
+	}
+
+	/**
 	 * Wrapper to extract the folder prefix from folder compared to given namespace array
 	 *
 	 * @param array $nameSpace
