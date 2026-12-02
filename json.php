@@ -73,8 +73,53 @@ function ajax_exception_handler($e)
 	exit;
 }
 
+/**
+ * Write one line to the opt-in json.php benchmark log, if $GLOBALS['json_benchmark_log'] is set
+ * to a writable file path (set it in header.inc.php - deliberately a bare global, NOT under
+ * $GLOBALS['egw_info']['server'], since that gets wholesale-overwritten from loader.php's
+ * per-session egw_info cache on any request after the first, see loader.php:62).
+ *
+ * @param float $t_start request start, from $_SERVER['REQUEST_TIME_FLOAT']
+ */
+function json_benchmark_log($t_start)
+{
+	if (empty($GLOBALS['json_benchmark_log'])) return;
+
+	$t_session = Api\Session::$session_start_time ?? $t_start;
+	$t_end = microtime(true);
+	$line = sprintf("%s.%06d pid=%d sess=%s app=%s menuaction=%s session_wait_ms=%.1f processing_ms=%.1f total_ms=%.1f\n",
+		date('Y-m-d\TH:i:s', (int)$t_start), ($t_start - floor($t_start)) * 1e6,
+		getmypid(),
+		substr($GLOBALS['egw']->session->sessionid ?? '', 0, 8),
+		$GLOBALS['egw_info']['flags']['currentapp'] ?? '',
+		$_GET['menuaction'] ?? '',
+		($t_session - $t_start) * 1000,
+		($t_end - $t_session) * 1000,
+		($t_end - $t_start) * 1000
+	);
+	file_put_contents($GLOBALS['json_benchmark_log'], $line, FILE_APPEND | LOCK_EX);
+}
+
 // set our own exception handler, to not get the html from eGW's default one
 set_exception_handler('ajax_exception_handler');
+
+// Concurrency/session-handler benchmark log, disabled unless header.inc.php sets
+// $GLOBALS['json_benchmark_log'] to a writable file path. One line per
+// request, with absolute high-precision timestamps (to reconstruct which requests overlapped,
+// eg. as a Gantt-style timeline of one page's F5 reload) plus derived phase durations:
+// - session_wait_ms: request start to Api\Session::$session_start_time, ie. the moment
+//   session_start() inside Session::verify() actually returned. This is where PHP's native
+//   session-file locking blocks a request behind another concurrent one carrying the same
+//   session cookie - the number to compare between the default file/memcached handler and a
+//   non-locking handler like Session\Redis.
+// - processing_ms: session_start_time to just before Egw::__destruct() - everything after the
+//   session became available (menuaction handler, template processing, response encoding).
+// - total_ms: request start to just before Egw::__destruct().
+// To get the overall "F5 reload took Ns" figure, take the last request's t_start+total_ms minus
+// the first request's t_start across the batch of requests one page load fired.
+// $_SERVER['REQUEST_TIME_FLOAT'] is set by PHP itself before any of our code runs, so it's used
+// as request-start instead of taking our own microtime(true) here.
+$json_benchmark_t0 = $_SERVER['REQUEST_TIME_FLOAT'];
 
 try {
 	if (!isset($_GET['menuaction']))
@@ -150,6 +195,8 @@ try {
 		$json->parseRequest($_GET['menuaction'], $_POST['json_data'] ?? '');
 	}
 	Json\Response::get();
+
+	json_benchmark_log($json_benchmark_t0);
 
 	// run egw destructor now explicit, in case a (notification) email is send via Egw::on_shutdown(),
 	// as stream-wrappers used by Horde Smtp fail when PHP is already in destruction
