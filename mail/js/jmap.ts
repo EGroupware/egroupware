@@ -3990,6 +3990,52 @@ export class MailJmap
 	/** How long an unconsumed markOptimistic() marker stays valid, ms - see optimisticRows. */
 	private static readonly OPTIMISTIC_MAX_AGE = 1000;
 
+	/**
+	 * New mails a push announced, which the list is about to fetch: storage uid -> folder and time of the push.
+	 *
+	 * The push can arrive before the mail server shows the message to us, eg. when several mails are
+	 * delivered within a few seconds. Only for such a mail is a "not found" worth asking again:
+	 * for any other row it means the message is gone.
+	 * An entry is removed by the fetch it was made for, whatever that fetch answers.
+	 */
+	private expectedNewMails = new Map<string, {folder : string, at : number}>();
+
+	/** How long an expectNewMail() entry no fetch ever asked for is kept, ms */
+	private static readonly EXPECTED_NEW_MAIL_MAX_AGE = 60000;
+
+	/**
+	 * Note that a push announced these new mails and the list fetches them next
+	 *
+	 * Should the mail server not have one of them yet, MailApp.retryMissingNewMail() asks once more.
+	 *
+	 * @param rowIds row id(s) as pushed, with or without the "mail::" prefix
+	 * @param folder "<acc_id>::<folder path>" the mails were pushed for
+	 */
+	expectNewMail(rowIds : string | string[], folder : string) : void
+	{
+		const now = Date.now();
+		this.expectedNewMails.forEach((expected, uid) =>
+		{
+			if (now - expected.at > MailJmap.EXPECTED_NEW_MAIL_MAX_AGE) this.expectedNewMails.delete(uid);
+		});
+		[].concat(rowIds).forEach(rowId => this.expectedNewMails.set(this.toStorageUid(rowId), {folder, at: now}));
+	}
+
+	/**
+	 * The mail server does not have a message the list asked for: ask once more, if a push announced it as new
+	 *
+	 * The retry's own fetch finds no entry anymore, so a mail still missing then is given up.
+	 */
+	private retryExpectedNewMail(rowId : string) : void
+	{
+		const uid = this.toStorageUid(rowId);
+		const expected = this.expectedNewMails.get(uid);
+		if (expected && this.expectedNewMails.delete(uid))
+		{
+			this.app.retryMissingNewMail?.(rowId, expected.folder);
+		}
+	}
+
 	/** refreshRows() deals in bare (un-prefixed) provider row ids - see toProviderRowId(). */
 	private toStorageUid(rowId : string) : string
 	{
@@ -4146,11 +4192,14 @@ export class MailJmap
 			// known, not yet root-caused issue, see feedback_et2nextmatch_mail_regression memory)
 			// must not abort refreshing every OTHER row in the same batch - drop just that one
 			const references : JmapMessageReference[] = [];
+			const rowIdOf = new Map<JmapMessageReference, string>();
 			for (const rowId of rowIds)
 			{
 				try
 				{
-					references.push(this.messageReference(rowId));
+					const reference = this.messageReference(rowId);
+					references.push(reference);
+					rowIdOf.set(reference, rowId);
 				}
 				catch (e)
 				{
@@ -4226,6 +4275,12 @@ export class MailJmap
 						const row = this.email2row(email, ref.profileID, ref.mailboxId, showRecipient);
 						data[row.row_id] = row;
 						order.push(row.row_id);
+						this.expectedNewMails.delete(this.toStorageUid(rowIdOf.get(ref)));
+					}
+					else
+					{
+						// the server answered, and does not have this message
+						this.retryExpectedNewMail(rowIdOf.get(ref));
 					}
 				});
 			}));
