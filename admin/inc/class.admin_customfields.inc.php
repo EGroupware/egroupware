@@ -234,6 +234,8 @@ class admin_customfields
 		}
 		$content['nm']['appname'] = $this->appname;
 		$content['nm']['use_private'] = $this->use_private;
+		// the header's Add button opens the same class as the rows' Open action, so the new field sees the app's own types
+		$content['edit_menuaction'] = $this->edit_menuaction();
 
 		// Set up sub-types
 		if($this->manage_content_types)
@@ -577,15 +579,27 @@ class admin_customfields
 		if (empty($content['cf_type'])) $content['cf_type'] = key($sel_options['cf_type']);
 		$content['statustext'] = $content['options'][$content['cf_type']];
 		$content['attributes'] = self::$type_attribute_flags;
-		$exec = static::class == 'admin_customfields' ? 'admin.admin_customfields.edit' : $this->appname . '.' . static::class . '.edit';
-
-		$this->tmpl->exec($exec, $content, $sel_options, $readonlys, array(
+		$this->tmpl->exec($this->edit_menuaction(), $content, $sel_options, $readonlys, array(
 			'cf_id'       => $cf_id,
 			'cf_app'      => $this->appname,
 			'cf_name'     => $content['cf_name'],
 			'cf_values'   => $content['cf_values'],
 			'use_private' => $this->use_private,
 		), 2);
+	}
+
+	/**
+	 * Menuaction of the edit dialog for a single custom field
+	 *
+	 * The generic class lives in admin, apps like infolog or tracker have a subclass of their own,
+	 * which supplies the app's real content types.  The dialog has to run in that subclass,
+	 * otherwise it only sees what the generic class reads from the app's config.
+	 *
+	 * @return string
+	 */
+	protected function edit_menuaction() : string
+	{
+		return static::class == 'admin_customfields' ? 'admin.admin_customfields.edit' : $this->appname . '.' . static::class . '.edit';
 	}
 
 	/**
@@ -607,8 +621,7 @@ class admin_customfields
 	 */
 	protected function get_actions()
 	{
-		// the generic class lives in admin, apps like infolog have a subclass of their own (see edit())
-		$edit = get_class($this) == 'admin_customfields' ? 'admin.admin_customfields.edit' : $this->appname . '.' . get_class($this) . '.edit';
+		$edit = $this->edit_menuaction();
 		$actions = array(
 			'open' => array(	// does edit if allowed, otherwise view
 				'caption' => 'Open',
