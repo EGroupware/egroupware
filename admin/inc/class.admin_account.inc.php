@@ -226,6 +226,11 @@ class admin_account
 					break;
 			}
 		}
+		// a password reset must keep an already-required (and therefore read-only) forced-change flag
+		if (!empty($account['account_passwd']) && !empty($content['mustchangepassword']))
+		{
+			$account['mustchangepassword'] = true;
+		}
 		// Make sure primary group is in account groups
 		if (isset($account['account_groups']) && $account['account_primary_group'] &&
 			!in_array($account['account_primary_group'], (array)$account['account_groups']))
