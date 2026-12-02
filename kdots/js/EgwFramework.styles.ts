@@ -270,6 +270,10 @@ export default css`
             &::part(base) {
                 /* put specific sizing here*/
                 padding: 0.15em 0.4em;
+                /* a badge without a number (" ") gets the same size as one with a single digit:
+                   line-height + vertical padding + border (base is box-sizing: border-box) */
+                min-height: calc(1lh + 0.3em + 2px);
+                min-width: calc(1lh + 0.3em + 2px);
             }
         }
     }
