@@ -2587,6 +2587,19 @@ class Ui
 		}
 	}
 
+	/**
+	 * Ticket #129011: recover the real HTML body from a TNEF/winmail.dat attached alongside a
+	 * normal message - see AttachmentJmap::resolveWinmailBodyJmap()'s own docblock
+	 *
+	 * @param string $_rowid
+	 * @param string $_blobId the TNEF attachment's own blobId
+	 * @return void {string|null} sanitized HTML, or null if not recoverable
+	 */
+	function ajax_resolveWinmailBody($_rowid, $_blobId)
+	{
+		Api\Json\Response::get()->data(AttachmentJmap::resolveWinmailBodyJmap($_rowid, $_blobId));
+	}
+
 
 	/**
 	 * Fetch the attachmentsBlock for a single row on demand

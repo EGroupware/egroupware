@@ -145,11 +145,18 @@ describe("MailJmap.fetchBody() - shared-account row", () =>
 		assert.equal(captured.accountId, "ca");
 	});
 
-	it("shows a clear message instead of silently-wrong content for an S/MIME/TNEF/bare message in a shared folder", async() =>
+	it("resolves an S/MIME/TNEF/bare message in a shared folder via the server, instead of a canned message (ticket #129111)", async() =>
 	{
-		let requestedServerResolve = false;
+		// ticket #129111, case 1: the server now decodes the row-id's own shared-account encoding
+		// itself (Api\Mail::splitRowID() -> Imap\Jmap::splitRowID() -> RowIdParts' 'accountId') and
+		// threads the real owning account through to its own emailGet()/downloadBlob() calls - so
+		// this case no longer needs the client to bail out early with a canned message; it's
+		// expected (and required) to call ajax_resolveSpecialCaseBody() like any other row, passing
+		// the row-id through UNCHANGED (still carrying the shared-account encoding the server itself
+		// now understands).
+		let capturedArgs : any[] | null = null;
 		const jmap = new MailJmap(createFakeApp({
-			request : async(...args : any[]) => { requestedServerResolve = true; return {}; },
+			request : async(_method : string, args : any[]) => { capturedArgs = args; return {body : "<p>real content</p>"}; },
 		}));
 		// application/pkcs7-mime (SPECIAL_CASE_TYPES) at top level - triggers isSpecialCase()
 		const email = {id : "email1", bodyStructure : {type : "application/pkcs7-mime"}, attachments : []};
@@ -162,15 +169,14 @@ describe("MailJmap.fetchBody() - shared-account row", () =>
 			},
 		};
 		primeToken(jmap, "1", client);
+		const rowId = sharedRowId("1", "o", "real-inbox-id", "email1");
 
-		const result : any = await jmap.fetchBody(sharedRowId("1", "o", "real-inbox-id", "email1"));
+		const result : any = await jmap.fetchBody(rowId);
 
-		assert.isFalse(requestedServerResolve,
-			"must never call the server's ajax_resolveSpecialCaseBody() for a shared-account row - " +
-			"that PHP endpoint has no notion of the client-only shared-account row-id encoding at all, " +
-			"and would otherwise resolve the row against the viewer's OWN account");
+		assert.isNotNull(capturedArgs, "must call the server's ajax_resolveSpecialCaseBody() now that it can resolve the real owning account itself");
+		assert.equal(capturedArgs![0], rowId, "the row-id is passed through unchanged - the server decodes its own shared-account encoding");
 		assert.isFalse(result.special);
-		assert.include(result.html, "not supported yet");
+		assert.include(result.html, "real content");
 	});
 });
 
