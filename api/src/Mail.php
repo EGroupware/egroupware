@@ -877,6 +877,18 @@ class Mail
 	 */
 	function reopen($_foldername)
 	{
+		// JMAP-FALLTHROUGH-GUARD (see [[project_jmap_imap_fallthrough_cleanup]]): every JMAP call
+		// already addresses its target by mailboxId explicitly, so there's nothing here to
+		// "select" (Imap\Jmap::openMailbox()'s own docblock). Worse, that existence check only
+		// resolves $_foldername within the VIEWER's own JMAP account - for a bare folder name
+		// belonging to a different, shared/delegated mailbox (eg. "user/othername/Kundenkontakt"'s
+		// 'folder' part) it throws "Mailbox not found" even though the folder genuinely exists,
+		// just not for this account (ticket #128551, mail_integration converting a shared-mailbox
+		// email to InfoLog/Tracker/Calendar).
+		if ($this->icServer instanceof Mail\Imap\Jmap)
+		{
+			return;
+		}
 		if (self::$debugTimes) $starttime = microtime (true);
 
 		//error_log(__METHOD__.' ('.__LINE__.') '."('$_foldername') ".function_backtrace());
@@ -2451,12 +2463,12 @@ class Mail
 	 * @return array{header:string,body:string}
 	 * @throws Api\Exception
 	 */
-	private function jmapRawMessageParts(string $id) : array
+	private function jmapRawMessageParts(string $id, ?string $accountId=null) : array
 	{
 		$jmap = $this->icServer->jmapClient();
-		$blobId = $jmap->emailGet($id, ['blobId'], false)['blobId'] ??
+		$blobId = $jmap->emailGet($id, ['blobId'], false, $accountId)['blobId'] ??
 			throw new Exception\AssertionFailed("Email '$id' has no blobId");
-		$raw = $jmap->downloadBlob($blobId, 'message.eml', 'message/rfc822');
+		$raw = $jmap->downloadBlob($blobId, 'message.eml', 'message/rfc822', $accountId);
 		$pos = strpos($raw, "\r\n\r\n");
 		$sepLen = 4;
 		if ($pos === false)
@@ -2478,7 +2490,7 @@ class Mail
 	 *
 	 * @return array|Horde_Mime_Headers|null null = not applicable, use the classic path
 	 */
-	private function jmapGetMessageHeader($_uid, $_partID, $decode)
+	private function jmapGetMessageHeader($_uid, $_partID, $decode, ?string $accountId=null)
 	{
 		if (!($this->icServer instanceof Mail\Imap\Jmap) || ($_partID !== null && $_partID !== '') ||
 			($ids = $this->jmapMessageIds($_uid)) === null || count($ids) !== 1)
@@ -2487,7 +2499,7 @@ class Mail
 		}
 		try
 		{
-			$headers = Horde_Mime_Headers::parseHeaders($this->jmapRawMessageParts($ids[0])['header']);
+			$headers = Horde_Mime_Headers::parseHeaders($this->jmapRawMessageParts($ids[0], $accountId)['header']);
 			if ($decode === 'object')
 			{
 				$headers->setUserAgent('EGroupware API '.$GLOBALS['egw_info']['server']['versions']['phpgwapi']);
@@ -2598,7 +2610,7 @@ class Mail
 	 *
 	 * @return string|null null = not applicable, use the classic path
 	 */
-	private function jmapGetMessageRawBody($_uid, $_partID, $_stream) : ?string
+	private function jmapGetMessageRawBody($_uid, $_partID, $_stream, ?string $accountId=null) : ?string
 	{
 		if (!($this->icServer instanceof Mail\Imap\Jmap) || $_stream || ($_partID !== null && $_partID !== '') ||
 			($ids = $this->jmapMessageIds($_uid)) === null || count($ids) !== 1)
@@ -2608,9 +2620,9 @@ class Mail
 		try
 		{
 			$jmap = $this->icServer->jmapClient();
-			$blobId = $jmap->emailGet($ids[0], ['blobId'], false)['blobId'] ??
+			$blobId = $jmap->emailGet($ids[0], ['blobId'], false, $accountId)['blobId'] ??
 				throw new Exception\AssertionFailed("Email '{$ids[0]}' has no blobId");
-			return $jmap->downloadBlob($blobId, 'message.eml', 'message/rfc822');
+			return $jmap->downloadBlob($blobId, 'message.eml', 'message/rfc822', $accountId);
 		}
 		catch (\Throwable $e)
 		{
@@ -2663,7 +2675,7 @@ class Mail
 	 *
 	 * @return array[]|null null = not applicable, use the classic path
 	 */
-	private function jmapGetMessageBody($_uid, $_htmlOptions, $_partID, $_structure) : ?array
+	private function jmapGetMessageBody($_uid, $_htmlOptions, $_partID, $_structure, ?string $accountId=null) : ?array
 	{
 		if (!($this->icServer instanceof Mail\Imap\Jmap) || $_structure !== null ||
 			($_partID !== null && $_partID !== '') ||
@@ -2675,7 +2687,7 @@ class Mail
 		try
 		{
 			$jmap = $this->icServer->jmapClient();
-			$email = $jmap->emailGet($ids[0], ['bodyStructure', 'textBody', 'htmlBody', 'bodyValues'], true);
+			$email = $jmap->emailGet($ids[0], ['bodyStructure', 'textBody', 'htmlBody', 'bodyValues'], true, $accountId);
 			if ($this->jmapHasCalendarPart($email['bodyStructure'] ?? []))
 			{
 				return null;
@@ -2729,7 +2741,7 @@ class Mail
 	 *
 	 * @return array|null null = not applicable, use the classic path
 	 */
-	private function jmapGetMessageAttachments($_uid, $_partID, $_structure, $fetchEmbeddedImages, $fetchTextCalendar, $resolveTNEF) : ?array
+	private function jmapGetMessageAttachments($_uid, $_partID, $_structure, $fetchEmbeddedImages, $fetchTextCalendar, $resolveTNEF, ?string $accountId=null) : ?array
 	{
 		if (!($this->icServer instanceof Mail\Imap\Jmap) || $_structure !== null ||
 			($_partID !== null && $_partID !== '') || $fetchTextCalendar ||
@@ -2740,7 +2752,7 @@ class Mail
 		try
 		{
 			$jmap = $this->icServer->jmapClient();
-			$attachments = $jmap->emailGet($ids[0], ['attachments'], false)['attachments'] ?? [];
+			$attachments = $jmap->emailGet($ids[0], ['attachments'], false, $accountId)['attachments'] ?? [];
 			if ($resolveTNEF && $this->jmapHasTnefAttachment($attachments))
 			{
 				return null;
@@ -2790,7 +2802,7 @@ class Mail
 	 *
 	 * @return array|null null = not applicable, use the classic path
 	 */
-	private function jmapGetAttachment($_uid, $_partID, $_winmail_nr, $_returnPart) : ?array
+	private function jmapGetAttachment($_uid, $_partID, $_winmail_nr, $_returnPart, ?string $accountId=null) : ?array
 	{
 		if (!($this->icServer instanceof Mail\Imap\Jmap) || $_returnPart || $_winmail_nr ||
 			($ids = $this->jmapMessageIds($_uid)) === null || count($ids) !== 1)
@@ -2800,7 +2812,7 @@ class Mail
 		try
 		{
 			$jmap = $this->icServer->jmapClient();
-			$attachments = $jmap->emailGet($ids[0], ['attachments'], false)['attachments'] ?? [];
+			$attachments = $jmap->emailGet($ids[0], ['attachments'], false, $accountId)['attachments'] ?? [];
 			$part = null;
 			foreach ($attachments as $attachment)
 			{
@@ -2826,7 +2838,7 @@ class Mail
 				'type' => $type,
 				'charset' => $part['charset'] ?? null,
 				'filename' => $name,
-				'attachment' => $jmap->downloadBlob($part['blobId'], $name, $type),
+				'attachment' => $jmap->downloadBlob($part['blobId'], $name, $type, $accountId),
 			];
 		}
 		catch (\Throwable $e)
@@ -5621,9 +5633,9 @@ class Mail
 	 * @return array containing the message body, mimeType and charset
 	 */
 	function getMessageBody($_uid, $_htmlOptions='', $_partID=null, ?Horde_Mime_Part $_structure=null, $_preserveSeen = false,
-	                        $_folder = '', &$calendar_part=null, ?bool $output_no_body=true)
+	                        $_folder = '', &$calendar_part=null, ?bool $output_no_body=true, ?string $_accountId=null)
 	{
-		if (($jmapResult = $this->jmapGetMessageBody($_uid, $_htmlOptions, $_partID, $_structure)) !== null)
+		if (($jmapResult = $this->jmapGetMessageBody($_uid, $_htmlOptions, $_partID, $_structure, $_accountId)) !== null)
 		{
 			return $jmapResult;
 		}
@@ -6062,9 +6074,9 @@ class Mail
 	 * @param string $_folder folder to work on
 	 * @return array|Horde_Mime_Headers message header as array or object
 	 */
-	function getMessageHeader($_uid, $_partID = '',$decode=false, $preserveUnSeen=false, $_folder='')
+	function getMessageHeader($_uid, $_partID = '',$decode=false, $preserveUnSeen=false, $_folder='', ?string $_accountId=null)
 	{
-		if (($jmapResult = $this->jmapGetMessageHeader($_uid, $_partID, $decode)) !== null)
+		if (($jmapResult = $this->jmapGetMessageHeader($_uid, $_partID, $decode, $_accountId)) !== null)
 		{
 			return $jmapResult;
 		}
@@ -6278,9 +6290,9 @@ class Mail
 	 * @param boolean $_stream =false true: return a stream, false: return string, stream suppresses any caching
 	 * @return ?string the message body or null if $_uid or $_partID not found
 	 */
-	function getMessageRawBody($_uid, $_partID = '', $_folder='', $_stream=false)
+	function getMessageRawBody($_uid, $_partID = '', $_folder='', $_stream=false, ?string $_accountId=null)
 	{
-		if (($jmapResult = $this->jmapGetMessageRawBody($_uid, $_partID, $_stream)) !== null)
+		if (($jmapResult = $this->jmapGetMessageRawBody($_uid, $_partID, $_stream, $_accountId)) !== null)
 		{
 			return $jmapResult;
 		}
@@ -6533,9 +6545,9 @@ class Mail
 	 * @param string $_folder folder to work on
 	 * @return array  an array of information about the attachment: array of array(name, size, mimeType, partID, encoding)
 	 */
-	function getMessageAttachments($_uid, $_partID=null, ?Horde_Mime_Part $_structure=null, $fetchEmbeddedImages=true, $fetchTextCalendar=false, $resolveTNEF=true, $_folder='')
+	function getMessageAttachments($_uid, $_partID=null, ?Horde_Mime_Part $_structure=null, $fetchEmbeddedImages=true, $fetchTextCalendar=false, $resolveTNEF=true, $_folder='', ?string $_accountId=null)
 	{
-		if (($jmapResult = $this->jmapGetMessageAttachments($_uid, $_partID, $_structure, $fetchEmbeddedImages, $fetchTextCalendar, $resolveTNEF)) !== null)
+		if (($jmapResult = $this->jmapGetMessageAttachments($_uid, $_partID, $_structure, $fetchEmbeddedImages, $fetchTextCalendar, $resolveTNEF, $_accountId)) !== null)
 		{
 			return $jmapResult;
 		}
@@ -6849,9 +6861,9 @@ class Mail
 	 *
 	 * @return array
 	 */
-	function getAttachment($_uid, $_partID, $_winmail_nr=0, $_returnPart=true, $_stream=false, $_folder=null)
+	function getAttachment($_uid, $_partID, $_winmail_nr=0, $_returnPart=true, $_stream=false, $_folder=null, ?string $_accountId=null)
 	{
-		if (($jmapResult = $this->jmapGetAttachment($_uid, $_partID, $_winmail_nr, $_returnPart)) !== null)
+		if (($jmapResult = $this->jmapGetAttachment($_uid, $_partID, $_winmail_nr, $_returnPart, $_accountId)) !== null)
 		{
 			return $jmapResult;
 		}
@@ -7324,26 +7336,32 @@ class Mail
 	 * @param preserveHTML flag to pass through to getdisplayableBody, null for both text and HTML
 	 * @param addHeaderSection flag to be able to supress headersection
 	 * @param includeAttachments flag to be able to supress possible attachments
+	 * @param ?string $_accountId real owning JMAP accountId, when $uid/$mailbox belong to a
+	 *  mail:share-shared mailbox (Api\Mail::splitRowID()'s 'accountId' - ticket #128551, same
+	 *  reasoning as MessageDisplayHandler's own 'accountId' threading, ticket #129111 case 1):
+	 *  without it, every JMAP-native fast path below defaults to the VIEWER's own JMAP account and
+	 *  simply finds nothing there, since a JMAP Email id is only unique within its own account.
 	 * @return array/bool with 'mailaddress'=>$mailaddress,
 	 *				'subject'=>$subject,
 	 *				'message'=>$message,
 	 *				'attachments'=>$attachments,
 	 *				'headers'=>$headers,; boolean false on failure
 	 */
-	static function get_mailcontent(&$mailClass, $uid, $partid='', $mailbox='', $preserveHTML = false, $addHeaderSection=true, $includeAttachments=true, $output_no_body=true)
+	static function get_mailcontent(&$mailClass, $uid, $partid='', $mailbox='', $preserveHTML = false, $addHeaderSection=true, $includeAttachments=true, $output_no_body=true, ?string $_accountId=null)
 	{
 			//echo __METHOD__." called for $uid,$partid <br>";
-			$headers = $mailClass->getMessageHeader($uid,$partid,true,false,$mailbox);
+			$headers = $mailClass->getMessageHeader($uid,$partid,true,false,$mailbox,$_accountId);
 			if (empty($headers)) return false;
 			// dont force retrieval of the textpart, let mailClass preferences decide
 			$calendar_part = null;  // not used, but required to specify $output_no_body
-			$bodyParts = $mailClass->getMessageBody($uid, $preserveHTML?'always_display':'only_if_no_text', $partid, null, false, $mailbox, $calendar_part, $output_no_body);
+			$bodyParts = $mailClass->getMessageBody($uid, $preserveHTML?'always_display':'only_if_no_text', $partid, null, false, $mailbox, $calendar_part, $output_no_body, $_accountId);
 			if(!isset($preserveHTML))
 			{
 				try {
+					$unusedCalPart = null;
 					$html = static::getdisplayablebody(
 						$mailClass,
-						$mailClass->getMessageBody($uid,'always_display',$partid,null,false,$mailbox),
+						$mailClass->getMessageBody($uid,'always_display',$partid,null,false,$mailbox,$unusedCalPart,true,$_accountId),
 						true
 					);
 				}
@@ -7366,7 +7384,7 @@ class Mail
 				}
 			}
 			//error_log(array2string($bodyParts));
-			$attachments = $includeAttachments?$mailClass->getMessageAttachments($uid,$partid,null,true,false,true,$mailbox):array();
+			$attachments = $includeAttachments?$mailClass->getMessageAttachments($uid,$partid,null,true,false,true,$mailbox,$_accountId):array();
 
 			if ($mailClass->isSentFolder($mailbox)) $mailaddress = $headers['TO'];
 			elseif (isset($headers['FROM'])) $mailaddress = $headers['FROM'];
@@ -7393,7 +7411,7 @@ class Mail
 						//_debug_array($mailClass->getMessageHeader($uid, $attachment['partID']));
 						//_debug_array($mailClass->getMessageBody($uid,'', $attachment['partID']));
 						//_debug_array($mailClass->getMessageAttachments($uid, $attachment['partID']));
-						$mailcontent = self::get_mailcontent($mailClass,$uid,$attachment['partID'],$mailbox);
+						$mailcontent = self::get_mailcontent($mailClass,$uid,$attachment['partID'],$mailbox,false,true,true,true,$_accountId);
 						$headdata ='';
 						if ($mailcontent['headers'])
 						{
@@ -7422,7 +7440,7 @@ class Mail
 						// $attachment['is_winmail'] (uid@partID@mimeId) is set for individual unpacked
 						// TNEF/winmail.dat children - without it getAttachment() can't tell which
 						// child to decode and returns the raw, still-packed winmail.dat bytes
-						$attachments[$num] = array_merge($attachments[$num],$mailClass->getAttachment($uid, $attachment['partID'],$attachment['is_winmail'] ?? 0,false,false));
+						$attachments[$num] = array_merge($attachments[$num],$mailClass->getAttachment($uid, $attachment['partID'],$attachment['is_winmail'] ?? 0,false,false,null,$_accountId));
 
 						if (empty($attachments[$num]['attachment'])&&$attachments[$num]['cid'])
 						{
