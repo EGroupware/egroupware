@@ -497,6 +497,29 @@ class Cache
 	private static array $closed_session_writes = [];
 
 	/**
+	 * The active session handler, IF it supports real-time per-field patches (eg.
+	 * Session\Redis) - null for the common case (file/native-memcached-backed sessions), where
+	 * setSession()/unsetSession() only ever write to $_SESSION and rely on the handler's own
+	 * SessionHandlerInterface::write() at the end of the request, same as always.
+	 *
+	 * @var Session\PatchableHandler|null
+	 */
+	private static ?Session\PatchableHandler $patchable_session_handler = null;
+
+	/**
+	 * Register (or clear, with null) the active session handler's real-time patch entry point
+	 *
+	 * Called once by whatever installs the custom handler (eg. Session::init_handler()) - Cache
+	 * has no other way to know which handler, if any, is active.
+	 *
+	 * @param Session\PatchableHandler|null $handler
+	 */
+	public static function setPatchableSessionHandler(?Session\PatchableHandler $handler)
+	{
+		self::$patchable_session_handler = $handler;
+	}
+
+	/**
 	 * Record a session-cache write made while the session is closed, instead of touching $_SESSION
 	 * directly (writing into a CLOSED session's $_SESSION is silently lost the next time
 	 * session_start() reloads it from storage - it must go through this buffer instead).
@@ -567,11 +590,26 @@ class Cache
 		// response is complete - the PHP worker keeps running) - the session's cookie was already
 		// sent earlier for an existing session, so it doesn't need sending again, matching the same
 		// pattern Session::init_handler() uses for its own programmatic session_start() calls.
+		//
+		// An active output buffer defers the "headers/output sent" moment PHP's session machinery
+		// checks - not just the real HTTP header block, ANY single byte reaching the SAPI's actual
+		// output layer (eg. a stray warning/deprecation notice from unrelated code) latches it too,
+		// permanently failing every session.* ini_set()/session_name()/session_id()/session_start()
+		// call for the rest of the process once that happens - this is otherwise indistinguishable
+		// from the legitimate post-flush case above, silently dropping every later closed-session
+		// write for the remainder of the request (CLI entry points, eg. async/cron, since nothing
+		// else there already wraps output - found via PHPUnit's CLI test runner, where PHPUnit's own
+		// unrelated startup warnings on a newer PHP version latch it before any test even runs).
+		// Wrapping just this reopen keeps it working regardless of what happened earlier, while
+		// still correctly failing once real output has genuinely, unrecoverably gone out.
+		ob_start();
 		ini_set('session.use_cookies', 0);
 		session_cache_limiter('');
 		session_name(Session::EGW_SESSION_NAME);
 		session_id($GLOBALS['egw']->session->sessionid);
-		if (!session_start())
+		$reopened = session_start();
+		ob_end_flush();
+		if (!$reopened)
 		{
 			error_log(__METHOD__."() could NOT reopen session to write: ".json_encode(self::$closed_session_writes));
 			self::$closed_session_writes = [];
@@ -628,6 +666,10 @@ class Cache
 		{
 			self::recordClosedSessionWrite($app, $location, $data);
 		}
+		else
+		{
+			self::$patchable_session_handler?->patch($app, $location, $data);
+		}
 
 		if ($expiration > 0)
 		{
@@ -635,6 +677,10 @@ class Cache
 			if (session_status() !== PHP_SESSION_ACTIVE)
 			{
 				self::recordClosedSessionWrite(self::SESSION_EXPIRATION_PREFIX.$app, $location, time()+$expiration);
+			}
+			else
+			{
+				self::$patchable_session_handler?->patch(self::SESSION_EXPIRATION_PREFIX.$app, $location, time()+$expiration);
 			}
 		}
 
@@ -731,6 +777,11 @@ class Cache
 				self::recordClosedSessionWrite($app, $location, null);
 				self::recordClosedSessionWrite(self::SESSION_EXPIRATION_PREFIX.$app, $location, null);
 			}
+			else
+			{
+				self::$patchable_session_handler?->patch($app, $location, null);
+				self::$patchable_session_handler?->patch(self::SESSION_EXPIRATION_PREFIX.$app, $location, null);
+			}
 		}
 		if (!isset($_SESSION[Session::EGW_APPSESSION_VAR][$app][$location]))
 		{
@@ -740,6 +791,10 @@ class Cache
 		if (session_status() !== PHP_SESSION_ACTIVE)
 		{
 			self::recordClosedSessionWrite($app, $location, null);
+		}
+		else
+		{
+			self::$patchable_session_handler?->patch($app, $location, null);
 		}
 
 		return true;
