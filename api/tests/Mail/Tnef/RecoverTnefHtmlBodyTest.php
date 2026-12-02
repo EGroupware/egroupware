@@ -114,4 +114,65 @@ class RecoverTnefHtmlBodyTest extends \PHPUnit\Framework\TestCase
 		$names = array_map(static fn($p) => $p->getName(), $result->getParts());
 		$this->assertContains('Untitled.rtf', $names, 'the RTF body file must still be present - not recovered-as-html, not dropped');
 	}
+
+	/**
+	 * Mail::tnef_decoder() stashes Horde_Compress_Tnef_MessageData::$html (the TNEF's own direct
+	 * PidTagHtml, via the egroupware/compress fork) as this 'tnef_html' metadata key - the rarer,
+	 * but lossless-by-construction shape some senders use instead of RTF-encapsulated HTML.
+	 */
+	public function testPrefersDirectPrHtmlMetadataOverRtfDeEncapsulation()
+	{
+		$structure = new \Horde_Mime_Part();
+		$structure->setType('multipart/mixed');
+		$structure->setMetadata('tnef_html', '<p>Direct PR_HTML content</p>');
+		// deliberately DIFFERENT content in the RTF, to prove it's not what wins
+		$structure->addPart($this->part('application/rtf', 'Untitled.rtf', $this->encapsulatedHtmlRtf('RTF-recovered content')));
+		$structure->buildMimeIds();
+
+		$result = JmapImap::recoverTnefHtmlBody($structure);
+
+		$parts = array_values($result->getParts());
+		$this->assertSame('<p>Direct PR_HTML content</p>', $parts[0]->getContents());
+		$this->assertCount(1, $parts, 'the now-redundant RTF body file is still dropped, same as the RTF-recovery path');
+	}
+
+	public function testUsesDirectPrHtmlMetadataWhenNoRtfPartAtAll()
+	{
+		$structure = new \Horde_Mime_Part();
+		$structure->setType('multipart/mixed');
+		$structure->setMetadata('tnef_html', '<p>Direct PR_HTML, no RTF body at all</p>');
+		$structure->addPart($this->part('application/pdf', 'invoice.pdf', 'fake-pdf-bytes'));
+		$structure->buildMimeIds();
+
+		$result = JmapImap::recoverTnefHtmlBody($structure);
+
+		$parts = array_values($result->getParts());
+		$this->assertSame('text/html', $parts[0]->getType());
+		$this->assertSame('application/pdf', $parts[1]->getType(), 'a real attachment is kept either way');
+	}
+
+	/**
+	 * Mail::tnef_decoder() now sets Content-ID on each unpacked file from
+	 * Horde_Compress_Tnef_File::$contentId (the egroupware/compress fork) - recoverTnefHtmlBody()
+	 * carries every non-RTF part over unchanged, so structureToHtml()'s own pre-existing
+	 * inlineCidImages() mechanism picks this up for free, with no extra wiring needed here: an
+	 * inline image referenced by cid: in the recovered body resolves to a data: URI, the same way
+	 * it already does for an ordinary (non-TNEF) HTML message.
+	 */
+	public function testContentIdSurvivesForInlineImageResolution()
+	{
+		$structure = new \Horde_Mime_Part();
+		$structure->setType('multipart/mixed');
+		$structure->addPart($this->part('application/rtf', 'Untitled.rtf',
+			$this->encapsulatedHtmlRtf('<img src="cid:logo1">')));
+		$image = $this->part('image/png', 'logo.png', 'fake-png-bytes');
+		$image->setContentId('logo1');
+		$structure->addPart($image);
+		$structure->buildMimeIds();
+
+		$html = JmapImap::structureToHtml(JmapImap::recoverTnefHtmlBody($structure));
+
+		$this->assertStringContainsString('data:image/png;base64,'.base64_encode('fake-png-bytes'), $html);
+		$this->assertStringNotContainsString('cid:logo1', $html);
+	}
 }

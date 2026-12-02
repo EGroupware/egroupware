@@ -5465,7 +5465,13 @@ class Imap extends Jmap\Base
 				break;
 			}
 		}
-		if (!$rtfPart || ($html = Api\Mail\Tnef\RtfHtmlExtractor::extractHtml($rtfPart->getContents())) === null)
+		// prefer the TNEF's own direct PR_HTML (Mail::tnef_decoder()'s 'tnef_html' metadata, set
+		// from Horde_Compress_Tnef_MessageData::$html via the egroupware/compress fork) over
+		// recovering it from the compressed RTF body - the rarer, but lossless-by-construction
+		// shape (see that property's own docblock); RTF de-encapsulation is the common-case
+		// fallback for every message that only ever had the RTF body to begin with.
+		$html = $decoded->getMetadata('tnef_html') ?: ($rtfPart ? Api\Mail\Tnef\RtfHtmlExtractor::extractHtml($rtfPart->getContents()) : null);
+		if ($html === null)
 		{
 			return $decoded;
 		}
