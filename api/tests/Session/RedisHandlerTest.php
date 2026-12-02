@@ -35,9 +35,19 @@ class RedisHandlerTest extends Api\LoggedInTest
 			$this->markTestSkipped('ext-redis not loaded');
 		}
 		$r = new \Redis();
-		if (!@$r->connect('redis-research', 6379, 1.0))
+		try
 		{
-			$this->markTestSkipped('Could not reach test Redis at '.self::REDIS_TEST_PATH);
+			// phpredis throws RedisException (not a warning @-suppressible) on a connect
+			// failure, eg. DNS not resolving "redis-research" outside this project's own dev
+			// network (found live via CI, which has no such host).
+			if (!$r->connect('redis-research', 6379, 1.0))
+			{
+				$this->markTestSkipped('Could not reach test Redis at '.self::REDIS_TEST_PATH);
+			}
+		}
+		catch (\RedisException $e)
+		{
+			$this->markTestSkipped('Could not reach test Redis at '.self::REDIS_TEST_PATH.': '.$e->getMessage());
 		}
 	}
 
