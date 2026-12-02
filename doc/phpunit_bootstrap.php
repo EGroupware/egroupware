@@ -11,6 +11,26 @@
  * @license http://opensource.org/licenses/gpl-license.php GPL - GNU General Public License
  */
 
+// PHP's CLI SAPI permanently blocks every later session.* ini_set()/session_name()/session_id()/
+// session_start() call for the rest of the process the first time ANY warning (anywhere - eg. a
+// vendor dependency's own deprecation notice, triggered by just loading the composer autoloader
+// below) reaches real output - an undocumented quirk, unrelated to display_errors/error_reporting
+// (verified: still happens with both off). An active output buffer at that exact moment defers it
+// indefinitely, and output_buffering is the one setting that does that - but it's PHP_INI_PERDIR,
+// fixable only at process startup (a real php.ini/conf.d file, or a -d flag), never via ini_set()
+// from here: by the time this file's first line runs, the autoloader below has typically already
+// triggered one such warning. So: if it's not already on, transparently re-exec this exact phpunit
+// invocation with that one flag added, before anything else gets a chance to run. Found 2026-11-24
+// chasing CacheSessionWriteTrackingTest flakiness (Cache::flush_session_writes()'s session_start()
+// reopen landing after the lockout had already tripped).
+if (!ini_get('output_buffering') && !getenv('EGW_PHPUNIT_OB_REEXEC'))
+{
+	putenv('EGW_PHPUNIT_OB_REEXEC=1');
+	$cmd = array_merge([PHP_BINARY, '-d', 'output_buffering=On'], $_SERVER['argv']);
+	passthru(implode(' ', array_map('escapeshellarg', $cmd)), $exit_code);
+	exit($exit_code);
+}
+
 // autoloader & check_load_extension
 require_once realpath(__DIR__.'/../api/src/loader/common.php');
 
