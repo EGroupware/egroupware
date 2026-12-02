@@ -335,10 +335,26 @@ class Send
 		//error_log(__METHOD__.__LINE__."Mail Sent.!");
 		//error_log(__METHOD__.__LINE__."Number of Folders to move copy the message to:".count($folder));
 		//error_log(__METHOD__.__LINE__.array2string($folder));
+		// whether the connection for the post-send bookkeeping below (Sent-folder copy, marking a
+		// replied-to/forwarded message, deleting a superseded draft) could be (re)established - the
+		// mail itself is already sent at this point (line 318), so a transient or even persistent
+		// IMAP connection error here (Horde_Imap_Client_Exception, eg. the SERVER_READERROR seen live
+		// on ticket #128331's instance) must not fail the whole send and make it look like nothing
+		// was sent at all; same "non-critical once the mail is out" reasoning as the individual
+		// catches further below (ticket #125161), just covering the one call all of them depend on
+		$postSendConnectionOk = true;
 		if ((count($folder) > 0) || (isset($this->sessionData['uid']) && isset($this->sessionData['messageFolder']))
             || (isset($this->sessionData['forwardFlag']) && isset($this->sessionData['sourceFolder']))) {
 			$mail_bo = $this->mail_bo;
-			$mail_bo->openConnection();
+			try
+			{
+				$mail_bo->openConnection();
+			}
+			catch (\Exception $e)
+			{
+				_egw_log_exception($e);
+				$postSendConnectionOk = false;
+			}
 			//$mail_bo->reopen($this->sessionData['messageFolder']);
 			#error_log("(re)opened Connection");
 		}
@@ -350,7 +366,7 @@ class Send
 			$mail->forceBccHeader();
 		}
 		// copying mail to folder
-		if (count($folder) > 0)
+		if ($postSendConnectionOk && count($folder) > 0)
 		{
 			foreach($folderOnServerID as $folderName) {
 				if (is_array($folderName)) $folderName = array_shift($folderName); // should not happen at all
@@ -436,7 +452,7 @@ class Send
 			if (isset($lastDrafted['uid']) && (empty($lastDrafted['uid']) || $lastDrafted['uid'] == ($this->sessionData['uid']??null))) $lastDrafted=false;
 			//error_log(__METHOD__.__LINE__.array2string($lastDrafted));
 		}
-		if ($lastDrafted && is_array($lastDrafted) && $mail_bo->isDraftFolder($lastDrafted['folder']))
+		if ($postSendConnectionOk && $lastDrafted && is_array($lastDrafted) && $mail_bo->isDraftFolder($lastDrafted['folder']))
 		{
 			try
 			{
@@ -466,14 +482,24 @@ class Send
 		unset($this->sessionData['lastDrafted']);
 
 		//error_log("handling draft messages, flagging and such");
-		if((isset($this->sessionData['uid']) && isset($this->sessionData['messageFolder']))
-			|| (isset($this->sessionData['forwardFlag']) && isset($this->sessionData['sourceFolder']))) {
+		if($postSendConnectionOk && ((isset($this->sessionData['uid']) && isset($this->sessionData['messageFolder']))
+			|| (isset($this->sessionData['forwardFlag']) && isset($this->sessionData['sourceFolder'])))) {
 			// mark message as answered
-			$mail_bo->openConnection();
-			$mail_bo->reopen($this->sessionData['messageFolder'] ?? $this->sessionData['sourceFolder']);
+			try
+			{
+				$mail_bo->openConnection();
+				$mail_bo->reopen($this->sessionData['messageFolder'] ?? $this->sessionData['sourceFolder']);
+			}
+			// same reasoning as $postSendConnectionOk above - this (re)selects a different folder
+			// than that one did, and can independently fail the same way; the mail is already sent
+			catch (\Exception $e)
+			{
+				_egw_log_exception($e);
+				$postSendConnectionOk = false;
+			}
 			// if the draft folder is a starting part of the messages folder, the draft message will be deleted after the send
 			// unless your templatefolder is a subfolder of your draftfolder, and the message is in there
-			if (!empty($this->sessionData['messageFolder']) && $mail_bo->isDraftFolder($this->sessionData['messageFolder']) && !$mail_bo->isTemplateFolder($this->sessionData['messageFolder']))
+			if ($postSendConnectionOk && !empty($this->sessionData['messageFolder']) && $mail_bo->isDraftFolder($this->sessionData['messageFolder']) && !$mail_bo->isTemplateFolder($this->sessionData['messageFolder']))
 			{
 				try // message may be deleted already, as it maybe done by autosave
 				{
@@ -492,8 +518,17 @@ class Send
 					//error_log(__METHOD__.__LINE__." ". str_replace('"',"'",$e->getMessage()));
 					unset($e);
 				}
-			} else {
-				$mail_bo->flagMessages("answered", $this->sessionData['uid'], $this->sessionData['messageFolder'] ?? $this->sessionData['sourceFolder']);
+			} else if ($postSendConnectionOk) {
+				try // same Horde_Imap_Client_Exception mismatch as the catches above (ticket #125161) -
+				    // a transient IMAP error (or the replied-to message having since been moved/deleted)
+				    // must not fail the send itself, which already succeeded by this point
+				{
+					$mail_bo->flagMessages("answered", $this->sessionData['uid'], $this->sessionData['messageFolder'] ?? $this->sessionData['sourceFolder']);
+				}
+				catch (\Exception $e)
+				{
+					unset($e);
+				}
 				//error_log(__METHOD__.__LINE__.array2string(array_keys($this->sessionData)).':'.array2string($this->sessionData['forwardedUID']).' F:'.$this->sessionData['sourceFolder']);
 				if (array_key_exists('forwardFlag',$this->sessionData) && $this->sessionData['forwardFlag']=='forwarded')
 				{
