@@ -18,6 +18,13 @@ use PHPUnit\Framework\TestCase;
  */
 class StalwartFullAliasDomainTest extends TestCase
 {
+	protected function setUp() : void
+	{
+		(new \ReflectionProperty(Stalwart::class, "aliasDomains"))->setValue(null, []);
+		(new \ReflectionProperty(Stalwart::class, "fullAliasDomains"))->setValue(null, []);
+		Stalwart::$promoteAliasDomains = true;
+	}
+
 	private function alias(string $name, string $domainId) : array
 	{
 		return ['enable' => true, 'name' => $name, 'domainId' => $domainId, 'description' => null];
@@ -74,5 +81,95 @@ class StalwartFullAliasDomainTest extends TestCase
 		$shown = Stalwart::collapseAliases($emails, 'neubert', 'tegw.de', ['a.example', 'b.example']);
 		sort($shown);
 		$this->assertSame(['daf@tegw.de', 'deutsch@a.example'], $shown);
+	}
+
+	/**
+	 * Stalwart stand-in: main domain "1" (tenant "t") with the alias-domains net.example and xn.example, records the x:Domain/set calls
+	 */
+	private function stalwart() : Stalwart
+	{
+		$jmap = new class
+		{
+			public array $sets = [];
+			public array $aliases = ['net.example' => true, 'xn.example' => true];
+			public function jmapCall(array $calls, array $using=[]) : array
+			{
+				$responses = [];
+				foreach($calls as [$method, $args, $id])
+				{
+					switch($method)
+					{
+						case 'x:Domain/get':
+							$responses[] = [$method, ['list' => [['id' => '1', 'name' => 'main.example', 'aliases' => $this->aliases,
+								'memberTenantId' => 't', 'dkimManagement' => ['@type' => 'Manual'], 'dnsManagement' => ['@type' => 'Manual'],
+								'certificateManagement' => ['@type' => 'Manual']]]], $id];
+							break;
+						case 'x:Domain/set':
+							$this->sets[] = $args;
+							if (isset($args['create']))
+							{
+								$responses[] = [$method, ['created' => ['d' => ['id' => '9']]], $id];
+							}
+							else
+							{
+								foreach($args['update']['1'] as $path => $value)
+								{
+									if ($value === null) unset($this->aliases[substr($path, 8)]);
+								}
+								$responses[] = [$method, ['updated' => ['1' => null]], $id];
+							}
+							break;
+						default:
+							throw new \Exception("unexpected $method");
+					}
+				}
+				return ['methodResponses' => $responses];
+			}
+		};
+		$stalwart = new class(null, null) extends Stalwart
+		{
+			public $jmapStandIn;
+			public function __construct($a, $b)
+			{
+			}
+			public function jmapClient(bool $adminConnection=true)
+			{
+				return $this->jmapStandIn;
+			}
+			public function domainId(string $domain) : ?string
+			{
+				return ['main.example' => '1'][strtolower($domain)] ?? null;
+			}
+			public function promote(array $addresses, ?string $own) : void
+			{
+				$this->promoteAliasDomainsOf($addresses, $own);
+			}
+		};
+		$stalwart->defaultDomain = 'main.example';
+		$stalwart->jmapStandIn = $jmap;
+		return $stalwart;
+	}
+
+	public function testOwnNameAndMainAliasNamesDoNotPromoteTheAliasDomain()
+	{
+		$stalwart = $this->stalwart();
+		// own name and a name-part, which is an alias of the main domain, are valid on all alias-domains anyway
+		$stalwart->promote(['neubert@net.example', 'daf@net.example', 'daf@main.example'], 'neubert');
+		$this->assertSame([], $stalwart->jmapStandIn->sets, 'no promotion');
+	}
+
+	public function testNoPromotionWhenSwitchedOff()
+	{
+		$stalwart = $this->stalwart();
+		Stalwart::$promoteAliasDomains = false;
+		$stalwart->promote(['deutsch@net.example'], 'neubert');
+		$this->assertSame([], $stalwart->jmapStandIn->sets);
+	}
+
+	public function testAddressOfItsOwnOnAnAliasDomainDoesNotPromoteAnUnrelatedAliasDomain()
+	{
+		$stalwart = $this->stalwart();
+		$stalwart->promote(['deutsch@other.example'], 'neubert');
+		$this->assertSame([], $stalwart->jmapStandIn->sets, 'other.example is no alias-domain');
 	}
 }
