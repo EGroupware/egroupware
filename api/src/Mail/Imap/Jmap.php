@@ -551,7 +551,9 @@ class Jmap extends Mail\Imap
 		{
 			throw new Api\Exception('Could not decode TNEF data');
 		}
-		return JmapImap::structureToHtml($decoded, $htmlOptions);
+		// ticket #129011: recover Outlook/M365's real HTML body from the TNEF's own RTF, when
+		// present - see JmapImap::recoverTnefHtmlBody()'s own docblock
+		return JmapImap::structureToHtml(JmapImap::recoverTnefHtmlBody($decoded), $htmlOptions);
 	}
 
 	/**
