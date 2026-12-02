@@ -5426,7 +5426,65 @@ class Imap extends Jmap\Base
 		{
 			throw new \Exception('Could not decode TNEF data');
 		}
-		return self::structureToHtml($decoded, $htmlOptions);
+		return self::structureToHtml(self::recoverTnefHtmlBody($decoded), $htmlOptions);
+	}
+
+	/** Content-types Horde_Compress_Tnef_Rtf::toArray() (via Api\Mail::tnef_decoder()) gives the RTF body file - mirrors mail/js/tnef.ts's own RTF_TYPES */
+	private const TNEF_RTF_BODY_TYPES = ['application/rtf', 'text/rtf', 'application/x-rtf'];
+
+	/**
+	 * Ticket #129011: Outlook/M365 often puts a message's ENTIRE real HTML body nowhere in the
+	 * MIME structure at all - only inside the TNEF's own compressed RTF body, "encapsulated" HTML
+	 * per [MS-OXRTFEX] (RtfHtmlExtractor's own docblock has the full story). Api\Mail::tnef_decoder()
+	 * already exposes that RTF as an ordinary unpacked file named "Untitled.rtf" (the same one
+	 * mail/js/tnef.ts's dropRtfBody() hides from the attachment list, since it's a lossy copy of
+	 * the body, never a real attachment) - this recovers the ORIGINAL HTML from it (losslessly, not
+	 * toPlain()'s lossy RTF-to-text conversion) and makes it the structure's own text/html body, so
+	 * structureToHtml()'s existing findBody('html') picks it up exactly like a normal message.
+	 *
+	 * Every OTHER unpacked file (real attachments, inline images) is kept completely unchanged -
+	 * only the RTF body file itself is ever removed, and only once its content has actually been
+	 * recovered into the new text/html part replacing it. If there's no "Untitled.rtf" at all, or
+	 * it isn't RTF-encapsulated HTML (RtfHtmlExtractor::extractHtml() returns null - a genuinely
+	 * RTF-only compose, or a TNEF whose only body is an attachment, is unaffected), $decoded is
+	 * returned completely unmodified: falls back to exactly today's behaviour.
+	 *
+	 * @param \Horde_Mime_Part $decoded Api\Mail::tnef_decoder()'s own multipart/mixed return value
+	 * @return \Horde_Mime_Part $decoded unchanged, or a new multipart/mixed with the recovered HTML
+	 *  as its first part and the RTF body file itself dropped
+	 */
+	public static function recoverTnefHtmlBody(\Horde_Mime_Part $decoded) : \Horde_Mime_Part
+	{
+		$rtfPart = null;
+		foreach ($decoded->getParts() as $part)
+		{
+			if (strtolower((string)$part->getName()) === 'untitled.rtf' &&
+				in_array(strtolower($part->getType()), self::TNEF_RTF_BODY_TYPES, true))
+			{
+				$rtfPart = $part;
+				break;
+			}
+		}
+		if (!$rtfPart || ($html = Api\Mail\Tnef\RtfHtmlExtractor::extractHtml($rtfPart->getContents())) === null)
+		{
+			return $decoded;
+		}
+		$rebuilt = new \Horde_Mime_Part();
+		$rebuilt->setType('multipart/mixed');
+		$htmlPart = new \Horde_Mime_Part();
+		$htmlPart->setType('text/html');
+		$htmlPart->setCharset('utf-8');
+		$htmlPart->setContents($html);
+		$rebuilt->addPart($htmlPart);
+		foreach ($decoded->getParts() as $part)
+		{
+			if ($part !== $rtfPart)
+			{
+				$rebuilt->addPart($part);
+			}
+		}
+		$rebuilt->buildMimeIds();
+		return $rebuilt;
 	}
 
 	/**
