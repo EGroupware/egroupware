@@ -965,47 +965,59 @@ class Imap extends Jmap\Base
 			'attributes' => true, 'special_use' => true, 'children' => true,
 			'status' => \Horde_Imap_Client::STATUS_MESSAGES | \Horde_Imap_Client::STATUS_UNSEEN,
 		];
-		try
+		// ONE LIST command per request is NOT an option for big accounts: every name goes into that
+		// command line as a pattern, and Dovecot answers a line over imap_max_line_length (default
+		// 64 KB, about 1000-1500 names) with "BAD IMAP command line too large". Horde then takes the BAD
+		// for a missing LIST-EXTENDED (its Archiveopteryx workaround in _listMailboxes()) and repeats
+		// the whole request with LSUB and LIST commands, one per name - found live 2026-12-02 on
+		// hmsender.de (about 5200-6400 shared folders per user, one such storm per page load, 41688 LSUB
+		// in 2 minutes for one user) - so the names are sent in bounded chunks instead.
+		$infos = [];
+		foreach (self::chunkMailboxNames($mailboxNames) as $chunk)
 		{
-			$infos = $mailboxNames ? $imap->listMailboxes($mailboxNames, \Horde_Imap_Client::MBOX_ALL_SUBSCRIBED, $listOptions) : [];
-		}
-		catch (\Throwable $e)
-		{
-			// One stale/nonexistent mailbox name (eg. a special folder renamed/deleted directly on
-			// the IMAP server, bypassing EGroupware entirely - ticket #125081, 2026-09-24) poisons
-			// Horde's own batched LIST-STATUS call for the WHOLE requested set, since
-			// Horde_Imap_Client_Socket::_listMailboxes() re-throws unconditionally for anything but
-			// one unrelated Archiveopteryx quirk - aborting this ENTIRE tree level instead of just
-			// the one stale entry (the customer's own report: "logging into the mail server
-			// directly shows all folders fine" - the account's real folders were never the
-			// problem). Fall back to resolving each mailbox individually - back to the slower,
-			// pre-batching N round trips, but only in this rare failure case, and a single
-			// still-missing name now only drops that ONE id into $notFound below instead of taking
-			// the whole level down.
-			//
-			// 'status' must NOT be reused for these per-mailbox retries, same reasoning as the
-			// ids:null branch above stripping it before ITS retry - found live 2026-10-12, a real
-			// customer's "user" namespace-root passthrough node (ticket #126231's own follow-up:
-			// unsubscribedPassthroughsMissingFrom() correctly re-adds it, but it's \NonExistent, so
-			// the server refuses a direct STATUS on it, "NO Mailbox does not exist") was EXACTLY the
-			// one entry poisoning the batch call in the first place - retrying it alone with
-			// 'status' still set hits the identical failure, landing it in $notFound instead of
-			// ever reaching mailboxNode(), which already has its own correct graceful per-mailbox
-			// status fallback (leaves zero counts) for precisely this case.
-			$retryOptions = $listOptions;
-			unset($retryOptions['status']);
-			$infos = [];
-			foreach ($mailboxNames as $mailboxName)
+			try
 			{
-				try
+				$chunkInfos = $imap->listMailboxes($chunk, \Horde_Imap_Client::MBOX_ALL_SUBSCRIBED, $listOptions);
+			}
+			catch (\Throwable $e)
+			{
+				// One stale/nonexistent mailbox name (eg. a special folder renamed/deleted directly on
+				// the IMAP server, bypassing EGroupware entirely - ticket #125081, 2026-09-24) poisons
+				// Horde's own batched LIST-STATUS call for the WHOLE requested set, since
+				// Horde_Imap_Client_Socket::_listMailboxes() re-throws unconditionally for anything but
+				// one unrelated Archiveopteryx quirk - aborting this ENTIRE tree level instead of just
+				// the one stale entry (the customer's own report: "logging into the mail server
+				// directly shows all folders fine" - the account's real folders were never the
+				// problem). Fall back to resolving each mailbox individually - back to the slower,
+				// pre-batching N round trips, but only in this rare failure case, and a single
+				// still-missing name now only drops that ONE id into $notFound below instead of taking
+				// the whole level down.
+				//
+				// 'status' must NOT be reused for these per-mailbox retries, same reasoning as the
+				// ids:null branch above stripping it before ITS retry - found live 2026-10-12, a real
+				// customer's "user" namespace-root passthrough node (ticket #126231's own follow-up:
+				// unsubscribedPassthroughsMissingFrom() correctly re-adds it, but it's \NonExistent, so
+				// the server refuses a direct STATUS on it, "NO Mailbox does not exist") was EXACTLY the
+				// one entry poisoning the batch call in the first place - retrying it alone with
+				// 'status' still set hits the identical failure, landing it in $notFound instead of
+				// ever reaching mailboxNode(), which already has its own correct graceful per-mailbox
+				// status fallback (leaves zero counts) for precisely this case.
+				$retryOptions = $listOptions;
+				unset($retryOptions['status']);
+				$chunkInfos = [];
+				foreach ($chunk as $mailboxName)
 				{
-					$infos += $imap->listMailboxes([$mailboxName], \Horde_Imap_Client::MBOX_ALL_SUBSCRIBED, $retryOptions);
-				}
-				catch (\Throwable $e2)
-				{
-					// leave it out of $infos - the loop below already treats that as notFound
+					try
+					{
+						$chunkInfos += $imap->listMailboxes([$mailboxName], \Horde_Imap_Client::MBOX_ALL_SUBSCRIBED, $retryOptions);
+					}
+					catch (\Throwable $e2)
+					{
+						// leave it out of $infos - the loop at the end already treats that as notFound
+					}
 				}
 			}
+			$infos += $chunkInfos;
 		}
 
 		$list = [];
@@ -1021,6 +1033,44 @@ class Imap extends Jmap\Base
 				$infos[$mailboxName]['status'] ?? null);
 		}
 		return ['list' => $list, 'notFound' => $notFound];
+	}
+
+	/**
+	 * Split mailbox names into chunks small enough for ONE IMAP LIST command each
+	 *
+	 * Every name is a pattern in the LIST command line, which Dovecot limits to imap_max_line_length
+	 * (default 64 KB) - the budget here stays far below that, also counting the IMAP-UTF-7 encoding
+	 * (longer than UTF-8 for non-ASCII names) and the quotes/spaces per name. Size AND count are
+	 * bounded, so a few very long names or many short ones both end up in several smaller commands.
+	 *
+	 * @param string[] $mailboxNames
+	 * @param int $maxBytes max. summed length of the names of one chunk
+	 * @param int $maxCount max. number of names per chunk
+	 * @return string[][]
+	 */
+	protected static function chunkMailboxNames(array $mailboxNames, int $maxBytes=20000, int $maxCount=100) : array
+	{
+		$chunks = [];
+		$chunk = [];
+		$bytes = 0;
+		foreach ($mailboxNames as $name)
+		{
+			// 3 * strlen(): worst case of the UTF-7 encoding, + 3 for quotes and the separating space
+			$size = 3 * strlen((string)$name) + 3;
+			if ($chunk && ($bytes + $size > $maxBytes || count($chunk) >= $maxCount))
+			{
+				$chunks[] = $chunk;
+				$chunk = [];
+				$bytes = 0;
+			}
+			$chunk[] = $name;
+			$bytes += $size;
+		}
+		if ($chunk)
+		{
+			$chunks[] = $chunk;
+		}
+		return $chunks;
 	}
 
 	/**
