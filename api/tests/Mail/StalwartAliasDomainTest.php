@@ -71,6 +71,7 @@ class StalwartAliasDomainTest extends TestCase
 	{
 		(new \ReflectionProperty(Stalwart::class, 'aliasDomains'))->setValue(null, []);
 		Stalwart::$skipTakenAliases = false;
+		Stalwart::$promoteAliasDomains = false;   # these tests cover the old behavior: an address on an alias-domain is an alias of the main domain
 		Stalwart::$warnings = [];
 	}
 

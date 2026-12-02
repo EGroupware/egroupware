@@ -312,7 +312,7 @@ class Stalwart extends Sql
 		{
 			array_unshift($_mailAlternateAddress, $_mailLocalAddress);
 		}
-		$aliases = $this->aliasObjects($_mailAlternateAddress, $_mailLocalAddress);
+		$aliases = $this->aliasObjects($_mailAlternateAddress, $_mailLocalAddress, self::name2stalwart($account_lid));
 		// the mailbox address of the account itself is no alias (primary email on the alias-domain, or the mailbox address listed as alias)
 		$own = ['name' => self::name2stalwart($account_lid), 'domainId' => $this->domainId($this->defaultDomain)];
 		$aliases = array_values(array_filter($aliases, static fn($a) => $a['name'] !== $own['name'] || $a['domainId'] !== $own['domainId']));
@@ -1697,11 +1697,13 @@ class Stalwart extends Sql
 	 *
 	 * @param string[] $addresses email addresses (aliases and the primary email, if it differs from the account name)
 	 * @param string $mailLocalAddress primary email, an external one (domain unknown to Stalwart) is skipped silently
+	 * @param ?string $ownName Stalwart name of the account: its name-part on an alias-domain is no alias, see promoteAliasDomainsOf()
 	 * @return array[] alias objects with name, domainId, enable and description, without duplicates
 	 * @throws \Exception 422 for an address on an unknown domain, unless self::$skipTakenAliases
 	 */
-	protected function aliasObjects(array $addresses, string $mailLocalAddress) : array
+	protected function aliasObjects(array $addresses, string $mailLocalAddress, ?string $ownName=null) : array
 	{
+		$this->promoteAliasDomainsOf($addresses, $ownName);
 		$aliases = [];
 		foreach(array_unique($addresses) as $alias)
 		{
@@ -1839,6 +1841,173 @@ class Stalwart extends Sql
 			}
 		}
 		return self::$fullAliasDomains[$key];
+	}
+
+	/**
+	 * true: an address on an alias-domain, which is not the account's name or an alias of the main domain, turns that alias-domain into a regular
+	 * domain of its own, see promoteAliasDomain(). false: such an address is created as alias of the main domain (old behavior).
+	 */
+	public static bool $promoteAliasDomains = true;
+
+	/**
+	 * Promote the alias-domains, which have an address of their own in $addresses
+	 *
+	 * An alias on the main domain is valid on all full alias-domains, an alias on an alias-domain only there. Stalwart's alias-domains can not
+	 * carry that, so a domain with such an address becomes a regular domain (promoteAliasDomain()). The name-part of the account itself and a
+	 * name-part, which is also an alias of the main domain, are valid on all alias-domains anyway and do not count.
+	 *
+	 * @param string[] $addresses addresses of the account
+	 * @param ?string $ownName Stalwart name of the account
+	 */
+	protected function promoteAliasDomainsOf(array $addresses, ?string $ownName) : void
+	{
+		if (!self::$promoteAliasDomains || !($aliasDomains = $this->aliasDomains()))
+		{
+			return;
+		}
+		$main = strtolower($this->defaultDomain);
+		$mainNames = array_filter([$ownName]);
+		foreach($addresses as $address)
+		{
+			[$name, $domain] = explode('@', strtolower($address), 2)+[1 => ''];
+			if ($domain === $main) $mainNames[] = self::name2stalwart($name);
+		}
+		foreach(array_unique($addresses) as $address)
+		{
+			[$name, $domain] = explode('@', strtolower($address), 2)+[1 => ''];
+			if (in_array($domain, $aliasDomains, true) && !in_array(self::name2stalwart($name), $mainNames, true))
+			{
+				$this->promoteAliasDomain($domain);
+			}
+		}
+	}
+
+	/**
+	 * Turn an alias-domain of the account's domain into a regular domain of the same tenant
+	 *
+	 * Done in one request: the domain is removed from the aliases of its main domain and created as own domain, marked as full alias-domain
+	 * (self::FULL_ALIAS_DOMAIN_MARKER) so all accounts get the main domain's aliases there. The accounts are updated by resyncAccounts(),
+	 * which runs after the response was sent (Api\Egw::on_shutdown()), until then only the saved account has them.
+	 * Only an already existing alias-domain qualifies, the customer can not create arbitrary domains this way.
+	 *
+	 * @param string $domain lower-case alias-domain
+	 * @return string domainId of the new domain
+	 * @throws \Exception on error, the alias-domain is restored then
+	 */
+	public function promoteAliasDomain(string $domain) : string
+	{
+		$domain = strtolower($domain);
+		if (!in_array($domain, $this->aliasDomains(), true))
+		{
+			throw new \Exception("$domain is no alias-domain of $this->defaultDomain!", 422);
+		}
+		$mainId = $this->domainId($this->defaultDomain);
+		$main = $this->jmapClient()->jmapCall([
+			['x:Domain/get', ['ids' => [$mainId]], 'a'],
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART])['methodResponses'][0][1]['list'][0] ?? throw new \Exception("Domain '$this->defaultDomain' not found!");
+		// the alias key is the name as stored in Stalwart (aliasDomains() lower-cases it)
+		$aliasKey = array_search($domain, array_map('strtolower', array_keys($main['aliases'] ?? [])), true);
+		$aliasKey = array_keys($main['aliases'])[$aliasKey];
+		$create = array_filter([
+			'name' => $domain,
+			'enable' => true,
+			'description' => self::FULL_ALIAS_DOMAIN_MARKER.strtolower($this->defaultDomain),
+			'memberTenantId' => $main['memberTenantId'] ?? null,
+			'certificateManagement' => $main['certificateManagement'] ?? null,
+			'dkimManagement' => $main['dkimManagement'] ?? null,
+			'dnsManagement' => $main['dnsManagement'] ?? null,
+		], static fn($v) => $v !== null);
+		$response = $this->jmapClient()->jmapCall([
+			['x:Domain/set', ['update' => [$mainId => ['aliases/'.$aliasKey => null]]], 'u'],
+			['x:Domain/set', ['create' => ['d' => $create]], 'c'],
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART])['methodResponses'];
+		$id = $response[1][1]['created']['d']['id'] ?? null;
+		if (!$id || empty($response[0][1]['updated']))
+		{
+			if (empty($id) && !empty($response[0][1]['updated']))
+			{
+				// put the alias-domain back, otherwise the domain would be gone
+				$this->jmapClient()->jmapCall([
+					['x:Domain/set', ['update' => [$mainId => ['aliases/'.$aliasKey => true]]], 'u'],
+				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+			}
+			self::$aliasDomains = self::$fullAliasDomains = [];
+			throw new \Exception("Promoting alias-domain $domain failed: ".json_encode($response[1][1]['notCreated'] ?? $response[0][1]['notUpdated'] ?? $response), 500);
+		}
+		self::$aliasDomains = self::$fullAliasDomains = [];
+		self::$domainIds ??= [];
+		self::$domainIds[$domain] = $id;
+		Api\Cache::setInstance(__CLASS__, 'domainIds-'.$this->account->acc_smtp_host, self::$domainIds);
+		error_log(__METHOD__."('$domain') alias-domain of $this->defaultDomain is now a regular domain #$id");
+		// the other accounts get the domain's addresses right after the response was sent, see resyncAccounts()
+		if (!isset(self::$resyncScheduled[strtolower($this->defaultDomain)]))
+		{
+			self::$resyncScheduled[strtolower($this->defaultDomain)] = true;
+			Api\Egw::on_shutdown([__CLASS__, 'resyncAccounts'], [$this->defaultDomain, $domain]);
+		}
+		return $id;
+	}
+
+	/**
+	 * Main domains, for which resyncAccounts() was already scheduled in this request
+	 *
+	 * @var true[]
+	 */
+	protected static array $resyncScheduled = [];
+
+	/**
+	 * Save all accounts of the instance already provisioned in Stalwart again, so they get the aliases of a promoted domain
+	 *
+	 * Run by Api\Egw::on_shutdown() after the response was sent. Errors can not be returned to the user anymore, they are pushed as message.
+	 *
+	 * @param string $main main domain
+	 * @param string $promoted the promoted alias-domain
+	 */
+	public static function resyncAccounts(string $main, string $promoted) : void
+	{
+		$count = $failed = 0;
+		try
+		{
+			set_time_limit(0);    // all accounts of a big instance take minutes, and we are in the shutdown phase
+			$smtp = Mail\Account::get_default(true)->smtpServer();
+			if (!$smtp instanceof self)
+			{
+				return;
+			}
+			foreach(Api\Accounts::getInstance()->search(['type' => 'accounts', 'active' => true, 'num_rows' => 0]) as $account)
+			{
+				try
+				{
+					if (($userData = $smtp->getUserData($account['account_id'])) && !empty($userData['stalwart']['id']))
+					{
+						$smtp->updateAccount(['account_id' => $account['account_id']]);
+						++$count;
+					}
+				}
+				catch (\Throwable $e)
+				{
+					++$failed;
+					_egw_log_exception($e);
+				}
+			}
+			error_log(__METHOD__."('$main', '$promoted') $count accounts updated, $failed failed");
+			if ($failed)
+			{
+				throw new \Exception(lang('%1 of the accounts could not be updated for the new domain %2, save them again.', $failed, $promoted));
+			}
+		}
+		catch (\Throwable $e)
+		{
+			_egw_log_exception($e);
+			try
+			{
+				(new Api\Json\Push())->message(lang('Updating the accounts for the new domain %1 failed', $promoted).': '.$e->getMessage(), 'error');
+			}
+			catch (\Throwable $push_e)
+			{
+				_egw_log_exception($push_e);
+			}
+		}
 	}
 
 	/**
