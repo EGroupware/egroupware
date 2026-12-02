@@ -43,6 +43,7 @@ import type {Et2Tree} from "../../api/js/etemplate/Et2Tree/Et2Tree";
 import {etemplate2} from "../../api/js/etemplate/etemplate2";
 import type {Et2Description} from "../../api/js/etemplate/Et2Description/Et2Description";
 import type {Et2Textbox} from "../../api/js/etemplate/Et2Textbox/Et2Textbox";
+import type {EgwFramework} from "../../kdots/js/EgwFramework";
 
 interface CustomLabel
 {
@@ -185,6 +186,11 @@ export class MailApp extends EgwApp
 	 * Watches EGroupware's own dark mode (data-darkmode of <html>), set by et2_ready()
 	 */
 	private darkmodeObserver: MutationObserver;
+
+	/**
+	 * Listener on the mail tab's "show" event, clears the new-mail tab badge
+	 */
+	private tabShowHandler: () => void;
 
 	/**
 	 * External content banner shown for the body in a frame, see externalContentBannerAnchor()
@@ -403,6 +409,12 @@ export class MailApp extends EgwApp
 		this.darkmodeObserver?.disconnect();
 		delete this.darkmodeObserver;
 
+		if (this.tabShowHandler)
+		{
+			egw_getFramework()?.getApp?.('mail')?.removeEventListener('show', this.tabShowHandler);
+			delete this.tabShowHandler;
+		}
+
 		// call parent
 		super.destroy.apply(this, arguments);
 	}
@@ -467,6 +479,12 @@ export class MailApp extends EgwApp
 				messageIframeEl?.addEventListener('load', () => self.addPrintShortcut(messageIframeEl.contentDocument));
 				const nm = this.et2.getWidgetById(this.nm_index);
 				this.isMainWindow = true;
+				// opening the mail tab clears the new-mail badge push() sets while user is in another app
+				if (!this.tabShowHandler)
+				{
+					this.tabShowHandler = () => egw_getFramework()?.tabNotification?.('mail', 0);
+					egw_getFramework()?.getApp?.('mail')?.addEventListener('show', this.tabShowHandler);
+				}
 
 				this.wireLabelFlagDropdowns(this.et2.getWidgetById('toolbar'));
 
@@ -1092,9 +1110,9 @@ export class MailApp extends EgwApp
 		{
 			// never notify for Trash, Junk, Drafts or Sent folder (user might use Sieve to move mails there!)
 			if (pushData.acl.folder.match(/^(INBOX.)?(Trash|Spam|Junk|Drafts|Sent)$/)) return;
-			// increment notification counter on (closed) mail tab
-			const framework = egw_getFramework();
-			if (framework && framework.notifyAppTab) framework.notifyAppTab('mail');
+			// show a (count-less) badge on the mail tab, if the user is currently in another app
+			const framework:EgwFramework = egw_getFramework();
+			if (framework?.activeApp?.name !== 'mail') framework?.tabNotification?.('mail', ' ');
 			// check if user wants a new mail notification
 			this.notifyNew(pushData);
 		}

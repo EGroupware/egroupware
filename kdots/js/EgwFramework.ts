@@ -652,7 +652,13 @@ export class EgwFramework extends LitElement
 		}
 	}
 
-	public tabNotification(appname : string, count : number)
+	/**
+	 * Show a notification badge on an application's tab
+	 *
+	 * @param appname
+	 * @param count number to show, 0 or "" to remove the badge, or " " for a badge without a number
+	 */
+	public tabNotification(appname: string, count: number | "" | " ")
 	{
 		const appInfo = this.getApplicationByName(appname);
 		if(!appInfo)
@@ -1951,7 +1957,7 @@ export interface ApplicationInfo
 	openOnce : string,
 
 	/* Count of notifications for the application */
-	notificationCount? : number | ""
+	notificationCount? : number | "" | " "
 
 	/* Tab tooltip */
 	tooltip? : string

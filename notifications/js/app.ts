@@ -252,6 +252,12 @@ export class NotificationsApp extends EgwApp
 	private popupOpen = false;
 
 	/**
+	 * Apps whose tab badge counterUpdate() currently shows - only these get their badge removed again,
+	 * so badges other code sets (eg. mail's new-mail badge from push) are left alone
+	 */
+	private badgedApps = new Set<string>();
+
+	/**
 	 * Unsubscribes from egw.onPushAvailabilityChange() - see the constructor and destroy()
 	 */
 	private unsubscribePush : () => void;
@@ -1211,18 +1217,30 @@ export class NotificationsApp extends EgwApp
 				apps[app] += 1;
 			}
 		}
-		if(counter > 0)
+		// set badges of apps with unseen notifications, remove only those we set before
+		for(const app in apps)
 		{
-			for(const app in apps)
+			if(apps[app] > 0)
 			{
 				fw?.tabNotification?.(app, apps[app]);
+				this.badgedApps.add(app);
 			}
+		}
+		for(const app of [...this.badgedApps])
+		{
+			if(!apps[app])
+			{
+				fw?.tabNotification?.(app, 0);
+				this.badgedApps.delete(app);
+			}
+		}
+		if(counter > 0)
+		{
 			topmenu?.classList.add('egwpopup_notify');
 			fw?.topmenu_info_notify?.('notifications', true, counter, this.egw.lang('You have %1 unread notifications', counter));
 		}
 		else
 		{
-			fw?.openApplications?.forEach((app) => fw.tabNotification?.(app.name, 0));
 			fw?.topmenu_info_notify?.('notifications', false);
 		}
 		return counter;
