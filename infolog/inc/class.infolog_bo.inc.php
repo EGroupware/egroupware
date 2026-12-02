@@ -398,7 +398,8 @@ class infolog_bo
 		if ($user == $this->user)
 		{
 			$grants = $this->grants;
-			if ($info_id) $access =& static::$access_cache[$info_id][$required_rights];	// we only cache the current user!
+			// we only cache the current user, and not for entries with a share link in the session, see Link\Sharing::files_check()
+			if ($info_id && !Api\Link\Sharing::session_has_link('infolog', $info_id)) $access =& static::$access_cache[$info_id][$required_rights];
 		}
 		else
 		{
@@ -442,6 +443,12 @@ class infolog_bo
 					// undelete requires edit rights
 					$access = $this->checkAccessGrants( $info,Acl::EDIT,$this->implicit_rights == 'edit',$grants,$user );
 				}
+			}
+			// rights from an entry-share link of this entry opened in this session (current user only)
+			if (!isset($access) && $user == $this->user && in_array($required_rights, [Acl::READ, Acl::EDIT]) &&
+				(Api\Link\Sharing::session_rights('infolog', $info['info_id']) & $required_rights))
+			{
+				$access = true;
 			}
 			if (!isset($access))
 			{

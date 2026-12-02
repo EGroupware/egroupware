@@ -2033,6 +2033,13 @@ class Link extends Link\Storage
 			return $ret;
 		}
 
+		// an entry-share link opened in this session gives different rights to the entry and to its files
+		// (see Link\Sharing::files_check()) and is checked against the database, so do not cache such entries
+		if (($method = self::get_registry($app, 'file_access')) && Link\Sharing::session_has_link($app, $id))
+		{
+			return (bool)self::exec($method, array($id, $required, $rel_path));
+		}
+
 		// The cache holds the rights known to be granted, or 0 once Acl::READ is known to be denied,
 		// which denies everything. Any other value without $required proves nothing about it, so ask.
 		$ret = $cache =& self::get_cache($app, $id,'file_access');

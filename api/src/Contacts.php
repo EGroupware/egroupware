@@ -1304,7 +1304,8 @@ class Contacts extends Contacts\Storage
 		{
 			$access = !!array_intersect($memberships,$GLOBALS['egw']->accounts->memberships($contact['account_id'],true));
 		}
-		elseif (!empty($contact['id']) && $GLOBALS['egw']->acl->check('A'.$contact['id'], $needed, 'addressbook'))
+		// rights from an entry-share link of this contact opened in this session (current user only)
+		elseif (!empty($contact['id']) && $user == $this->user && (Link\Sharing::session_rights('addressbook', $contact['id']) & $needed))
 		{
 			$access = true;
 		}
