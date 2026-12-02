@@ -4816,7 +4816,26 @@ export class MailJmap
 			// STILL came back non-empty, echoing that exact same part). Only a part whose own `type`
 			// is really `text/html` counts.
 			const htmlParts : any[] = (email.htmlBody || []).filter((p) => p.type === 'text/html');
-			const useHtml = htmlParts.length > 0;
+			let useHtml = htmlParts.length > 0;
+			// ticket #129011 (nested-TNEF follow-up to MailJmap.fetchBody()'s own identical fix,
+			// mail/js/jmap.ts): Outlook/M365 often puts a message's ENTIRE real HTML body nowhere
+			// in the MIME structure at all - only inside a winmail.dat (TNEF) attachment's own RTF.
+			// Quoting such a message into a reply/forward otherwise only ever had the poor
+			// text/plain fallback to work with - recovered here the same way, via the same
+			// server endpoint (already HtmLawed-sanitized and cid:-resolved against the TNEF's OWN
+			// inline images server-side, see AttachmentJmap::resolveWinmailBodyJmap()'s own
+			// docblock), only when there's no genuine separate HTML part already.
+			let tnefRecoveredHtml : string | null = null;
+			if (!useHtml)
+			{
+				const tnefAttachment = (email.attachments || []).find(isTnefEntry);
+				if (tnefAttachment)
+				{
+					tnefRecoveredHtml = await this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_resolveWinmailBody',
+						[rowId, tnefAttachment.blobId]).catch(() => null);
+					if (tnefRecoveredHtml) useHtml = true;
+				}
+			}
 			// Apple Mail can split ONE logical body into several sibling text/plain or text/html
 			// parts with an inline attachment placed in between them (eg. a file inserted
 			// mid-message on iOS/iPadOS/macOS Mail) - a spec-compliant JMAP server returns every
@@ -4824,7 +4843,7 @@ export class MailJmap
 			// first, same fix as Api\Mail\Jmap\Imap::emailBodyFields() applies server-side for the
 			// classic/shimmed-IMAP path (tickets #128441/#128091).
 			const parts = useHtml ? htmlParts : textParts;
-			const raw = parts.map((p) => email.bodyValues?.[p.partId]?.value || '').join('');
+			const raw = tnefRecoveredHtml ?? parts.map((p) => email.bodyValues?.[p.partId]?.value || '').join('');
 			// ticket #126181 (Birgit, relaying a customer): an ERP-generated report email's own
 			// <style> block (table borders/colours) vanished not just from the message VIEW
 			// (assembleBodyHtml(), fixed separately) but from a REPLY's quoted copy too, for the
