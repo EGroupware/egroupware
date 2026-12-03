@@ -649,6 +649,12 @@ class ApiHandler extends Api\CalDAV\Handler
 			// only set owner, if user is explicitly specified in URL (check via prefix, NOT for /addressbook/) or sync-all-in-one!)
 			if ($prefix && $user)
 			{
+				// creating an entry for someone else requires an ADD or EDIT grant from them
+				if ($user != $GLOBALS['egw_info']['user']['account_id'] &&
+					!$this->bo->check_acl(Api\Acl::ADD|Api\Acl::EDIT, ['ts_owner' => $user]))
+				{
+					return '403 Forbidden';
+				}
 				$timesheet['ts_owner'] = $user;
 			}
 			else

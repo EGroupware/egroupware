@@ -861,6 +861,14 @@ class timesheet_bo extends Api\Storage
 		{
 			return true;
 		}
+		// an entry owned by someone else, new or moved to them, requires an ADD or EDIT grant from that owner
+		if (!$ignore_acl && ($owner = (int)($this->data['ts_owner'] ?? 0)) &&
+			$owner != $GLOBALS['egw_info']['user']['account_id'] &&
+			!(($this->grants[$owner] ?? 0) & (Acl::ADD|Acl::EDIT)) &&
+			(!$this->data['ts_id'] || (int)((new self)->read((int)$this->data['ts_id'], true)['ts_owner'] ?? 0) !== $owner))
+		{
+			return true;
+		}
 		if (!$ignore_acl && !$this->check_statusRights())
 		{
 			return true;
