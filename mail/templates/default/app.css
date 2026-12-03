@@ -724,6 +724,9 @@ div.mailPreviewHeaders #mail-index_previewAttachmentArea.visible {
   gap: 0;
   align-items: center;
 }
+#mail-importMessage #mail-importMessage_FOLDER {
+  padding-block: 1em;
+}
 .mail-import-file > et2-description {
   flex: none;
   width: calc(var(--label-width, 8em) + var(--sl-spacing-medium));
