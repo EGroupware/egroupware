@@ -637,20 +637,22 @@ class Sharing extends \EGroupware\Api\Sharing
 		{
 			$path = Api\Vfs::PREFIX . ($path[0] == '/' ? '' : '/') . $path;
 		}
+		$db = $GLOBALS['egw']->db;
+		// shares of exactly this path, the path is matched literally
+		$where = ['share_path' => $path];
 		if ($data['location'] == 'vfs_rmdir')
 		{
 			// Normally removing a directory removes the files first, so any shares inside the directory would
-			// be handled already, but just in case, get it all.
-			$path .= '%';
+			// be handled already, but just in case, also get everything below it.
+			$where = [Api\Db\SqlFragment::raw('(share_path=' . $db->quote($path) . ' OR share_path LIKE ' .
+				$db->quote(Api\Db::escapeLikeValue($path) . '/%') . ' ESCAPE ' . $db->quote('\\') . ')')];
 		}
 
 		$shares = array();
-		foreach ($GLOBALS['egw']->db->select(self::TABLE, array(
+		foreach ($db->select(self::TABLE, array(
 				'share_id', 'share_path', 'share_owner'
 		),
-				array(
-						Api\Db\SqlFragment::raw("share_path LIKE " . $GLOBALS['egw']->db->quote($path))
-				),
+				$where,
 				__LINE__, __FILE__, false) as $share)
 		{
 			$shares[] = $share;
