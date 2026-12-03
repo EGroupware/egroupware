@@ -34,8 +34,24 @@ class importexport_schedule_ui
 		$this->template = new Etemplate();
 	}
 
+	/**
+	 * Scheduling imports / exports is for admins only, as the menu and the definitions list offer it only to them
+	 *
+	 * Not checked in the constructor: the scheduled jobs run exec() through an instance of this class.
+	 *
+	 * @throws Api\Exception\NoPermission\Admin for non-admins
+	 */
+	protected static function check_admin()
+	{
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			throw new Api\Exception\NoPermission\Admin();
+		}
+	}
+
 	public function index($content = array())
 	{
+		self::check_admin();
 		$async = new Api\Asyncservice();
 		if(is_array($content['scheduled']))
 		{
@@ -91,6 +107,7 @@ class importexport_schedule_ui
 
 	public function edit($content = array())
 	{
+		self::check_admin();
 		$id = $_GET['id'] ? urldecode($_GET['id']) : $content['id'];
 		$definition_id = $_GET['definition'];
 		$async = new Api\Asyncservice();
