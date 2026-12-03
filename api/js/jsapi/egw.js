@@ -549,6 +549,8 @@ window.egw_import = (function()
 		}
 		sidebox = null;
 
+		// inner height a popup needs for Chrome to open a file picker from it, see resize_popup()
+		const MIN_FILE_PICKER_POPUP_HEIGHT = 300;
 		var resize_attempt = 0;
 		var remember_size_timeout;
 		var popup_had_skeleton = false;
@@ -593,6 +595,13 @@ window.egw_import = (function()
 				// Never bigger than the screen has room for
 				fit_width = Math.min(fit_width, screen.availWidth - (egw_getWindowOuterWidth() - w.width) - main_extra_width);
 				fit_height = Math.min(fit_height, egw.availHeight() - (egw_getWindowOuterHeight() - w.height) - main_extra_height);
+			}
+			// Chrome does not open the file picker from a window less than about 250px high:
+			// input.click() fires "cancel" right away and nothing shows (eg. mail's import message popup),
+			// so a popup with a file upload never fits itself smaller than that
+			if ($et2[0] && $et2[0].querySelector('et2-file, et2-vfs-upload, input[type=file]'))
+			{
+				fit_height = Math.max(fit_height, MIN_FILE_PICKER_POPUP_HEIGHT - main_extra_height);
 			}
 			var delta_width = w.width - (fit_width + main_extra_width);
 			var delta_height = w.height - (fit_height + main_extra_height);
