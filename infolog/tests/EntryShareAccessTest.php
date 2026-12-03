@@ -82,10 +82,12 @@ class EntryShareAccessTest extends LoggedInTest
 
 	/**
 	 * Clear infolog_bo's access cache
+	 *
+	 * There is no infolog_bo when setUp() skipped the test before creating it, and tearDown() still runs then.
 	 */
 	protected function reset() : void
 	{
-		$this->bo->init();
+		$this->bo?->init();
 	}
 
 	protected function openShare(int $info_id, bool $writable = false, bool $files = false) : int
