@@ -1671,7 +1671,8 @@ class Link extends Link\Storage
 					$fileinfo['mime'] = ($fileinfo['mode'] & Vfs::MODE_LINK) === Vfs::MODE_LINK ? null : Vfs::mime_content_type($url);
 				}
 				$link = self::fileinfo2link($fileinfo,$url);
-				if ($props && isset($props[$url]))
+				// properties (comment) need read rights, like the content
+				if ($props && isset($props[$url]) && Vfs::check_access($url, Vfs::READABLE, $fileinfo))
 				{
 					foreach($props[$url] as $prop)
 					{

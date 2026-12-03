@@ -1180,7 +1180,8 @@ class filemanager_ui
 			{
 				unset($row);	// fixes a weird problem with php5.1, does NOT happen with php5.2
 				$row =& $rows[$path2n[$path]];
-				if ( !is_array($props) ) continue;
+				// properties (comment, custom fields) need read rights, like the content
+				if ( !is_array($props) || !Vfs::is_readable($path)) continue;
 				foreach($props as $prop)
 				{
 					if (!$all_cfs && $prop['name'][0] == '#' && !in_array($prop['name'],$cols_to_show)) continue;
@@ -1303,7 +1304,8 @@ class filemanager_ui
 				$content['hsize'] = Vfs::hsize($stat['size']);
 				$content['mime'] = Vfs::mime_content_type($path);
 				$content['gid'] *= -1;	// our widgets use negative gid's
-				if (($props = Vfs::propfind($path)))
+				// properties (comment, custom fields) need read rights, like the content
+				if (Vfs::is_readable($path) && ($props = Vfs::propfind($path)))
 				{
 					foreach($props as $prop)
 					{

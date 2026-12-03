@@ -110,7 +110,8 @@ class filemanager_merge extends Api\Storage\Merge
 		$file['hsize'] = Vfs::hsize($file['size']);
 		$file['mime'] = Vfs::mime_content_type($id);
 		$file['gid'] *= -1;  // our widgets use negative gid's
-		if(($props = Vfs::propfind($id)))
+		// properties (comment, custom fields) need read rights, like the content
+		if(Vfs::is_readable($id) && ($props = Vfs::propfind($id)))
 		{
 			foreach($props as $prop)
 			{

@@ -821,6 +821,8 @@ class WebDAV extends HTTP_WebDAV_Server_Filesystem
 				}
 				foreach ($path2props as $path => $props)
 				{
+					// properties (comment, custom fields) need read rights, like the content
+					if (!Vfs::is_readable($path)) continue;
 					$fileprops =& $files['files'][$path2n[$path]]['props'];
 					foreach ($props as $prop)
 					{
