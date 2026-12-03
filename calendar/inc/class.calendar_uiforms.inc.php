@@ -2633,8 +2633,12 @@ class calendar_uiforms extends calendar_ui
 			if (strtolower($event['ics_method']) !== 'reply' && // do NOT apply (all) data from participants replying
 				$button !== 'delete' && !empty($event['old']) && self::event_changed($event, $event['old']))
 			{
+				// changes from an extern organizer are applied by every participant, but only if the mail came from
+				// that organizer, otherwise (other sender, or no mail) the user needs edit rights like for any event
+				$by_extern_organizer = !empty($event['extern_organizer']) && !empty($event['from_extern_organizer']);
+
 				// check if we are allowed to update the event
-				if($this->bo->check_perms(Acl::EDIT, $event['old']) || $event['extern_organizer'])
+				if($this->bo->check_perms(Acl::EDIT, $event['old']) || $by_extern_organizer)
 				{
 					if ($event['recurrence'] && !$event['old']['reference'] && ($recur_event = $this->bo->read($event['id'])))
 					{
@@ -2642,10 +2646,10 @@ class calendar_uiforms extends calendar_ui
 						$recur_event['recur_exception'][] = $event['recurrence'] instanceof DateTime ?
 							clone $event['recurrence'] : new DateTime($event['recurrence'], DateTime::$user_timezone);
 						// check if we need to move the alarms, because they are next on that exception
-						$this->bo->check_move_alarms($recur_event, null, $event['recurrence'], !empty($event['extern_organizer']));
+						$this->bo->check_move_alarms($recur_event, null, $event['recurrence'], $by_extern_organizer);
 						unset($recur_event['start']); unset($recur_event['end']);	// no update necessary
 						unset($recur_event['alarm']);	// unsetting alarms too, as they cant be updated without start!
-						$this->bo->update($recur_event, $ignore_conflicts=true, true, !empty($event['extern_organizer']), true, $msg, true);
+						$this->bo->update($recur_event, $ignore_conflicts=true, true, $by_extern_organizer, true, $msg, true);
 
 						// then we need to create the exception as new event
 						unset($event['id']);
@@ -2660,7 +2664,7 @@ class calendar_uiforms extends calendar_ui
 					}
 					unset($event['old']);
 
-					if (($event['id'] = $this->bo->update($event, $ignore_conflicts=true, true, !empty($event['extern_organizer']), true, $msg, true)))
+					if (($event['id'] = $this->bo->update($event, $ignore_conflicts=true, true, $by_extern_organizer, true, $msg, true)))
 					{
 						$msg[] = lang('Changed event-data applied');
 					}
@@ -2676,6 +2680,11 @@ class calendar_uiforms extends calendar_ui
 					// disable "warning" that we have no rights to store any modifications
 					// as that confuses our users, who only want to accept or reject
 					//$msg[] = lang('Not enough rights to update the event!');
+					// but tell users who explicitly tried to apply the changes
+					if ($button === 'apply')
+					{
+						$msg[] = lang('Permission denied');
+					}
 				}
 			}
 			switch($button)
