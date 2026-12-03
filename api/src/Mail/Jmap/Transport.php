@@ -43,10 +43,12 @@ class Transport extends \Horde_Mail_Transport
 	 * Resolve the JMAP session to submit through
 	 *
 	 * If acc_smtp_host/username match acc_imap_host/username (the common case: one JMAP server
-	 * for both), reuse the already-authenticated connection imapServer()->jmapClient() uses for
-	 * everything else - no duplicate authentication, no separate credential story to maintain.
-	 * Otherwise (a genuinely different submission server/account) opens its own connection from
-	 * the acc_smtp_* fields.
+	 * for both), or acc_smtp_auth_session is set (an explicit "SMTP uses the same credentials as
+	 * IMAP" config flag, eg. set by the hosting farm's provisioning - see Credentials::
+	 * from_session()/mail/src/ApiHandler.php's own use of it), reuse the already-authenticated
+	 * connection imapServer()->jmapClient() uses for everything else - no duplicate
+	 * authentication, no separate credential story to maintain. Otherwise (a genuinely different
+	 * submission server/account) opens its own connection from the acc_smtp_* fields.
 	 *
 	 * $asUser (the From address we're actually sending as) only matters when the account's own
 	 * password is Mail\Credentials::UNAVAILABLE - eg. a personal password encrypted with the
@@ -69,7 +71,14 @@ class Transport extends \Horde_Mail_Transport
 			// (a rare hosting-specific hook, /var/www/mail-overwrites.inc.php - a no-op on most
 			// installs, but honored here for consistency)
 			$params = $this->account->getParamOverwrites();
-			$sameServer = empty($params['acc_smtp_host']) ||
+			// acc_smtp_auth_session set but no interactive session to fill acc_smtp_username/
+			// password from (Credentials::from_session() only runs for a live, matching session -
+			// Account::__construct()) leaves them empty, NOT "whatever acc_smtp_host says" - that
+			// would otherwise misread as a genuinely different, mis/unconfigured submission
+			// account below and crash JmapHttp::__construct() with a null $secret, exactly like
+			// ticket #127951's cron/async case (notifications_email failed, calendar notification
+			// to a shared-account participant)
+			$sameServer = !empty($params['acc_smtp_auth_session']) || empty($params['acc_smtp_host']) ||
 				($params['acc_smtp_host'] === $params['acc_imap_host'] &&
 					(empty($params['acc_smtp_username']) ||
 						$params['acc_smtp_username'] === $params['acc_imap_username']));
@@ -93,6 +102,15 @@ class Transport extends \Horde_Mail_Transport
 			{
 				$ssl = (int)$params['acc_smtp_ssl'];
 				$verify = ($ssl & Mail\Account::VERIFY_MASK) !== Mail\Account::VERIFY_DISABLED;
+				// a genuinely separate submission account with no password configured is a plain
+				// misconfiguration (no admin/impersonation story exists for it, unlike the IMAP
+				// side) - fail with a clear, catchable message instead of JmapHttp::__construct()'s
+				// opaque "Argument #3 ($secret) must be of type string, null given" TypeError
+				if (empty($params['acc_smtp_password']) || $params['acc_smtp_password'] === Mail\Credentials::UNAVAILABLE)
+				{
+					throw new \Horde_Mail_Exception(
+						'JMAP submission account (acc_id='.($params['acc_id'] ?? '?').') has no usable SMTP password configured');
+				}
 				try {
 					$accountId = null;
 					$this->jmap = new Http(
