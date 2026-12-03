@@ -2793,13 +2793,20 @@ export class MailApp extends EgwApp
 			// from the sub-part too, see renderMessageInto()'s own partID handling - only the header
 			// fields still need this separate override, since renderPopupMessage() has no envelope
 			// concept of its own).
-			// Local-shim accounts only - see fetchMessagePartEnvelope()'s own docblock for why.
+			// A local-shim account uses the classic PHP parser (cheap, already correct there - see
+			// fetchMessagePartEnvelope()'s own docblock); a real JMAP account gets its envelope from
+			// the SAME MailJmap.fetchBodyFromMessagePart() call loadMessageBody() below also makes
+			// for the body (RFC 8621 Email/parse, see that method's own docblock) - a second, cheap
+			// JMAP-only round trip (no PHP, no blob re-download), not the classic path, which would
+			// pay the exact slow raw-IMAP-EMAILID-search cost this whole JMAP-native popup exists to
+			// avoid for a Stalwart row.
 			if (rowId && details && content.part)
 			{
 				this.jmap.isLocalAccount(this.jmap.messageReference(rowId).profileID).then((isLocal) =>
 				{
-					if (!isLocal) return;
-					return this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_fetchMessagePartEnvelope', [rowId, content.part]);
+					return isLocal ?
+						this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_fetchMessagePartEnvelope', [rowId, content.part]) :
+						this.jmap.fetchBodyFromMessagePart(rowId, content.part).then((result : any) => result?.envelope ?? null);
 				}).then((envelope : any) =>
 				{
 					if (!envelope) return;
@@ -3042,21 +3049,41 @@ export class MailApp extends EgwApp
 			if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.add('loading');
 			// Not this.egw.jsonq() - same Link::set_data() session-persistence reason as the
 			// other on-demand attachment fetches in this method.
-			this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_fetchAttachments', [rowId, null, partID]).then(async(_data) =>
+			// fetchAttachmentsMetadataForPart() resolves the nested message's own attachments via
+			// RFC 8621 Email/parse client-side (null for a local-shim account, or on any failure) -
+			// passed through as ajax_fetchAttachments()'s own $_attachments param so it can skip its
+			// slow classic-path fallback (a real IMAP sub-part structure fetch, found live to time
+			// out entirely for a large nested message - see that method's own docblock).
+			this.jmap.fetchAttachmentsMetadataForPart(rowId, partID).then((jmapAttachments) =>
+				this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_fetchAttachments', [rowId, jmapAttachments, partID])
+			).then(async(_data) =>
 			{
-				if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.remove('loading');
 				if (!_data || !Array.isArray(_data.attachmentsBlock))
 				{
+					if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.remove('loading');
 					return;
 				}
-				const partSelOptions = {};
+				// a nested message/rfc822 sub-part can carry its own winmail.dat just as well as a
+				// top-level message does - found live 2026-12-03, ralf, the same nordenham.de
+				// forward: resolveTnefIfPresent()'s own docblock for why this is purely a client-
+				// side wiring gap, not a backend limitation (resolveWinmailJmap() is already
+				// blobId-based and nesting-depth-independent). Keeps the loading indicator on
+				// through both steps - see its own docblock on why this can be a second round trip.
+				const resolvedBlock = await this.resolveTnefIfPresent(rowId, _data.attachmentsBlock) ?? _data.attachmentsBlock;
+				await this.resolveAttachmentViewUrls(rowId, resolvedBlock);
+				if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.remove('loading');
 				// read-merge-write this._popupMergedContent, not a fresh clone of `data` - see its
 				// own docblock for why (races against display()'s own envelope override for this
-				// same widget); still never egw.dataStoreUID()'d, for the reason stated above
+				// same widget). Read as LATE as possible - right before the write, with no further
+				// await in between - found live 2026-12-03, ralf: reading `current` BEFORE the TNEF-
+				// unpack/view-url awaits above let display()'s own envelope-override finish and write
+				// its OWN merge in that gap, which this write then clobbered right back out (lost the
+				// envelope, not just a cosmetic flash) by building its replacement from the stale
+				// pre-await snapshot; still never egw.dataStoreUID()'d, for the reason stated above
 				const current = this._popupMergedContent ?? data;
-				const partData = {...current, attachmentsBlock: _data.attachmentsBlock};
+				const partData = {...current, attachmentsBlock: resolvedBlock};
+				const partSelOptions = {};
 				this.setupViewAttachmentActions(partData, partSelOptions);
-				await this.resolveAttachmentViewUrls(rowId, partData.attachmentsBlock);
 				this._popupMergedContent = partData;
 				if (!egwIsMobile() && template) template.set_value({content: partData, sel_options: partSelOptions});
 			});
@@ -3067,24 +3094,13 @@ export class MailApp extends EgwApp
 		// its attachmentsBlock is already filled, so it never took the on-demand route below, which handles TNEF
 		else if (data && findTnefEntry(data.attachmentsBlock) >= 0)
 		{
-			const tnefIndex = findTnefEntry(data.attachmentsBlock);
-			const tnefEntry = data.attachmentsBlock[tnefIndex];
 			if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.add('loading');
-			// Not this.egw.jsonq() - see the ajax_fetchMessageDetails call above for why: this
-			// also generates a Link::set_data() token that needs to survive in the session.
-			// partID and blobId (JMAP-native rows) make the server skip searching for the TNEF itself
-			this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_resolveWinmail',
-				[rowId, tnefEntry.partID ?? tnefEntry.partId ?? null, tnefEntry.blobId ?? null]).then(async(_data) =>
+			this.resolveTnefIfPresent(rowId, data.attachmentsBlock).then(async(unpacked) =>
 			{
 				if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.remove('loading');
-				if (Array.isArray(_data) && _data.length)
+				if (unpacked)
 				{
-					// with a blobId (JMAP-native row) the server returns ONLY the files unpacked from the winmail.dat, which
-					// replace it between the other attachments, the classic fallback returns ALL attachments, winmail.dat resolved
-					// The RTF copy of the mail body is no attachment
-					data.attachmentsBlock = tnefEntry.blobId ?
-						spliceUnpacked(data.attachmentsBlock, tnefIndex, dropRtfBody(_data)) :
-						renumber(dropRtfBody(_data));
+					data.attachmentsBlock = unpacked;
 					// download/view actions and the pdf.js viewer URLs, as for every other attachment
 					this.setupViewAttachmentActions(data, sel_options);
 					await this.resolveAttachmentViewUrls(rowId, data.attachmentsBlock);
@@ -3092,14 +3108,6 @@ export class MailApp extends EgwApp
 					egw.dataStoreUID(data.uid, this.intoOwnerRealm(data));
 					if (!egwIsMobile() && template) template.set_value({content: data, sel_options: sel_options});
 				}
-				else
-				{
-					console.log('Can not resolve the winmail.dat!');
-				}
-			}).catch((e) =>
-			{
-				if (attachmentsBlock) attachmentsBlock.getDOMNode().classList.remove('loading');
-				console.log('Can not resolve the winmail.dat!', e);
 			});
 		}
 		// Rows fetched via client-side JMAP (see mail/js/jmap.ts) don't carry a resolved
@@ -3201,6 +3209,55 @@ export class MailApp extends EgwApp
 		this.printHeaderData = {rowId, data};
 
 		return data;
+	}
+
+	/**
+	 * Unpack a winmail.dat (TNEF) entry found anywhere in the given attachmentsBlock, if there is
+	 * one - shared by renderMessageInto()'s own top-level-message TNEF branch and its partID
+	 * (message/rfc822 sub-part) branch, so a NESTED message's own winmail.dat gets unpacked too
+	 * (found live 2026-12-03, ralf: a nordenham.de forward-as-attachment's carried message had its
+	 * own winmail.dat, shown raw/unpacked - the two branches used to be mutually exclusive via
+	 * if/else if, so the partID branch never even looked for one). AttachmentJmap::
+	 * resolveWinmailJmap() (PHP) is already purely blobId-based when given one (see its own
+	 * docblock) - nesting-depth-independent - so this was a client-side wiring gap only, no
+	 * backend change needed.
+	 *
+	 * @return the SAME attachmentsBlock reference when there's no winmail.dat entry to unpack (no
+	 *  async work done); a NEW array with it replaced/merged with its unpacked files on success;
+	 *  null if resolution failed or returned nothing - caller keeps showing the original raw entry
+	 */
+	private async resolveTnefIfPresent(rowId : string, attachmentsBlock : any[]) : Promise<any[] | null>
+	{
+		const tnefIndex = findTnefEntry(attachmentsBlock);
+		if (tnefIndex < 0)
+		{
+			return attachmentsBlock;
+		}
+		const tnefEntry = attachmentsBlock[tnefIndex];
+		try
+		{
+			// Not this.egw.jsonq() - see the ajax_fetchMessageDetails call above for why: this
+			// also generates a Link::set_data() token that needs to survive in the session.
+			// partID and blobId (JMAP-native rows) make the server skip searching for the TNEF itself
+			const _data = await this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_resolveWinmail',
+				[rowId, tnefEntry.partID ?? tnefEntry.partId ?? null, tnefEntry.blobId ?? null]);
+			if (Array.isArray(_data) && _data.length)
+			{
+				// with a blobId (JMAP-native row) the server returns ONLY the files unpacked from the winmail.dat, which
+				// replace it between the other attachments, the classic fallback returns ALL attachments, winmail.dat resolved
+				// The RTF copy of the mail body is no attachment
+				return tnefEntry.blobId ?
+					spliceUnpacked(attachmentsBlock, tnefIndex, dropRtfBody(_data)) :
+					renumber(dropRtfBody(_data));
+			}
+			console.log('Can not resolve the winmail.dat!');
+			return null;
+		}
+		catch (e)
+		{
+			console.log('Can not resolve the winmail.dat!', e);
+			return null;
+		}
 	}
 
 	/**
@@ -6567,9 +6624,10 @@ export class MailApp extends EgwApp
 		// top-level message, never a message/rfc822 sub-part) - ticket #125561 follow-up: "view
 		// header" for a forwarded message's own carried message showed the CONTAINING message's
 		// own header instead (found live 2026-09-29, ralf: "viewing the source or header from
-		// the eml shows the forwarded message"). The JMAP fast path below (fetchRawHeader()) has
-		// no concept of a sub-part at all - only the classic path (displayHeader(), its own
-		// Api\Mail::getMessageRawHeader() already fixed for exactly this) does, via `&part=`.
+		// the eml shows the forwarded message"). fetchRawHeader()/fetchRawSource() now resolve a
+		// sub-part's own blobId too (2026-12-03 follow-up, same nordenham.de forward) - falls back
+		// to the classic path (displayHeader(), its own Api\Mail::getMessageRawHeader() already
+		// fixed for exactly this) on any failure, same as the no-partID case below always did.
 		const partID = this.et2.getArrayMgr("content").getEntry('part') || undefined;
 		const classicHeaderPopup = () =>
 		{
@@ -6579,12 +6637,7 @@ export class MailApp extends EgwApp
 			if (partID) url += '&part='+partID;
 			this.displayHeaderLines(url);
 		};
-		if (partID)
-		{
-			classicHeaderPopup();
-			return;
-		}
-		this.jmap.fetchRawHeader(rowId).then(async(text : string) =>
+		this.jmap.fetchRawHeader(rowId, partID).then(async(text : string) =>
 		{
 			// egw.openPopup() (kdots framework) returns a Promise resolving to the actual
 			// popup Window, not the Window itself - must be awaited before touching .document
@@ -6598,7 +6651,7 @@ export class MailApp extends EgwApp
 			popup.document.open();
 			popup.document.write('<pre>'+escaped+'</pre>');
 			popup.document.close();
-		}).catch((e) => this.egw.message(e.message, 'error'));
+		}).catch((e) => partID ? classicHeaderPopup() : this.egw.message(e.message, 'error'));
 	}
 
 	/**
@@ -6627,7 +6680,8 @@ export class MailApp extends EgwApp
 		}
 		//alert('mailSource('+_elems[0].id+')');
 		const rowId = _elems[0].id;
-		// see header()'s own comment for why - same gap, same fix (ticket #125561 follow-up)
+		// see header()'s own comment for why - same gap, same fix (ticket #125561 follow-up,
+		// 2026-12-03: fetchRawSource() now resolves a sub-part's own blobId too)
 		const partID = this.et2.getArrayMgr("content").getEntry('part') || undefined;
 		const classicSourcePopup = () =>
 		{
@@ -6638,12 +6692,7 @@ export class MailApp extends EgwApp
 			if (partID) url += '&part='+partID;
 			this.displayHeaderLines(url);
 		};
-		if (partID)
-		{
-			classicSourcePopup();
-			return;
-		}
-		this.jmap.fetchRawSource(rowId).then(async(text : string) =>
+		this.jmap.fetchRawSource(rowId, partID).then(async(text : string) =>
 		{
 			// egw.openPopup() (kdots framework) returns a Promise resolving to the actual
 			// popup Window, not the Window itself - must be awaited before touching .document
@@ -6657,7 +6706,7 @@ export class MailApp extends EgwApp
 			popup.document.open();
 			popup.document.write('<pre>'+escaped+'</pre>');
 			popup.document.close();
-		}).catch((e) => this.egw.message(e.message, 'error'));
+		}).catch((e) => partID ? classicSourcePopup() : this.egw.message(e.message, 'error'));
 	}
 
 	/**

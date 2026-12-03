@@ -97,6 +97,16 @@ class AttachmentJmap
 					$attachmentTarget = ['EGroupware\\Mail\\Ui\\AttachmentJmap::fetchBlobBytes',
 						[$acc_id, $value['blobId'], $attachmentHTML[$key]['filename'], $value['mimeType']]];
 				}
+				// a TNEF sub-attachment JmapImap::tnefAttachments() built with a blobId-based
+				// "is_winmail" fingerprint ("blob:<winmail's own blobId>@<mimeId>") - see its own
+				// docblock for why the uid-based classic fallback below never actually worked for a
+				// real-JMAP/Stalwart row's unpacked winmail.dat files (found live 2026-12-03, ralf:
+				// clicking one came back a broken/red-X image).
+				elseif (($tnefFingerprint = self::parseTnefBlobFingerprint($value['is_winmail'] ?? null)) !== null)
+				{
+					$attachmentTarget = ['EGroupware\\Mail\\Ui\\AttachmentJmap::fetchTnefSubfileBytes',
+						[$acc_id, $tnefFingerprint['blobId'], $tnefFingerprint['mimeId']]];
+				}
 				else
 				{
 					// $uid/$mailbox are null when the caller resolved a blobId for every part and
@@ -404,6 +414,18 @@ class AttachmentJmap
 		// actually needs them; the $partID/$blobId fast path and the Stalwart-search branch don't
 		// touch either, so a Stalwart row never pays for the lazy IMAP-EMAILID search to get here.
 		$uid = $mailbox = null;
+		// resolved whenever a real-JMAP (Stalwart) row's winmail.dat itself has a blobId - either
+		// given directly ($blobId param) or found via the search branch below - threaded into
+		// tnefAttachments() so each unpacked sub-attachment's OWN download is blobId-based too, see
+		// that method's own docblock for why the uid-based fingerprint never actually worked here.
+		// null for a plain-IMAP/local-shim row (including one reached via the $partID/$blobId fast
+		// path below, eg. the preview pane) - its blobId isn't necessarily independently
+		// re-fetchable later the way fetchTnefSubfileBytes() needs (a local-shim "upload:<token>"
+		// staging marker never is), and its own uid-based fingerprint already works correctly there
+		// (ticket #99311) - must stay that way. $idParts['is_jmap'] (not a fresh Account::read()
+		// lookup) is what tnefFingerprintUid() already uses for the identical Stalwart-vs-not
+		// distinction, at no IMAP/DB cost.
+		$winmailBlobId = !empty($idParts['is_jmap']) ? $blobId : null;
 
 		try
 		{
@@ -435,12 +457,18 @@ class AttachmentJmap
 						return null;
 					}
 					$partID = $winmailPart['partId'];
+					$winmailBlobId = $winmailPart['blobId'];
 					$raw = $icServer->jmapClient()->downloadBlob($winmailPart['blobId'], 'winmail.dat', 'application/ms-tnef',
 						$sharedAccount['accountId'] ?? null);
 				}
 				else
 				{
-					// no such win for the local shim - it's real IMAP either way, so resolve normally
+					// no such win for the local shim - it's real IMAP either way, so resolve normally.
+					// Never blobId-based here - its own uid-based fingerprint already works (a real
+					// IMAP UID, see tnefFingerprintUid()'s own docblock) - any $blobId the caller
+					// passed in alongside a null $partID (never happens in practice, see
+					// tnefAttachments()'s own docblock) must not leak into this branch's fingerprint.
+					$winmailBlobId = null;
 					$uid = $idParts['msgUID'];
 					$mailbox = $idParts['folder'];
 					if (!$uid || !$mailbox)
@@ -476,7 +504,7 @@ class AttachmentJmap
 				return null;
 			}
 
-			$attachments = JmapImap::tnefAttachments(self::tnefFingerprintUid($uid, $idParts), $partID, $decoded);
+			$attachments = JmapImap::tnefAttachments(self::tnefFingerprintUid($uid, $idParts), $partID, $decoded, $winmailBlobId);
 			return self::createAttachmentBlock($attachments, $rowID, $uid, $mailbox, false, $idParts);
 		}
 		catch (\Throwable $e)
@@ -553,27 +581,36 @@ class AttachmentJmap
 	 * instanceof-check header, catch-and-return-null fall-through).
 	 *
 	 * @param string $rowID
-	 * @param string|null $partID null: message itself; non-null (nested message/rfc822 attachments)
-	 *  not supported here - falls through to the classic path, see caller
+	 * @param string|null $partID null: message itself; non-null: a nested message/rfc822 attachment's
+	 *  OWN attachments - this method never resolves those itself (no Email/get id exists for a
+	 *  sub-part), only passes a given $jmapAttachments through; without one it returns null and the
+	 *  caller falls through to the classic path (ticket found live 2026-12-03, a nordenham.de
+	 *  forward-as-attachment: that classic path needs a real IMAP sub-part structure fetch, which
+	 *  timed out entirely for a large nested message against a real JMAP-native/Stalwart row - see
+	 *  MailJmap.fetchAttachmentsMetadataForPart(), mail/js/jmap.ts, which supplies $jmapAttachments
+	 *  via RFC 8621 Email/parse instead, the same way fetchBodyFromMessagePart() already fixed the
+	 *  nested message's own BODY for the same report)
 	 * @param bool $fetchEmbeddedImages true: also include inline/cid parts, matching
 	 *  Mail::getMessageAttachments()'s parameter of the same name
 	 * @param array|null $jmapAttachments RFC 8621 EmailBodyPart[] the CLIENT already fetched
-	 *  itself (MailJmap.fetchAttachmentsMetadata(), mail/js/jmap.ts) - when given, this method's
-	 *  own Email/get round trip (Stalwart) resp. structureGet()/emailBodyFields() round trip (the
-	 *  local shim) is skipped entirely, going straight to jmapAttachmentsToLegacy() /
-	 *  createAttachmentBlock() (doc/ai/projects/mail-compose-jmap-migration.md's attachment-listing
-	 *  follow-up, 2026-09-02: the row list itself is already fetched client-side, so the metadata
-	 *  for its attachments can be too - only createAttachmentBlock()'s Link::set_data() tokens
-	 *  genuinely need a PHP round trip). $uid/$mailbox are then left unresolved the same way the
-	 *  Stalwart branch below already deliberately does, for the same reason (see its own comment).
+	 *  itself (MailJmap.fetchAttachmentsMetadata()/fetchAttachmentsMetadataForPart(), mail/js/jmap.ts)
+	 *  - when given, this method's own Email/get round trip (Stalwart) resp. structureGet()/
+	 *  emailBodyFields() round trip (the local shim) is skipped entirely, going straight to
+	 *  jmapAttachmentsToLegacy() / createAttachmentBlock() (doc/ai/projects/mail-compose-jmap-migration.md's
+	 *  attachment-listing follow-up, 2026-09-02: the row list itself is already fetched client-side,
+	 *  so the metadata for its attachments can be too - only createAttachmentBlock()'s Link::set_data()
+	 *  download tokens genuinely need a PHP round trip). $uid/$mailbox are then left unresolved the
+	 *  same way the Stalwart branch below already deliberately does, for the same reason (see its
+	 *  own comment) - every attachment already carries its own blobId, so createAttachmentBlock()
+	 *  never needs them.
 	 * @return array|null null if not applicable/failed - caller falls through to
 	 *  resolveAttachmentsBlock()
 	 */
 	public static function resolveAttachmentsJmap(string $rowID, ?string $partID=null, bool $fetchEmbeddedImages=false, ?array $jmapAttachments=null) : ?array
 	{
-		if ($partID !== null)
+		if ($partID !== null && $jmapAttachments === null)
 		{
-			return null;	// nested message/rfc822 attachments - not implemented here
+			return null;	// nested message/rfc822 attachments without client-fetched metadata - not implemented here
 		}
 		$idParts = Mail::splitRowID($rowID);
 		$acc_id = $idParts['profileID'];
@@ -771,6 +808,156 @@ class AttachmentJmap
 			_egw_log_exception($e);
 			return null;	// fall through to the classic path rather than showing an error
 		}
+	}
+
+	/**
+	 * Parse JmapImap::tnefAttachments()'s own blobId-based "is_winmail" fingerprint
+	 * ("blob:<winmail's own blobId>@<mimeId>") - shared by createAttachmentBlock() (building the
+	 * mime_data download target) and MessageDisplayHandler::resolveAttachmentBytes() (the
+	 * Ui.getAttachment menuaction behind an image/PDF/etc.'s own direct mime_url/linkView, a
+	 * SEPARATE code path from mime_data - found live 2026-12-03, ralf: fixing mime_data alone still
+	 * left clicking an unpacked image/view-url navigating straight to Ui.getAttachment with an
+	 * empty $blobId, falling through to the same classic IMAP timeout).
+	 *
+	 * @param string|false|null $is_winmail
+	 * @return ?array{blobId: string, mimeId: string} null if $is_winmail isn't this fingerprint
+	 *  shape (a classic uid-based one, or none at all) - caller falls through to its own classic path
+	 */
+	public static function parseTnefBlobFingerprint($is_winmail) : ?array
+	{
+		if (!is_string($is_winmail) || !str_starts_with($is_winmail, 'blob:'))
+		{
+			return null;
+		}
+		[$blobId, $mimeId] = explode('@', substr($is_winmail, strlen('blob:')), 2);
+		return ['blobId' => $blobId, 'mimeId' => $mimeId];
+	}
+
+	/**
+	 * Re-fetch+re-decode a winmail.dat (TNEF) blob and extract one specific unpacked sub-file's raw
+	 * bytes by its MIME id - the blobId-based counterpart of the classic Api\Mail::getAttachmentAccount()
+	 * (an IMAP UID+folder fetch) that resolveWinmailJmap()'s own uid-based "is_winmail" fingerprint
+	 * used to route EVERY unpacked file's download to, which never actually worked for a real-JMAP/
+	 * Stalwart row's winmail.dat - see JmapImap::tnefAttachments()'s own docblock for the full story
+	 * (found live 2026-12-03, ralf: clicking an unpacked file came back a broken/red-X image).
+	 *
+	 * Re-downloads+re-decodes the SAME winmail.dat blob resolveWinmailJmap() already did once for
+	 * the listing - a real, accepted duplicate cost (same tradeoff resolveWinmailBodyJmap() already
+	 * makes, see its own docblock), only paid once per actual download click, not per listing.
+	 *
+	 * @param string $acc_id
+	 * @param string $winmailBlobId the winmail.dat attachment's own blobId
+	 * @param string $mimeId the wanted sub-file's MIME id within the decoded TNEF (Horde_Mime_Part's
+	 *  own getParts() key, as JmapImap::tnefAttachments() enumerates them)
+	 * @return ?string null on any failure - Api\Link::set_data()'s caller treats this the same as
+	 *  any other "attachment gone" case
+	 */
+	public static function fetchTnefSubfileBytes(string $acc_id, string $winmailBlobId, string $mimeId) : ?string
+	{
+		try
+		{
+			$raw = self::fetchBlobBytes($acc_id, $winmailBlobId, 'winmail.dat', 'application/ms-tnef');
+			if ($raw === null)
+			{
+				return null;
+			}
+			$decoded = Mail::tnef_decoder($raw);
+			if (!$decoded)
+			{
+				return null;
+			}
+			foreach ($decoded->getParts() as $part_mime_id => $part)
+			{
+				if ((string)$part_mime_id === $mimeId)
+				{
+					return $part->getContents();
+				}
+			}
+			return null;
+		}
+		catch (\Throwable $e)
+		{
+			_egw_log_exception($e);
+			return null;
+		}
+	}
+
+	/**
+	 * Most bytes fetchBlobRange() answers a single range request with
+	 *
+	 * A media player asks for "everything from position X" when the user seeks,
+	 * but then only reads a small part of it before the next seek.
+	 * Answering with a limited chunk keeps a seek cheap and the memory use bounded,
+	 * the player requests the following chunk by itself when it plays on.
+	 *
+	 * The chunk is only passed on once it is completely fetched from the mail server,
+	 * so its size is what the user waits for after a seek, on top of the fixed cost of a request.
+	 * Measured in our hosting (mail server next to EGroupware): 0.4s until the first byte, then about 55 MB/s,
+	 * ie. 0.55s for 8 MB and at most 6 requests for the biggest attachment a 64 MB mail can carry.
+	 * A remote mail server delivering only 2 MB/s needs about 4s for such a chunk:
+	 * lower the size, if seeking feels slow in such a setup.
+	 */
+	const RANGE_CHUNK = 8388608;
+
+	/**
+	 * Fetch only the part of an attachment a Range request header asks for, limited to RANGE_CHUNK bytes
+	 *
+	 * Only possible for a real JMAP account, whose server answers range requests on its blob download.
+	 * Everything else (the local shim, a just uploaded or S/MIME decrypted attachment,
+	 * a suffix or multi-range request) returns null and has to use fetchBlobBytes().
+	 *
+	 * @param string $acc_id
+	 * @param string $blobId
+	 * @param string $rangeHeader value of the Range request header, eg. "bytes=1000-" or "bytes=1000-1999"
+	 * @param string $filename
+	 * @param string $mimeType
+	 * @return ?array{bytes: string, start: int, end: int, size: int} null to use fetchBlobBytes() instead
+	 */
+	public static function fetchBlobRange(string $acc_id, string $blobId, string $rangeHeader, string $filename='blob', string $mimeType='application/octet-stream') : ?array
+	{
+		if (!($range = self::limitRange($rangeHeader)) ||
+			str_starts_with($blobId, 'upload:') || str_starts_with($blobId, 'smime:'))
+		{
+			return null;
+		}
+		try
+		{
+			$icServer = JmapImap::imapServer($acc_id);
+			if (!($icServer instanceof Mail\Imap\Jmap))
+			{
+				return null;
+			}
+			return $icServer->jmapClient()->downloadBlobRange($blobId, $range[0], $range[1], $filename, $mimeType);
+		}
+		catch (\Throwable $e)
+		{
+			// also an unsatisfiable range: the regular path answers it correct
+			return null;
+		}
+	}
+
+	/**
+	 * Limit a single-range Range request header to at most $max bytes
+	 *
+	 * @param string $rangeHeader eg. "bytes=1000-" or "bytes=1000-1999"
+	 * @param int $max
+	 * @return ?int[] [first byte, last byte] (both inclusive),
+	 *  null for everything else, eg. a suffix range ("bytes=-500") or multiple ranges
+	 */
+	public static function limitRange(string $rangeHeader, int $max=self::RANGE_CHUNK) : ?array
+	{
+		if (!preg_match('/^bytes=(\d+)-(\d*)$/', trim($rangeHeader), $matches))
+		{
+			return null;
+		}
+		$start = (int)$matches[1];
+		$end = $start + $max - 1;
+		if ($matches[2] !== '')
+		{
+			if ((int)$matches[2] < $start) return null;
+			$end = min($end, (int)$matches[2]);
+		}
+		return [$start, $end];
 	}
 
 	/**

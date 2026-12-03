@@ -2617,9 +2617,14 @@ class Ui
 	 * TNEF/winmail.dat entry to ajax_resolveWinmail() above instead - see its own docblock.
 	 *
 	 * $_partID (ticket #125561 follow-up): the "view" popup's own message/rfc822 sub-part
-	 * (renderMessageInto()'s own partID param) - resolveAttachmentsJmap() explicitly doesn't
-	 * implement this (see its own docblock), so this always falls through to
-	 * resolveAttachmentsBlock(), which does (Api\Mail::getMessageAttachments($uid, $partID)).
+	 * (renderMessageInto()'s own partID param) - resolveAttachmentsJmap() never resolves this
+	 * itself (see its own docblock), only passes a given $_attachments through; without one (a
+	 * local-shim account, or any client-side failure) this falls through to resolveAttachmentsBlock(),
+	 * which does (Api\Mail::getMessageAttachments($uid, $partID) - a real IMAP sub-part structure
+	 * fetch, found live 2026-12-03 to time out entirely for a large nested message against a real
+	 * JMAP-native/Stalwart row). renderMessageInto() now fetches $_attachments for THIS case too,
+	 * via MailJmap.fetchAttachmentsMetadataForPart() (RFC 8621 Email/parse), the same way it
+	 * already does for the non-partID case above.
 	 *
 	 * @param string $_rowid row id from nm
 	 * @param ?array $_attachments

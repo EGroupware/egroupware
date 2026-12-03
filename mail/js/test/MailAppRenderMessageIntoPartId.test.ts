@@ -44,13 +44,16 @@ describe("MailApp.renderMessageInto() - message/rfc822 sub-part partID handling"
 		(<any>window).egw = {dataStoreUID, dataGetUIDdata : () => ({data : {}}), preference : () => 'onlyname'};
 	});
 
-	it("fetches ajax_fetchAttachments scoped to the given partID, not the containing message's own attachments endpoint", () =>
+	it("fetches ajax_fetchAttachments scoped to the given partID, not the containing message's own attachments endpoint", async() =>
 	{
 		const request = sinon.stub().resolves({attachmentsBlock : []});
 		const app = createMailApp(request, undefined);
 		const containingData = {uid : 'mail::5::42::b:1', attachmentsBlock : [{filename : 'forwarded.eml'}]};
 
 		app.renderMessageInto({set_value : sinon.spy()}, 'mail::5::42::b:1', containingData, '2');
+		// fetchAttachmentsMetadataForPart() (a real MailJmap, no working JMAP account here - resolves
+		// null via its own catch) now runs before the ajax_fetchAttachments request itself
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		assert.isTrue(request.calledOnceWith('mail.EGroupware\\Mail\\Ui.ajax_fetchAttachments', ['mail::5::42::b:1', null, '2']));
 	});
@@ -107,5 +110,38 @@ describe("MailApp.renderMessageInto() - message/rfc822 sub-part partID handling"
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		assert.isTrue(classList.remove.calledOnceWith('loading'));
+	});
+
+	it("unpacks a winmail.dat found in the sub-part's own resolved attachments, not just a top-level message's own", async() =>
+	{
+		// a NESTED message's own winmail.dat - found live 2026-12-03, ralf, a nordenham.de
+		// forward-as-attachment whose carried message had its own winmail.dat, previously shown raw
+		// since this branch and the top-level-only TNEF branch used to be mutually exclusive
+		const request = sinon.stub().callsFake((method : string) =>
+		{
+			if (method === 'mail.EGroupware\\Mail\\Ui.ajax_fetchAttachments')
+			{
+				return Promise.resolve({attachmentsBlock : [
+					{filename : 'winmail.dat', type : 'application/ms-tnef', partID : '2', blobId : 'blob-1'},
+				]});
+			}
+			if (method === 'mail.EGroupware\\Mail\\Ui.ajax_resolveWinmail')
+			{
+				return Promise.resolve([{filename : 'Rechnung 174977.pdf', type : 'application/pdf'}]);
+			}
+			throw new Error('unexpected request: ' + method);
+		});
+		const template = {set_value : sinon.spy()};
+		const app = createMailApp(request, undefined);
+		const containingData = {uid : 'mail::5::42::b:1', attachmentsBlock : [{filename : 'forwarded.eml'}]};
+
+		app.renderMessageInto(template, 'mail::5::42::b:1', containingData, '2');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		assert.isTrue(request.calledWith('mail.EGroupware\\Mail\\Ui.ajax_resolveWinmail', ['mail::5::42::b:1', '2', 'blob-1']),
+			"must unpack the sub-part's own winmail.dat, not skip it the way the old mutually-exclusive branches did");
+		const finalCall = template.set_value.lastCall.args[0].content;
+		assert.deepEqual(finalCall.attachmentsBlock.map((a : any) => a.filename), ['Rechnung 174977.pdf']);
 	});
 });

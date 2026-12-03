@@ -204,6 +204,48 @@ class ResolveAttachmentBytesTest extends TestCase
 		$this->assertSame(['uid123', 'INBOX', '2', false], $handler->classicFetchArgs);
 		$this->assertSame($handler->classicFetchReturn, $result);
 	}
+
+	/**
+	 * Ticket #125561 follow-up (found live 2026-12-03, ralf, a nordenham.de forward-as-attachment):
+	 * fixing createAttachmentBlock()'s own mime_data target for a TNEF-unpacked image/PDF/etc. still
+	 * left clicking it navigate to THIS method via its SEPARATE mime_url/linkView URL, with an empty
+	 * $blobId and the "blob:<winmail's blobId>@<mimeId>" fingerprint only in $is_winmail - which,
+	 * before this fix, fell straight through to the classic (and broken, for a real-JMAP row) IMAP
+	 * fetch below, same symptom as before the mime_data fix.
+	 */
+	public function testTnefBlobFingerprintResolvesWithoutTouchingClassicFetch() : void
+	{
+		$handler = $this->handler();
+		$fixture = __DIR__.'/../../vendor/egroupware/compress/test/Horde/Compress/fixtures/winmail2.dat';
+		if (!is_file($fixture))
+		{
+			$this->markTestSkipped('winmail2.dat fixture not present (vendor/ not installed?)');
+		}
+		$winmailBlobId = $this->writeUploadFixture(file_get_contents($fixture));
+
+		$result = $handler->resolveAttachmentBytes('1', 'uid123', 'INBOX', '2', 'blob:'.$winmailBlobId.'@0',
+			null, 'Test Meeting.ics', 'text/calendar');
+
+		$this->assertStringContainsString('Test Meeting', $result['attachment'],
+			'must be the actual decoded sub-file content, not an error/empty response');
+		$this->assertFalse($handler->classicFetchCalled,
+			'a resolvable TNEF blob fingerprint must never fall through to the classic (and, for a '.
+			'real-JMAP row, broken) IMAP fetch');
+	}
+
+	public function testUnresolvableTnefBlobFingerprintFallsThroughToClassicFetch() : void
+	{
+		$handler = $this->handler();
+		$isWinmail = 'blob:upload:'.bin2hex(random_bytes(16)).'@0';
+
+		$result = $handler->resolveAttachmentBytes('1', 'uid123', 'INBOX', '2',
+			$isWinmail, null, 'name.jpg', 'image/jpeg');
+
+		$this->assertTrue($handler->classicFetchCalled,
+			'a vanished/unresolvable TNEF blob must fall through to the classic fetch, best-effort');
+		$this->assertSame(['uid123', 'INBOX', '2', $isWinmail], $handler->classicFetchArgs);
+		$this->assertSame($handler->classicFetchReturn, $result);
+	}
 }
 
 /**

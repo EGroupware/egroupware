@@ -279,6 +279,27 @@ class MessageDisplayHandler
 				];
 			}
 		}
+		// an unpacked TNEF sub-file, found live 2026-12-03 (ralf, nordenham.de): a top-level/nested
+		// message's own winmail.dat-unpacked image/PDF/etc. has no $blobId of its own (above), only
+		// AttachmentJmap::createAttachmentBlock()'s own "blob:<winmail's blobId>@<mimeId>" $is_winmail
+		// fingerprint (JmapImap::tnefAttachments()'s own docblock) - this is the SEPARATE Ui.getAttachment
+		// URL an image/PDF/etc.'s direct mime_url/linkView navigates to (not createAttachmentBlock()'s
+		// own mime_data, fixed earlier the same way), which otherwise fell straight through to the
+		// classic $uid/$part IMAP fetch below - timing out the exact same way for a real-JMAP row.
+		if (($tnefFingerprint = AttachmentJmap::parseTnefBlobFingerprint($is_winmail)) !== null)
+		{
+			$bytes = AttachmentJmap::fetchTnefSubfileBytes((string)$icServerID, $tnefFingerprint['blobId'], $tnefFingerprint['mimeId']);
+			if ($bytes !== null)
+			{
+				return [
+					'attachment' => $bytes,
+					'name'       => $name,
+					'filename'   => $name,
+					'type'       => $type ?? 'application/octet-stream',
+					'charset'    => 'utf-8',
+				];
+			}
+		}
 		if ($hA !== null)
 		{
 			$uid ??= $hA['msgUID'] ?? null;
@@ -1082,12 +1103,13 @@ class MessageDisplayHandler
 	 * forward-as-attachment: found live 2026-09-25 (ralf), a forwarded GitHub notification's popup
 	 * showed HIS OWN From/To instead of GitHub's.
 	 *
-	 * Local-shim accounts only (mail/js/jmap.ts's MailApp.display() gates this the same way its own
-	 * body-fetch fallback does) - Api\Mail::getMessageHeader() with a $_partID falls through to a
+	 * Local-shim accounts only - Api\Mail::getMessageHeader() with a $_partID falls through to a
 	 * real IMAP HEADER.FIELDS fetch for a JMAP-native (Stalwart) row too, at the same "real IMAP UID
 	 * needed" cost fetchBodyFromMessagePart()'s own raw-dump shortcut exists specifically to avoid
 	 * there - not worth paying just for the header when a local-shim row already has a real UID for
-	 * free.
+	 * free. A real JMAP account gets its envelope a different way instead (mail/js/jmap.ts's
+	 * MailJmap.fetchBodyFromMessagePart(), via RFC 8621 Email/parse - see its own docblock), not by
+	 * falling through to this method at all.
 	 *
 	 * @param string $_messageID the CONTAINING message's own row id
 	 * @param string $_partID the attached message/rfc822 sub-part's mime id

@@ -4980,9 +4980,22 @@ class Imap extends Jmap\Base
 	 * @param string $uid original message uid (the winmail.dat attachment's own container message)
 	 * @param string $partID original winmail.dat part's MIME id within that message
 	 * @param \Horde_Mime_Part $decoded Mail::tnef_decoder()'s output
+	 * @param string|null $winmailBlobId the winmail.dat attachment's OWN blobId, when resolveWinmailJmap()
+	 *  already has one (every real-JMAP/Stalwart caller - see its own docblock) - makes each unpacked
+	 *  sub-attachment's "is_winmail" fingerprint blobId-based ("blob:<blobId>@<mimeId>") instead of
+	 *  uid-based, so AttachmentJmap::createAttachmentBlock()'s per-file download routes to
+	 *  AttachmentJmap::fetchTnefSubfileBytes() (blobId re-fetch + re-decode, no IMAP UID/folder
+	 *  needed) instead of the classic Api\Mail::getAttachmentAccount() - found live (2026-12-03,
+	 *  ralf) that the uid-based fingerprint NEVER actually worked for a real-JMAP row (clicking an
+	 *  unpacked file came back a broken/red-X image): $uid there is either null (nested
+	 *  message/rfc822 sub-part - no real IMAP UID exists for it at all) or a Stalwart opaque emailID
+	 *  substituted by tnefFingerprintUid() (not a real numeric IMAP UID either) - classic
+	 *  Api\Mail::getAttachment() can't resolve either one via IMAP. Null for the local-shim branch
+	 *  (real IMAP either way - its classic fingerprint already works, see tnefFingerprintUid()'s own
+	 *  docblock).
 	 * @return array[] attachment entries, same shape Mail::getMessageAttachments() produces
 	 */
-	public static function tnefAttachments(string $uid, string $partID, \Horde_Mime_Part $decoded) : array
+	public static function tnefAttachments(string $uid, string $partID, \Horde_Mime_Part $decoded, ?string $winmailBlobId=null) : array
 	{
 		$attachments = [];
 		foreach ($decoded->getParts() as $mime_id => $part)
@@ -4993,7 +5006,8 @@ class Imap extends Jmap\Base
 			$attachment['mimeType'] = $part->getType();
 			$attachment['uid'] = $uid;
 			$attachment['partID'] = $partID;
-			$attachment['is_winmail'] = $uid.'@'.$partID.'@'.$mime_id;
+			$attachment['is_winmail'] = $winmailBlobId !== null ?
+				'blob:'.$winmailBlobId.'@'.$mime_id : $uid.'@'.$partID.'@'.$mime_id;
 			if (empty($attachment['name']))
 			{
 				$attachment['name'] = Api\Mail::attachmentName($part);
