@@ -485,9 +485,11 @@ class Sql
 				break;
 		}
 		// if params also has an account_id filter, we need to intersect both (the negated account_id filter is already handled above)
+		// the type filter holds group ids positive (as stored in the table), the param negative, so compare them as abs()
 		if (!empty($param['account_id']))
 		{
-			$filter['account_id'] = isset($filter['account_id']) ? array_intersect($filter['account_id'], $param['account_id']) : $param['account_id'];
+			$filter['account_id'] = isset($filter['account_id']) ?
+				array_intersect(array_map('abs', $filter['account_id']), array_map('abs', (array)$param['account_id'])) : $param['account_id'];
 		}
 		// fix ambiguous account_id (used in accounts and contacts table)
 		if (array_key_exists('account_id', $filter))
