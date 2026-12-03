@@ -2689,11 +2689,16 @@ class infolog_ui
 	}
 
 	/**
-	 * Infolog's site configuration
+	 * Infolog's site configuration, for admins only
 	 *
+	 * @throws Api\Exception\NoPermission\Admin for non-admins
 	 */
 	public function admin($content = array())
 	{
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			throw new Api\Exception\NoPermission\Admin();
+		}
 		$fields = array(
 			['value' => 'info_status', 'label' => 'Status', 'disabled' => true],
 			['value' => 'info_percent', 'label' => 'Percent', 'disabled' => true],
