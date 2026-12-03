@@ -461,6 +461,7 @@ class preferences_settings
 				continue;	// forced preferences are not displayed, unless we edit them
 			}
 			$types[$setting['name']] = $old_type = $setting['type'];
+			$picker = [];
 
 			switch($old_type)
 			{
@@ -502,9 +503,25 @@ class preferences_settings
 						$tpl->setElementAttribute($tab . '[' . $setting['name'] . ']', 'rows', $setting['rows']);
 					}
 					break;
-				case 'password':
 				case 'vfs_file':
 				case 'vfs_dir':
+					// the file or directory is shown as a removable item, its path is the (hidden) value,
+					// plus a button to pick it in the filemanager, optionally limited by the setting's mime type
+					$setting['type'] = 'et2-hidden';
+					$path = (string)$GLOBALS['egw']->preferences->{$attribute}[$appname][$setting['name']];
+					$is_dir = $old_type === 'vfs_dir';
+					$picker = [
+						'picker_mode' => $is_dir ? 'select-dir' : 'open',
+						'picker_mime' => $setting['mime'] ?? '',
+						'picker_path' => $path === '' ? '~' : ($is_dir ? $path : Vfs::dirname($path)),
+						'file'        => true,
+						// a directory name alone is ambiguous, eg. "addressbook", so directories show their path
+						'file_name'   => $path === '' || $is_dir ? $path : Vfs::basename($path),
+						'file_title'  => $path,
+						'file_image'  => $is_dir ? 'folder' : 'file-earmark',
+					];
+					break;
+				case 'password':
 				case 'vfs_dirs':
 				case 'input':
 					$setting['type'] = 'et2-textbox';
@@ -617,10 +634,23 @@ class preferences_settings
 				{
 					$default = self::get_default_label($default, $setting['values']);
 				}
+				// replace account ids with the names of the users or groups
+				elseif ($old_type === 'et2-select-account' && (string)$default !== '')
+				{
+					$default = implode(', ', array_map([Api\Accounts::class, 'title'],
+						is_array($default) ? $default : explode(',', $default)));
+				}
 				if (is_array($types[$setting['name']]))	// translate the substitution names
 				{
 					$default = $GLOBALS['egw']->preferences->lang_notify($default, $types[$setting['name']]);
 				}
+			}
+			// what an empty value means, eg. "All": not for forced preferences, where empty is the user's choice,
+			// nor for a user inheriting a group or default value, where empty uses that value
+			if (!empty($setting['empty_label']))
+			{
+				$setting['attributes']['placeholder'] = $type !== 'forced' && ($type !== 'user' || (string)$default === '') ?
+					lang($setting['empty_label']) : self::defaultLabel($type);
 			}
 			if ($setting['help'] && ($setting['run_lang'] || !isset($setting['run_lang'])))
 			{
@@ -633,7 +663,7 @@ class preferences_settings
 				'help'     => lang($setting['help']),    // is html
 				'default'  => (string)$default !== '' ? lang('Default') . ': ' . $default : null,
 				'onchange' => $setting['onchange']
-			);
+			) + $picker;
 
 			foreach($setting['attributes'] as $attr => $attr_value)
 			{

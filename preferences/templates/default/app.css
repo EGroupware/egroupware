@@ -50,6 +50,14 @@ tr.prefRow:hover .prefHelp {
 	margin-right: 5px;
 	width:99%;
 }
+/* value of a vfs_file preference, shown as file item instead */
+et2-hidden.prefValue {
+	display: none;
+}
+/* the picker button of a vfs_file preference keeps its size, the file item after it takes the rest */
+.prefValueColumn > et2-vfs-select {
+	flex: none;
+}
 span.prefDefault {
 	overflow-x: hidden;
 	text-overflow: ellipsis;

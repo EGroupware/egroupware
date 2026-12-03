@@ -18,6 +18,12 @@
 					<et2-box  class="prefValueColumn">
 						<widget type="@${row}[type]" id="@${row}[name]" onchange="@${row}[onchange]" no_lang="1"
                                 class="prefValue"/>
+						<et2-vfs-select hidden="!@${row}[picker_mode]" disabled="!@${row}[picker_mode]" mode="@${row}[picker_mode]"
+							mime="@${row}[picker_mime]" path="@${row}[picker_path]" onchange="app.preferences.vfsSelected"/>
+						<et2-file-item hidden="!@${row}[file_name]" disabled="!@${row}[file]" class="prefFileItem"
+							display="small" image="@${row}[file_image]" closable="true" statustext="@${row}[file_title]">
+							<et2-description value="@${row}[file_name]" noLang="1"/>
+						</et2-file-item>
 					</et2-box>
 					<et2-box  class="prefHelpColumn">
 						<et2-html  id="${row}[help]" class="prefHelp"></et2-html>
