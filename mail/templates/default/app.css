@@ -152,7 +152,6 @@ tr.mail et2-lavatar {
   display: flex;
   align-items: center;
 }
-/* sieve rules list (mail.sieve.index) */
 .mailSieveRules > tbody > tr.row {
   cursor: pointer;
 }
