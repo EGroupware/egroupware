@@ -844,6 +844,12 @@ class admin_categories
 				break;
 			case 'owner':
 				$action_msg = lang('updated');
+				// changing the owner is for admins only, see get_actions()
+				if (empty($GLOBALS['egw_info']['user']['apps']['admin']))
+				{
+					$failed = count($checked);
+					break;
+				}
 				list($add_remove, $ids_csv) = explode('_', $settings, 2);
 				$ids = explode(',', $ids_csv);
 				// Adding 'All users' removes all the others
