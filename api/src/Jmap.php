@@ -742,6 +742,71 @@ class Jmap extends Jmap\Base
 	}
 
 	/**
+	 * Download only a byte-range of a Blob (RFC 8620 §6.2, with an HTTP Range request header)
+	 *
+	 * Allows to serve a seek in a big video attachment
+	 * without fetching the whole blob for every single request.
+	 *
+	 * @param string $blobId
+	 * @param int $start first byte wanted
+	 * @param int $end last byte wanted (inclusive), the server returns less if the blob is shorter
+	 * @param string $name suggested filename, substituted into the download URL only
+	 * @param string $type expected mime-type, substituted into the download URL only
+	 * @param string|null $accountId see downloadBlob()
+	 * @return array{bytes: string, start: int, end: int, size: int} see parseRangeResponse()
+	 * @throws Exception|Exception\Http
+	 */
+	public function downloadBlobRange(string $blobId, int $start, int $end, string $name='blob', string $type='application/octet-stream', ?string $accountId=null) : array
+	{
+		$url = strtr($this->downloadUrl, [
+			'{accountId}' => rawurlencode($accountId ?: $this->accountId),
+			'{blobId}' => rawurlencode($blobId),
+			'{name}' => rawurlencode($name),
+			'{type}' => rawurlencode($type),
+		]);
+		$response_header = [];
+		$body = (string)$this->api($url, 'GET', '', ['Accept: */*', 'Range: bytes='.$start.'-'.$end], $response_header);
+
+		return self::parseRangeResponse($response_header, $body, $start, $end);
+	}
+
+	/**
+	 * Evaluate the response to a single-range request for the bytes $start to $end
+	 *
+	 * A server not supporting ranges answers with a 200 and the whole content,
+	 * from which the requested range is cut here, so the caller never has to care.
+	 *
+	 * @param array $response_header as returned by api(): key 0 has the HTTP status, others are lowercased header names
+	 * @param string $body
+	 * @param int $start first byte requested
+	 * @param int $end last byte requested (inclusive)
+	 * @return array{bytes: string, start: int, end: int, size: int} the bytes actually available,
+	 *  their first and last (inclusive) position and the size of the whole content
+	 * @throws Exception if the response does not contain (the start of) the requested range
+	 */
+	public static function parseRangeResponse(array $response_header, string $body, int $start, int $end) : array
+	{
+		[, $status] = explode(' ', (string)($response_header[0] ?? ''), 3)+[null, null];
+		if ((int)$status !== 206)
+		{
+			$size = strlen($body);
+			if ($start >= $size || $end < $start)
+			{
+				throw new Exception("Range $start-$end not available in content of $size bytes");
+			}
+			$end = min($end, $size - 1);
+			return ['bytes' => substr($body, $start, $end - $start + 1), 'start' => $start, 'end' => $end, 'size' => $size];
+		}
+		if (!preg_match('#^bytes (\d+)-(\d+)/(\d+)$#', trim((string)($response_header['content-range'] ?? '')), $matches) ||
+			(int)$matches[1] !== $start || (int)$matches[2] < $start || (int)$matches[2] > $end ||
+			strlen($body) !== (int)$matches[2] - $start + 1 || (int)$matches[3] <= (int)$matches[2])
+		{
+			throw new Exception("Unusable response to range request $start-$end: ".($response_header['content-range'] ?? 'no Content-Range header'));
+		}
+		return ['bytes' => $body, 'start' => $start, 'end' => (int)$matches[2], 'size' => (int)$matches[3]];
+	}
+
+	/**
 	 * Blob upload (RFC 8620 §6.3) - POST raw bytes, get back a blobId
 	 *
 	 * @param string $raw

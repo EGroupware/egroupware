@@ -3395,6 +3395,11 @@ export class MailApp extends EgwApp
 		'image/jpeg', 'image/png', 'image/gif', 'image/bmp',
 	]);
 
+	/**
+	 * Video types the gallery plays in a <video> element - keep in sync with ExposeMixin.ts's MIME_REGEX
+	 */
+	private static readonly PLAYABLE_VIDEO = /^video\/(mp4|ogg|webm)$/;
+
 	private async resolveAttachmentViewUrls(rowId : string, attachmentsBlock : any[]) : Promise<boolean>
 	{
 		const excluded = [
@@ -3441,7 +3446,14 @@ export class MailApp extends EgwApp
 			// (ExposeMixin.ts::_audio_player()) with an empty <audio src>, which can never determine
 			// a duration - ticket #124711, reported live as a WAV voicemail attachment stuck at
 			// "0:00 / 0:00" and refusing to play, regardless of whether the file itself was valid.
-			if (item.mime_url && !item.mime_data && !excluded.includes(type) && !type.startsWith('audio/') && !MailApp.VIEWABLE_TYPES.has(type))
+			//
+			// The video types the gallery can play (ExposeMixin.ts's own MIME_REGEX) are exempted
+			// for the very same reason: clearing their mime_url left the gallery's <video> without
+			// any source ("NotSupportedError: Failed to load because no supported source was found").
+			// The real server url also is what allows to seek in the video,
+			// as the browser fetches the part it needs with a Range request.
+			if (item.mime_url && !item.mime_data && !excluded.includes(type) && !type.startsWith('audio/') &&
+				!MailApp.PLAYABLE_VIDEO.test(type) && !MailApp.VIEWABLE_TYPES.has(type))
 			{
 				item.mime_url = '';
 				suppressedAny = true;

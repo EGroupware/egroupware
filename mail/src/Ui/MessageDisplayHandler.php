@@ -152,8 +152,21 @@ class MessageDisplayHandler
 		$part		= $_GET['part'] ?? null;
 		$is_winmail = $_GET['is_winmail'] ?? 0;
 
-		$attachment = $this->resolveAttachmentBytes($icServerID, null, null, $part, $is_winmail,
-			$_GET['blobId'] ?? null, $_GET['name'] ?? null, $_GET['type'] ?? null, $hA);
+		// a media player seeking in a video or audio attachment only needs the part it asks for:
+		// fetch just that from the mail server, instead of the whole attachment for every seek
+		// (measured with a 42 MB video: 4.5s per seek)
+		$range = null;
+		if (!empty($_SERVER['HTTP_RANGE']) && $icServerID && !empty($_GET['blobId']) && !$is_winmail &&
+			($_GET['mode'] ?? null) !== 'save' && preg_match('#^(video|audio)/#i', $_GET['type'] ?? ''))
+		{
+			$range = AttachmentJmap::fetchBlobRange((string)$icServerID, $_GET['blobId'], $_SERVER['HTTP_RANGE'],
+				$_GET['name'] ?? 'attachment', $_GET['type']);
+		}
+		if (!$range)
+		{
+			$attachment = $this->resolveAttachmentBytes($icServerID, null, null, $part, $is_winmail,
+				$_GET['blobId'] ?? null, $_GET['name'] ?? null, $_GET['type'] ?? null, $hA);
+		}
 		$this->ui->mail_bo->closeConnection();
 		if ($rememberServerID != $this->ui->mail_bo->profileID)
 		{
@@ -161,6 +174,19 @@ class MessageDisplayHandler
 		}
 
 		$GLOBALS['egw']->session->commit_session();
+		if ($range)
+		{
+			$filename = ($_GET['name'] ?? null) ?: 'attachment';
+			$type = $_GET['type'];
+			$length = strlen($range['bytes']);
+			Api\Header\Content::safe($range['bytes'], $filename, $type, $length, true, false);
+			http_response_code(206);
+			header('Accept-Ranges: bytes');
+			header('Content-Range: bytes '.$range['start'].'-'.$range['end'].'/'.$range['size']);
+			header('Content-Length: '.strlen($range['bytes']));
+			echo $range['bytes'];
+			exit();
+		}
 		if ($_GET['mode'] != "save")
 		{
 			if (strtoupper($attachment['type']) == 'TEXT/DIRECTORY' || empty($attachment['type']))
@@ -223,9 +249,62 @@ class MessageDisplayHandler
 		// while downloading and playing locally worked fine since the full file was on disk either way)
 		$size = strlen($attachment['attachment']);
 		Api\Header\Content::safe($attachment['attachment'], $filename, $attachment['type'], $size, True, $_GET['mode'] == "save");
+		// byte-range support: Chrome can only seek in a <video>/<audio>
+		// if the server answers its Range requests with a 206 partial response -
+		// without it the media reports nothing as seekable
+		// and every click on the timeline is ignored (Firefox seeks within what it already buffered)
+		$size = strlen($attachment['attachment']);
+		header('Accept-Ranges: bytes');
+		$range = self::resolveRange($_SERVER['HTTP_RANGE'] ?? null, $size);
+		if ($range === false)
+		{
+			http_response_code(416);
+			header('Content-Range: bytes */'.$size);
+			header('Content-Length: 0');
+			exit();
+		}
+		if ($range)
+		{
+			[$start, $end] = $range;
+			http_response_code(206);
+			header('Content-Range: bytes '.$start.'-'.$end.'/'.$size);
+			header('Content-Length: '.($end - $start + 1));
+			echo substr($attachment['attachment'], $start, $end - $start + 1);
+			exit();
+		}
 		echo $attachment['attachment'];
 
 		exit();
+	}
+
+	/**
+	 * Resolve a single-range HTTP Range header (RFC 9110 §14.1.2) against a known content size
+	 *
+	 * Multiple ranges are deliberately not supported: no browser media player requests them,
+	 * and ignoring the header (full 200 response) is the standard-conforming answer for them.
+	 *
+	 * @param ?string $header value of the Range request header, eg. "bytes=0-", "bytes=100-199" or "bytes=-500"
+	 * @param int $size full content size in bytes
+	 * @return int[]|false|null [first byte, last byte] (both inclusive) to answer with 206,
+	 *  false for an unsatisfiable range (416), null to ignore the header and send everything
+	 */
+	public static function resolveRange(?string $header, int $size)
+	{
+		if (!$header || !preg_match('/^bytes=(\d*)-(\d*)$/', trim($header), $matches) ||
+			$matches[1] === '' && $matches[2] === '')
+		{
+			return null;
+		}
+		if ($matches[1] === '')	// suffix range: the last N bytes
+		{
+			if (!(int)$matches[2] || !$size) return false;
+			return [max(0, $size - (int)$matches[2]), $size - 1];
+		}
+		$start = (int)$matches[1];
+		if ($start >= $size) return false;
+		$end = $matches[2] === '' ? $size - 1 : min((int)$matches[2], $size - 1);
+		// last byte before first byte is an invalid range, which has to be ignored
+		return $end < $start ? null : [$start, $end];
 	}
 
 	/**
