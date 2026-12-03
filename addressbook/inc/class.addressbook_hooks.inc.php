@@ -283,6 +283,58 @@ class addressbook_hooks
 
 		$settings[] = array(
 			'type'  => 'section',
+			'title' => lang('Notifications'),
+			'no_lang'=> true,
+			'xmlrpc' => False,
+			'admin'  => False
+		);
+		$settings[Api\Contacts\Tracking::PREF_ADDRESSBOOKS] = array(
+			'type'   => 'multiselect',
+			'label'  => 'Addressbooks',
+			'name'   => Api\Contacts\Tracking::PREF_ADDRESSBOOKS,
+			'values' => [Api\Contacts\Tracking::NONE => lang('None')] +
+				(!$hook_data['setup'] ? ExecMethod('addressbook.addressbook_ui.get_addressbooks', Acl::READ) : []),
+			'empty_label' => 'None',
+			'help'   => 'Get notified about changes in these addressbooks.',
+			'xmlrpc' => False,
+			'admin'  => False,
+		);
+		$settings[Api\Contacts\Tracking::PREF_CHANGETYPES] = array(
+			'type'   => 'multiselect',
+			'label'  => 'Type of change',
+			'name'   => Api\Contacts\Tracking::PREF_CHANGETYPES,
+			'values' => [
+				Api\Contacts\Tracking::ADDED   => lang('added'),
+				Api\Contacts\Tracking::UPDATED => lang('updated'),
+				Api\Contacts\Tracking::DELETED => lang('deleted'),
+			],
+			'empty_label' => 'All',
+			'help'   => 'Which changes should be notified, none selected notifies all of them.',
+			'xmlrpc' => False,
+			'admin'  => False,
+		);
+		$settings[Api\Contacts\Tracking::PREF_MODIFIERS] = array(
+			'type'   => 'et2-select-account',
+			'attributes' => ['multiple' => true, 'accountType' => 'both'],
+			'label'  => 'Modified by',
+			'empty_label' => 'All',
+			'name'   => Api\Contacts\Tracking::PREF_MODIFIERS,
+			'help'   => 'Only notify about changes made by these users or members of these groups, none selected notifies changes made by anyone.',
+			'xmlrpc' => False,
+			'admin'  => False,
+		);
+		$settings[Api\Contacts\Tracking::PREF_TEMPLATE] = array(
+			'type'   => 'vfs_file',
+			'mime'   => 'message/rfc822',
+			'label'  => 'Notification template',
+			'name'   => Api\Contacts\Tracking::PREF_TEMPLATE,
+			'help'   => 'Path of an eml file in the filemanager to use for the notification. From, subject and body can contain placeholders, eg. {{n_fn}}. Without a template you get the name and email address of the contact as sender and all fields of the contact.',
+			'xmlrpc' => False,
+			'admin'  => False,
+		);
+
+		$settings[] = array(
+			'type'  => 'section',
 			'title' => lang('Data exchange settings'),
 			'no_lang'=> true,
 			'xmlrpc' => False,

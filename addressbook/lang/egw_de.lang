@@ -56,6 +56,7 @@ addressbook the contact should be shown	addressbook	de	Adressbuch in dem der Kon
 addressbook vcard export	addressbook	de	Adressbuch im vCard-Format exportieren
 addressbook vcard import	addressbook	de	Adressbuch im vCard-Format importieren
 addressbook-fieldname	addressbook	de	Adressbuch Feldname
+addressbooks	addressbook	de	Adressbücher
 addvcard	addressbook	de	vCard hinzufügen
 all addressbooks	addressbook	de	Alle Adressbücher
 all contacts	addressbook	de	Alle Kontakte
@@ -128,6 +129,7 @@ contact	common	de	Kontakt
 contact application	admin	de	Kontakt Anwendung
 contact data	addressbook	de	Kontaktdaten
 contact deleted	addressbook	de	Kontakt gelöscht
+contact deleted by %1 at %2	addressbook	de	Kontakt gelöscht von %1 am %2
 contact fields to show	addressbook	de	Kontaktfelder die angezeigt werden sollen
 contact fields:	addressbook	de	Kontaktfelder:
 contact id	addressbook	de	Kontakt ID
@@ -276,6 +278,7 @@ general settings	addressbook	de	Allgemeine Einstellungen
 geo	addressbook	de	GEO
 geolocation	addressbook	de	Routenplanung
 geolocation integration	admin	de	Integration Routenplanung
+get notified about changes in these addressbooks.	addressbook	de	Benachrichtigung über Änderungen in diesen Adressbüchern.
 global categories	addressbook	de	Globale Kategorien
 grant addressbook access	common	de	Berechtigungen
 group %1	addressbook	de	Gruppe %1
@@ -365,6 +368,7 @@ mobile	addressbook	de	Mobil
 mobile phone	addressbook	de	Mobiltelefon
 mobile phone (private)	addressbook	de	Mobiltelefon privat
 modem phone	addressbook	de	Modem
+modified by	addressbook	de	Geändert von
 more ...	addressbook	de	Mehr ...
 move to addressbook	addressbook	de	In Adressbuch verschieben
 moved	addressbook	de	verschoben
@@ -382,8 +386,10 @@ no distribution list	addressbook	de	Keine Verteilerliste
 no fallback	addressbook	de	Keine Ausweichlösung
 no vcard	addressbook	de	Keine vCard
 not shared	addressbook	de	nicht geteilt
+notification template	addressbook	de	Benachrichtigungsvorlage
 number	addressbook	de	Nummer
 number of records to read (%1)	addressbook	de	Anzahl der einzulesenden Datensätze (%1)
+only notify about changes made by these users or members of these groups, none selected notifies changes made by anyone.	addressbook	de	Nur über Änderungen dieser Benutzer oder Mitglieder dieser Gruppen benachrichtigen, ohne Auswahl wird über Änderungen von allen benachrichtigt.
 open %1 crm view	addressbook	de	Öffnet %1 in der CRM-Ansicht
 open email addresses in external mail program	addressbook	de	Öffne E-Mail Adressen in externem E-Mail-Programm
 open for editing?	addressbook	de	Zum Bearbeiten öffnen?
@@ -400,6 +406,7 @@ own sorting	addressbook	de	Eigene Sortierung
 pager	common	de	Pager
 parcel	addressbook	de	Lieferadresse
 participants	addressbook	de	Teilnehmer
+path of an eml file in the filemanager to use for the notification. from, subject and body can contain placeholders, eg. {{n_fn}}. without a template you get the name and email address of the contact as sender and all fields of the contact.	addressbook	de	Pfad einer eml-Datei im Dateimanager, die für die Benachrichtigung verwendet wird. Absender, Betreff und Text können Platzhalter enthalten, z.B. {{n_fn}}. Ohne Vorlage erhalten Sie Name und E-Mail-Adresse des Kontakts als Absender und alle Felder des Kontakts.
 permission denied !!!	addressbook	de	Zugriff verweigert!
 permissiong denied! ask your administrator to allow regular uses to update their public keys.	addressbook	de	Zugriff verweigert! Bitten Sie Ihren Administrator normalen Benutzern zu erlauben Ihren öffentlichen Schlüssel zu aktualisieren.
 pgp key	addressbook	de	PGP-Schlüssel
@@ -511,6 +518,7 @@ tomorrow is %1's birthday.	common	de	Morgen ist der Geburtstag von %1.
 translation	addressbook	de	Übersetzung
 two of: %1	addressbook	de	Zwei von: %1
 type	addressbook	de	Typ
+type of change	addressbook	de	Art der Änderung
 un-delete	addressbook	de	Gelöschte Adressen wieder herstellen
 unable to convert "%1" to account id.  using plugin setting (%2) for owner.	addressbook	de	Umwandelung von "%1" zu Benutzer-ID nicht möglich. Einstellung des Plug-ins (%2) wird für diesen Benutzer verwendet.
 unable to delete	addressbook	de	Löschen nicht möglich
@@ -554,6 +562,7 @@ when you merge entries into documents, they will be stored here.  if no director
 where to add the email address	addressbook	de	Wo soll die E-Mail-Adresse hinzugefügt werden
 which address format should the addressbook use for countries it does not know the address format. if the address format of a country is known, it uses it independent of this setting.	addressbook	de	Welches Format soll das Adressbuch für Adressen verwenden, deren landesübliches Adressformat unbekannt ist. Wenn das Adressformat eines Landes dem Adressbuch bekannt ist, wird das unabhängig von dieser Einstellung benutzt.
 which addressbook should be selected when adding a contact and you have no add rights to the current addressbook.	addressbook	de	Welches Adressbuch soll beim Hinzufügen von Kontakten ausgewählt sein, wenn Sie keine Hinzufügen Rechte zum aktuellen Adressbuch haben.
+which changes should be notified, none selected notifies all of them.	addressbook	de	Über welche Änderungen soll benachrichtigt werden, ohne Auswahl über alle.
 which charset should be used for the csv export. the system default is the charset of this egroupware installation.	addressbook	de	Welcher Zeichensatz soll für den CSV-Export verwendet werden. Die systemweite Vorgabe ist der Zeichensatz der EGroupware Installation.
 which charset should be used for the vcard export.	addressbook	de	Welcher Zeichensatz soll für den vCard-Export verwendet werden?
 which charset should be used for the vcard import and export.	addressbook	de	Welcher Zeichensatz soll für den vCard-Import und Export verwendet werden?

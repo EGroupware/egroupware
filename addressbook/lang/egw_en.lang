@@ -56,6 +56,7 @@ addressbook the contact should be shown	addressbook	en	Address book the contact 
 addressbook vcard export	addressbook	en	Address book vCard export
 addressbook vcard import	addressbook	en	Address book vCard import
 addressbook-fieldname	addressbook	en	Address book field name
+addressbooks	addressbook	en	Addressbooks
 addvcard	addressbook	en	Add vCard
 all addressbooks	addressbook	en	All address books
 all contacts	addressbook	en	All contacts
@@ -128,6 +129,7 @@ contact	common	en	Contact
 contact application	admin	en	Contact application
 contact data	addressbook	en	Contact data
 contact deleted	addressbook	en	Contact deleted.
+contact deleted by %1 at %2	addressbook	en	Contact deleted by %1 at %2.
 contact fields to show	addressbook	en	Contact fields to show
 contact fields:	addressbook	en	Contact fields:
 contact id	addressbook	en	Contact ID
@@ -276,6 +278,7 @@ general settings	addressbook	en	General settings
 geo	addressbook	en	GEO
 geolocation	addressbook	en	GeoLocation
 geolocation integration	admin	en	GeoLocation integration
+get notified about changes in these addressbooks.	addressbook	en	Get notified about changes in these addressbooks.
 global categories	addressbook	en	Global categories
 grant addressbook access	common	en	Grant address book access
 group %1	addressbook	en	Group %1
@@ -365,6 +368,7 @@ mobile	addressbook	en	Mobile
 mobile phone	addressbook	en	Mobile phone
 mobile phone (private)	addressbook	en	Mobile phone (private)
 modem phone	addressbook	en	Modem phone
+modified by	addressbook	en	Modified by
 more ...	addressbook	en	More ...
 move to addressbook	addressbook	en	Move to address book
 moved	addressbook	en	moved
@@ -382,8 +386,10 @@ no distribution list	addressbook	en	No distribution list
 no fallback	addressbook	en	No fallback
 no vcard	addressbook	en	No vCard
 not shared	addressbook	en	not shared
+notification template	addressbook	en	Notification template
 number	addressbook	en	Number
 number of records to read (%1)	addressbook	en	Number of records to read (%1)
+only notify about changes made by these users or members of these groups, none selected notifies changes made by anyone.	addressbook	en	Only notify about changes made by these users or members of these groups, none selected notifies changes made by anyone.
 open %1 crm view	addressbook	en	Open %1 CRM view
 open email addresses in external mail program	addressbook	en	Open email addresses in external mail program
 open for editing?	addressbook	en	Open for editing?
@@ -400,6 +406,7 @@ own sorting	addressbook	en	Own sorting
 pager	common	en	Pager
 parcel	addressbook	en	Parcel
 participants	addressbook	en	Participants
+path of an eml file in the filemanager to use for the notification. from, subject and body can contain placeholders, eg. {{n_fn}}. without a template you get the name and email address of the contact as sender and all fields of the contact.	addressbook	en	Path of an eml file in the filemanager to use for the notification. From, subject and body can contain placeholders, eg. {{n_fn}}. Without a template you get the name and email address of the contact as sender and all fields of the contact.
 permission denied !!!	addressbook	en	Permission denied!
 permissiong denied! ask your administrator to allow regular uses to update their public keys.	addressbook	en	Permission denied! Ask your administrator to allow regular uses to update their public keys.
 pgp key	addressbook	en	PGP key
@@ -511,6 +518,7 @@ tomorrow is %1's birthday.	common	en	Tomorrow is %1's birthday.
 translation	addressbook	en	Translation
 two of: %1	addressbook	en	Two of: %1
 type	addressbook	en	Type
+type of change	addressbook	en	Type of change
 un-delete	addressbook	en	Un-delete
 unable to convert "%1" to account id.  using plugin setting (%2) for owner.	addressbook	en	Unable to convert "%1" to account ID. Using plugin setting (%2) for owner.
 unable to delete	addressbook	en	unable to delete
@@ -554,6 +562,7 @@ when you merge entries into documents, they will be stored here.  if no director
 where to add the email address	addressbook	en	Where to add the email address
 which address format should the addressbook use for countries it does not know the address format. if the address format of a country is known, it uses it independent of this setting.	addressbook	en	Select which address format should be used for countries with unknown address format.
 which addressbook should be selected when adding a contact and you have no add rights to the current addressbook.	addressbook	en	The address book to add contacts, when you have no rights to add to the current address book.
+which changes should be notified, none selected notifies all of them.	addressbook	en	Which changes should be notified, none selected notifies all of them.
 which charset should be used for the csv export. the system default is the charset of this egroupware installation.	addressbook	en	Which charset should be used for the CSV export.
 which charset should be used for the vcard export.	addressbook	en	Which charset should be used for the vCard export.
 which charset should be used for the vcard import and export.	addressbook	en	Which charset should be used for the vCard import and export.
