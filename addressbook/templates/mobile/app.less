@@ -11,9 +11,6 @@
  * @version $Id: app.less 55033 2016-02-16 18:49:17Z hnategh $
  */
 
-@import (reference) "../../../pixelegg/less/definitions.less";
-@import (reference) "../../../pixelegg/less/def_mobile.less";
-
 @media all{
 	.et2_mobile_view {
 		div.et2_hbox.avatar {
@@ -35,9 +32,10 @@
 			display:inline-block;
 			width:99%;
 			span {
-				.mob-fontsize-xl;
+				font-size: 15pt;
 			}
-			.mob-fontsize-xl;
+
+			font-size: 15pt;
 		}
 	}
 	#addressbook-edit {
@@ -54,7 +52,7 @@
 		#addressbook-edit_n_fn {
 			border: none;
 			text-align: center;
-			.mob-fontsize-l;
+			font-size: 12pt;
 		}
 		#addressbook-edit_adr_one_locality, #addressbook-edit_adr_two_locality, #addressbook-edit_room{
 			margin-left:0;
@@ -100,13 +98,13 @@
 		table.egwGridView_outer tbody {
 
 			span[id^='addressbook-index_'][id$='line1]'] {
-				.mob-fontsize-l;
+				font-size: 12pt;
 				overflow: hidden;
 				white-space: nowrap;
 				text-overflow: ellipsis;
 			}
 			span[id^='addressbook-index_'][id$='line2]']{
-				.mob-fontsize-l;
+				font-size: 12pt;
 				overflow: hidden;
 				white-space: nowrap;
 				text-overflow: ellipsis;
@@ -124,7 +122,7 @@
 
 			span[id^='addressbook-index_'][id$='adr_one_locality]']
 			{
-				.mob-fontsize-s;
+				font-size: 9pt;
 				display: inline-block;
 				overflow: hidden;
 				white-space: nowrap;
@@ -132,7 +130,7 @@
 
 			}
 			a[id^='addressbook-index_'][id$='email]']{
-				.mob-fontsize-s;
+				font-size: 9pt;
 				padding-left: 3px;
 				display: inline;
 				overflow: hidden;
@@ -143,7 +141,7 @@
 			a[id^='addressbook-index_'][id$='tel_cell]'],
 			a[id^='addressbook-index_'][id$='tel_work]']
 			{
-				.mob-fontsize-s;
+				font-size: 9pt;
 				padding-left: 3px;
 				display: inline;
 				overflow: hidden;
