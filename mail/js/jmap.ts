@@ -321,6 +321,14 @@ export type JmapBodyResult =
 		isLocal : boolean;
 		/** only set for a resolveSpecialCaseBody() S/MIME result - see fetchBody()'s docblock */
 		smime? : any;
+		/**
+		 * Only set for a fetchBodyFromMessagePart() result that came from a real Email/parse of the
+		 * embedded message (not the raw-dump fallback) - the embedded message's OWN envelope, since
+		 * it otherwise has no independent row of its own for MailApp.display() to show headers from.
+		 * `date` is a Unix timestamp (seconds), matching MessageDisplayHandler::
+		 * fetchMessagePartEnvelope()'s own `strtotime()` result - both feed the same display() merge.
+		 */
+		envelope? : { subject : string, from : string, to : string, cc : string, bcc : string, date : number | null };
 	};
 
 /**
@@ -4591,22 +4599,34 @@ export class MailJmap
 	}
 
 	/**
-	 * View a message/rfc822 SUB-PART (eg. a bounce/NDM's own original message) - doc/ai/projects/
-	 * mail-compose-jmap-migration.md's follow-up (2026-08-31). JMAP has no "parse this blob as a
-	 * real Email" verb (Email/get only ever works on a real, listed email id) - mail_ui::
-	 * displayMessage()'s own classic body-loading path needs a real numeric IMAP UID, which a raw
-	 * IMAP EMAILID search can't always resolve reliably against Stalwart (the "20s timeout, empty
-	 * body" symptom found live getting here) - and unlike fetchBody() above (a normal top-level
-	 * message), there was no JMAP-native equivalent for this specific case at all.
+	 * View a message/rfc822 SUB-PART (eg. a bounce/NDM's own original message, or a real forward-
+	 * as-attachment) - doc/ai/projects/mail-compose-jmap-migration.md's follow-up (2026-08-31).
+	 * mail_ui::displayMessage()'s own classic body-loading path needs a real numeric IMAP UID,
+	 * which a raw IMAP EMAILID search can't always resolve reliably against Stalwart (the "20s
+	 * timeout, empty body" symptom found live getting here) - and unlike fetchBody() above (a
+	 * normal top-level message), there was no JMAP-native equivalent for this specific case at all.
 	 *
 	 * A first version parsed the sub-part's raw bytes into full JMAP-shaped Email properties
-	 * server-side (headers/body/attachments). Dropped (ralf, 2026-08-31, live-tested against a real
-	 * bounce/NDM): the nested original message's own body is routinely empty/near-empty anyway (the
-	 * MTA only forwards headers, or a truncated snippet), so the structured-parse round-trip bought
-	 * nothing - just dump the sub-part's raw bytes as plain text instead, same mechanism as the PGP
-	 * path above (downloadPartText() + textToHtml()): a NORMAL Email/get on the CONTAINING message
-	 * (rowId) finds the sub-part's own blobId by partID (already listed in its own `attachments`
-	 * property), then a client-side blob download - no PHP round-trip needed at all.
+	 * SERVER-side. Dropped (ralf, 2026-08-31, live-tested against a real bounce/NDM): the nested
+	 * original message's own body is routinely empty/near-empty for THAT case (the MTA only
+	 * forwards headers, or a truncated snippet), so the structured-parse round-trip bought nothing
+	 * there - replaced with a raw-dump of the sub-part's bytes as plain text instead. That turned
+	 * out wrong for a real forward-as-attachment with an actual body of its own (found live
+	 * 2026-09-25, ralf: a forwarded GitHub notification's popup showed raw RFC 5322 source - and
+	 * the CONTAINING message's own From/To/Subject, never the embedded message's own - instead of
+	 * a rendered body; 2026-12-03, ralf: same for a real nordenham.de forward, plus the embedded
+	 * message's own IMAP structure-fetch for inline images separately timing out server-side).
+	 *
+	 * Fixed by using RFC 8621 §4.9 Email/parse instead - CLIENT-callable (no PHP round trip),
+	 * parses an arbitrary blob (no real, listed email id needed, unlike Email/get) straight into
+	 * real Email properties: headers, textBody/htmlBody/bodyValues, bodyStructure/attachments -
+	 * confirmed live against Stalwart (2026-12-03) to correctly decode even a message/rfc822 part
+	 * whose own Content-Transfer-Encoding is base64 (Rfc822AttachmentPart's own RFC 2046 [5.2.1]
+	 * violation, api/src/Mail/Jmap/Imap.php) - reusing assembleBodyHtml()/resolveAttachments() on
+	 * the parsed result works unchanged, since both already operate on any Email-shaped object, not
+	 * specifically one that came from Email/get. The raw-dump is kept as a fallback of last resort,
+	 * for a server that doesn't support Email/parse at all, or returns nothing parsable for this
+	 * particular blob - same reasoning as the bounce/NDM case above still applies there.
 	 */
 	async fetchBodyFromMessagePart(rowId : string, partID : string) : Promise<JmapBodyResult>
 	{
@@ -4619,37 +4639,63 @@ export class MailJmap
 				console.warn('MailJmap.fetchBodyFromMessagePart(): no token, falling back', {rowId, partID});
 				return {special: true};
 			}
-			// Found live 2026-09-25 (ralf, a real forward-as-attachment .eml, not the bounce/NDM
-			// stub this whole method was originally written for): raw-dumping the sub-part's bytes
-			// as plain text (below) shows the nested message's own RFC 5322 SOURCE - headers, MIME
-			// boundaries, encoded body - instead of a rendered body, which is wrong for anything
-			// with a real HTML/text body of its own. The classic fallback already recurses properly
-			// into a message/rfc822 part's own structure to find ITS text/html body (Api\Mail::
-			// getMessageBody()'s 'message'/'rfc822' case) - this whole raw-dump shortcut only exists
-			// because that classic path needs a real IMAP UID, which for a JMAP-native (Stalwart)
-			// row can cost a slow raw IMAP EMAILID search (see this method's own docblock). A local-
-			// shim row (token.isLocal) already IS a real IMAP UID - classic costs nothing extra here,
-			// so skip the raw-dump shortcut entirely and let the classic parser render it properly.
+			// A local-shim row already IS a real IMAP UID - the classic parser (Api\Mail::
+			// getMessageBody()'s 'message'/'rfc822' case) costs nothing extra there and already
+			// renders this correctly, so skip this whole JMAP-native path for it.
 			if (token.isLocal)
 			{
 				return {special: true};
 			}
 			// only a real (non-local) JMAP account reaches here now - see the isLocal guard above.
+			const resolved = await this.resolvePartAttachment(rowId, partID);
+			if (!resolved)
+			{
+				console.warn('MailJmap.fetchBodyFromMessagePart(): no matching attachment for partID, falling back', {rowId, partID});
+				return {special: true};
+			}
 			// See rowAccountId()'s own docblock - a shared-account folder's row must be fetched
 			// under its REAL owning account, never just this profile's own token.accountId
-			const accountId = MailJmap.rowAccountId(token, ref.mailboxId);
-			const args : any = {accountId, ids: [ref.emailId], properties: ['attachments']};
-			const [{emails}] = await this.clients[ref.profileID].requestMany((t) => ({
-				emails: t.Email.get(args) as any,
-			}));
-			const email = (emails.list || [])[0];
-			const attachment = (email?.attachments || []).find((a : any) => String(a.partId) === String(partID));
-			if (!attachment?.blobId)
+			const accountId = resolved.accountId;
+			const attachment = resolved.attachment;
+			try
 			{
-				console.warn('MailJmap.fetchBodyFromMessagePart(): no matching attachment for partID, falling back', {
-					rowId, partID, attachments: email?.attachments,
+				const [{parsed}] = await this.clients[ref.profileID].requestMany((t) => ({
+					parsed: t.Email.parse({
+						accountId,
+						blobIds: [attachment.blobId],
+						properties: ['from', 'to', 'cc', 'bcc', 'subject', 'sentAt', 'bodyStructure',
+							'textBody', 'htmlBody', 'attachments', 'bodyValues'],
+						fetchAllBodyValues: true,
+					}) as any,
+				}));
+				const embedded = parsed?.parsed?.[attachment.blobId];
+				if (embedded)
+				{
+					const formatList = (addresses : any[]) => (addresses || []).map(formatJmapAddress).join(', ');
+					return {
+						special: false,
+						html: this.assembleBodyHtml(embedded),
+						attachments: MailJmap.resolveAttachments(embedded),
+						profileID: ref.profileID,
+						accountId,
+						isLocal: false,
+						envelope: {
+							subject: embedded.subject || '',
+							from: formatList(embedded.from),
+							to: formatList(embedded.to),
+							cc: formatList(embedded.cc),
+							bcc: formatList(embedded.bcc),
+							date: embedded.sentAt ? Math.floor(new Date(embedded.sentAt).getTime() / 1000) : null,
+						},
+					};
+				}
+				console.warn('MailJmap.fetchBodyFromMessagePart(): Email/parse returned nothing parsable for this blob, falling back to raw dump', {
+					rowId, partID, notParsable: parsed?.notParsable, notFound: parsed?.notFound,
 				});
-				return {special: true};
+			}
+			catch (e)
+			{
+				console.warn('MailJmap.fetchBodyFromMessagePart(): Email/parse failed, falling back to raw dump', e);
 			}
 			const text = await this.downloadPartText(ref.profileID, accountId, attachment);
 			if (!text || !text.trim())
@@ -4758,6 +4804,83 @@ export class MailJmap
 			attachment.blobId, attachment.type || 'message/rfc822', attachment.name || 'message.eml');
 		const newEmailId = await this.importWholeMessageDraft(token, client, draftsId, draftBlobId);
 		return `mail::${this.egw.user('account_id')}::${ref.profileID}::${draftsId}::${newEmailId}`;
+	}
+
+	/**
+	 * Shared rowId+partID -> sub-part attachment resolution for fetchAttachmentsMetadataForPart(),
+	 * fetchBodyFromMessagePart() and fetchRawSource()/fetchRawHeader()'s own partID case - all four
+	 * need the exact same "find the message/rfc822 (or any) sub-part's own blobId" lookup via the
+	 * CONTAINING message's own `attachments` property (RFC 8621's own flattened convenience list -
+	 * recurses into bodyStructure for them, see resolveAttachments()'s own docblock). Returns the
+	 * whole attachment entry, not just its blobId - fetchBodyFromMessagePart()'s own raw-dump
+	 * fallback needs the full object (type/name) for downloadPartText(), not just the blobId.
+	 *
+	 * @return null on any failure, INCLUDING a local-shim account (token.isLocal) - a local-shim
+	 *  row already has a real IMAP UID, so its own classic fallback costs nothing extra and is
+	 *  preferred there; every caller here falls back to its own classic server-side path on null
+	 */
+	private async resolvePartAttachment(rowId : string, partID : string) : Promise<{profileID : string, accountId : string, attachment : any} | null>
+	{
+		const ref = this.messageReference(rowId);
+		const token = await this.ensureToken(ref.profileID);
+		if (!token || token.isLocal)
+		{
+			return null;
+		}
+		const accountId = MailJmap.rowAccountId(token, ref.mailboxId);
+		const args : any = {accountId, ids: [ref.emailId], properties: ['attachments']};
+		const [{emails}] = await this.clients[ref.profileID].requestMany((t) => ({
+			emails: t.Email.get(args) as any,
+		}));
+		const email = (emails.list || [])[0];
+		const attachment = (email?.attachments || []).find((a : any) => String(a.partId) === String(partID));
+		if (!attachment?.blobId)
+		{
+			return null;
+		}
+		return {profileID: ref.profileID, accountId, attachment};
+	}
+
+	/**
+	 * Like fetchAttachmentsMetadata() below, but for a message/rfc822 SUB-part (eg. a forward-as-
+	 * attachment's own carried message) - mail_ui::ajax_fetchAttachments()'s own AttachmentJmap::
+	 * resolveAttachmentsJmap() never resolves the $partID case itself (see its own docblock), only
+	 * ever passing a client-supplied $jmapAttachments through; without one, it falls through
+	 * unconditionally to the classic Api\Mail::getMessageAttachments($uid, $partID) path - a real
+	 * IMAP sub-part structure fetch, found live (2026-12-03, ralf) to time out entirely for a large
+	 * nested message against a real JMAP-native (Stalwart) row - the same nordenham.de forward
+	 * whose own BODY fetchBodyFromMessagePart() above already fixed via Email/parse. Parses the
+	 * sub-part's own attachments the same way, requesting just `attachments`/`bodyStructure` (no
+	 * body content needed here) - renderMessageInto() (mail/js/app.ts) passes the result straight
+	 * through as ajax_fetchAttachments()'s own $_attachments param, letting resolveAttachmentsJmap()
+	 * skip its slow classic fallback entirely, exactly as it already does for a top-level message's
+	 * own fetchAttachmentsMetadata() result.
+	 *
+	 * @return null on any failure (including a local-shim account, which already has a cheap
+	 *  classic path and doesn't need this) - caller falls back to the classic server-side path
+	 */
+	async fetchAttachmentsMetadataForPart(rowId : string, partID : string) : Promise<any[] | null>
+	{
+		try
+		{
+			const resolved = await this.resolvePartAttachment(rowId, partID);
+			if (!resolved)
+			{
+				return null;
+			}
+			const [{parsed}] = await this.clients[resolved.profileID].requestMany((t) => ({
+				parsed: t.Email.parse({
+					accountId: resolved.accountId, blobIds: [resolved.attachment.blobId], properties: ['attachments', 'bodyStructure'],
+				}) as any,
+			}));
+			const embedded = parsed?.parsed?.[resolved.attachment.blobId];
+			return embedded ? MailJmap.resolveAttachments(embedded) : null;
+		}
+		catch (e)
+		{
+			console.error('MailJmap.fetchAttachmentsMetadataForPart(): failed, falling back to the classic server-side path', e);
+			return null;
+		}
 	}
 
 	/**
@@ -6900,13 +7023,37 @@ export class MailJmap
 	 * already return - no dedicated IMAP BODY[] fetch needed.
 	 *
 	 * @param rowId
-	 * @throws JmapUserError on any failure - there's no classic fallback (see
-	 *  folderTreeAutoload()'s docblock in app.ts for why)
+	 * @param partID a message/rfc822 SUB-part's own source (the "view source"/"view header"
+	 *  toolbar actions inside the "view attached message" popup) - found live (2026-12-03, ralf,
+	 *  the same nordenham.de forward whose own body/attachments fetchBodyFromMessagePart()/
+	 *  fetchAttachmentsMetadataForPart() already fixed) to unconditionally use the classic
+	 *  Api\Mail::getMessageRawBody($uid, $partID) path (mail_ui::ajax_saveMessage()), a real IMAP
+	 *  fetch that times out the same way for this large nested message - mailSource()/header()
+	 *  (mail/js/app.ts) used to force that classic path themselves whenever partID was set,
+	 *  deliberately, since this method had "no concept of a sub-part at all" (ticket #125561
+	 *  follow-up, 2026-09-29). Resolves the sub-part's own blobId the same way
+	 *  fetchAttachmentsMetadataForPart() does and downloads THAT directly - a sub-part's blobId is
+	 *  JMAP's own DECODED content (confirmed live: matches the plain RFC 5322 source, not the
+	 *  base64 Rfc822AttachmentPart's own CTE quirk wraps it in - see that class's docblock), so no
+	 *  special decoding is needed here either.
+	 * @throws JmapUserError on any failure - for the no-partID (top-level message) case there's no
+	 *  classic fallback (see folderTreeAutoload()'s docblock in app.ts for why); for the partID
+	 *  case, mailSource()/header() still fall back to their own classic popup on this throw, same
+	 *  as they always did, so this is never a regression for a sub-part either
 	 */
-	async fetchRawSource(rowId : string) : Promise<string>
+	async fetchRawSource(rowId : string, partID? : string) : Promise<string>
 	{
 		try
 		{
+			if (partID)
+			{
+				const resolved = await this.resolvePartAttachment(rowId, partID);
+				if (!resolved)
+				{
+					throw new JmapUserError(this.egw.lang('Unable to resolve the message blobId'));
+				}
+				return await this.fetchRawSourceByBlobId(resolved.profileID, resolved.attachment.blobId, resolved.accountId);
+			}
 			const {profileID, blobId, accountId} = await this.resolveMessageBlobId(rowId);
 			return await this.fetchRawSourceByBlobId(profileID, blobId, accountId);
 		}
@@ -7051,11 +7198,12 @@ export class MailJmap
 	 * this just slices its result at the first blank line client-side.
 	 *
 	 * @param rowId
+	 * @param partID see fetchRawSource()'s own docblock - a message/rfc822 sub-part's own headers
 	 * @throws JmapUserError on any failure - see fetchRawSource()
 	 */
-	async fetchRawHeader(rowId : string) : Promise<string>
+	async fetchRawHeader(rowId : string, partID? : string) : Promise<string>
 	{
-		const text = await this.fetchRawSource(rowId);
+		const text = await this.fetchRawSource(rowId, partID);
 		const match = text.match(/\r?\n\r?\n/);
 		return match ? text.slice(0, match.index) : text;
 	}

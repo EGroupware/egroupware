@@ -157,12 +157,15 @@ describe("MailApp.renderMessageInto() - winmail.dat in the display popup", () =>
 		assert.isFalse(request.called);
 	});
 
-	it("a message/rfc822 sub-part view still gets ITS attachments, even if the containing message has a winmail.dat", () =>
+	it("a message/rfc822 sub-part view still gets ITS attachments, even if the containing message has a winmail.dat", async() =>
 	{
 		const request = sinon.stub().resolves({attachmentsBlock : []});
 		const data : any = {uid : rowId, attachmentsBlock : [{filename : 'winmail.dat', type : 'application/ms-tnef', blobId : 'b'}]};
 
 		(<any>createMailApp(request)).renderMessageInto({set_value : sinon.spy()}, rowId, data, '2');
+		// fetchAttachmentsMetadataForPart() (a real MailJmap, no working JMAP account here - resolves
+		// null via its own catch) now runs before the ajax_fetchAttachments request itself
+		await tick();
 
 		assert.isTrue(request.calledOnceWith('mail.EGroupware\\Mail\\Ui.ajax_fetchAttachments', [rowId, null, '2']));
 	});
