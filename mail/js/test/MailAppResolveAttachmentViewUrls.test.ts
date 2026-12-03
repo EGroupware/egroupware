@@ -319,4 +319,30 @@ describe("MailApp.resolveAttachmentViewUrls() - non-viewable mime_url suppressio
 		assert.equal(items[1].mime_url, 'https://example/getAttachment?...',
 			'audio exclusion must be case-insensitive, matching every other type check here');
 	});
+
+	/**
+	 * Proves the video types the gallery can play keep their server-built mime_url,
+	 * while a video type it can not play is still cleared (its filename click downloads instead).
+	 *
+	 * Reported for Chrome: an .mp4 attachment opened from the preview could not be seeked.
+	 * On master the gallery did not even get a source any more ("NotSupportedError: Failed to load
+	 * because no supported source was found"), as video/mp4 was missing from the exemptions here.
+	 * Pass: mime_url unchanged for mp4/webm (any case), '' for video/quicktime.
+	 */
+	it("leaves mime_url untouched for videos the gallery can play", async() =>
+	{
+		const {app} = createMailApp();
+		const items = [
+			{filename: 'clip.mp4', type: 'video/mp4', mime_url: 'https://example/getAttachment?...'},
+			{filename: 'clip.webm', type: 'VIDEO/WEBM', mime_url: 'https://example/getAttachment?...'},
+			{filename: 'clip.mov', type: 'video/quicktime', mime_url: 'https://example/getAttachment?...'},
+		];
+
+		const result = await invoke(app, ROW_ID, items);
+
+		assert.isTrue(result, 'the not playable video/quicktime row was cleared');
+		assert.equal(items[0].mime_url, 'https://example/getAttachment?...');
+		assert.equal(items[1].mime_url, 'https://example/getAttachment?...');
+		assert.equal(items[2].mime_url, '');
+	});
 });

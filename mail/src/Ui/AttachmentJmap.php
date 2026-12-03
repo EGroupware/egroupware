@@ -774,6 +774,84 @@ class AttachmentJmap
 	}
 
 	/**
+	 * Most bytes fetchBlobRange() answers a single range request with
+	 *
+	 * A media player asks for "everything from position X" when the user seeks,
+	 * but then only reads a small part of it before the next seek.
+	 * Answering with a limited chunk keeps a seek cheap and the memory use bounded,
+	 * the player requests the following chunk by itself when it plays on.
+	 *
+	 * The chunk is only passed on once it is completely fetched from the mail server,
+	 * so its size is what the user waits for after a seek, on top of the fixed cost of a request.
+	 * Measured in our hosting (mail server next to EGroupware): 0.4s until the first byte, then about 55 MB/s,
+	 * ie. 0.55s for 8 MB and at most 6 requests for the biggest attachment a 64 MB mail can carry.
+	 * A remote mail server delivering only 2 MB/s needs about 4s for such a chunk:
+	 * lower the size, if seeking feels slow in such a setup.
+	 */
+	const RANGE_CHUNK = 8388608;
+
+	/**
+	 * Fetch only the part of an attachment a Range request header asks for, limited to RANGE_CHUNK bytes
+	 *
+	 * Only possible for a real JMAP account, whose server answers range requests on its blob download.
+	 * Everything else (the local shim, a just uploaded or S/MIME decrypted attachment,
+	 * a suffix or multi-range request) returns null and has to use fetchBlobBytes().
+	 *
+	 * @param string $acc_id
+	 * @param string $blobId
+	 * @param string $rangeHeader value of the Range request header, eg. "bytes=1000-" or "bytes=1000-1999"
+	 * @param string $filename
+	 * @param string $mimeType
+	 * @return ?array{bytes: string, start: int, end: int, size: int} null to use fetchBlobBytes() instead
+	 */
+	public static function fetchBlobRange(string $acc_id, string $blobId, string $rangeHeader, string $filename='blob', string $mimeType='application/octet-stream') : ?array
+	{
+		if (!($range = self::limitRange($rangeHeader)) ||
+			str_starts_with($blobId, 'upload:') || str_starts_with($blobId, 'smime:'))
+		{
+			return null;
+		}
+		try
+		{
+			$icServer = JmapImap::imapServer($acc_id);
+			if (!($icServer instanceof Mail\Imap\Jmap))
+			{
+				return null;
+			}
+			return $icServer->jmapClient()->downloadBlobRange($blobId, $range[0], $range[1], $filename, $mimeType);
+		}
+		catch (\Throwable $e)
+		{
+			// also an unsatisfiable range: the regular path answers it correct
+			return null;
+		}
+	}
+
+	/**
+	 * Limit a single-range Range request header to at most $max bytes
+	 *
+	 * @param string $rangeHeader eg. "bytes=1000-" or "bytes=1000-1999"
+	 * @param int $max
+	 * @return ?int[] [first byte, last byte] (both inclusive),
+	 *  null for everything else, eg. a suffix range ("bytes=-500") or multiple ranges
+	 */
+	public static function limitRange(string $rangeHeader, int $max=self::RANGE_CHUNK) : ?array
+	{
+		if (!preg_match('/^bytes=(\d+)-(\d*)$/', trim($rangeHeader), $matches))
+		{
+			return null;
+		}
+		$start = (int)$matches[1];
+		$end = $start + $max - 1;
+		if ($matches[2] !== '')
+		{
+			if ((int)$matches[2] < $start) return null;
+			$end = min($end, (int)$matches[2]);
+		}
+		return [$start, $end];
+	}
+
+	/**
 	 * Byte-uploading counterpart of fetchBlobBytes() above, same backend-uniform dispatch by
 	 * account type - groundwork for a planned S/MIME sign/encrypt-on-send endpoint (not built yet):
 	 * turning a server-side-built signed/encrypted MIME entity into a real, independently-
