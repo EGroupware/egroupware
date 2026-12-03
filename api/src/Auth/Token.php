@@ -53,10 +53,12 @@ class Token extends APi\Storage\Base
 	 * @param string $user
 	 * @param ?string $token must start with "token<token_id>:", or function will return null
 	 * @param ?array& $limits on return limits of token
+	 * @param ?string& $token_hash on return the verified token's current hash, to detect a later regenerated secret
 	 * @return bool|null null: $token is no token, probably a password, false: invalid token, true: valid token for $user
 	 */
-	public static function authenticate(string $user, ?string $token, array& $limits=null)
+	public static function authenticate(string $user, ?string $token, array& $limits=null, ?string &$token_hash=null)
 	{
+		$token_hash = null;
 		if (!$token || !preg_match(self::TOKEN_REGEXP, $token, $matches))
 		{
 			return null;    // not a token
@@ -88,6 +90,7 @@ class Token extends APi\Storage\Base
 				return false;   // invalid token password
 			}
 			$limits = $data['token_limits'];
+			$token_hash = $data['token_hash'];
 			Api\Auth::log(__METHOD__."('$user', '$log_passwd', ...) returned true");
 			return true;
 		}
@@ -104,19 +107,31 @@ class Token extends APi\Storage\Base
 	 * @param string $user
 	 * @param ?string $token must start with "token<token_id>_", or method returns null
 	 * @param ?array& $limits on return limits of token
+	 * @param ?string $expected_hash if given, must still match the token's current hash, to catch a secret
+	 *  regenerated after the session was created (the regenerated token is otherwise still "valid", just a
+	 *  different secret)
 	 * @return bool|null null: $token is no token, false: token no longer valid, true: still valid
 	 */
-	public static function reverifyState(string $user, ?string $token, array& $limits=null)
+	public static function reverifyState(string $user, ?string $token, array& $limits=null, ?string $expected_hash=null)
 	{
 		if (!$token || !preg_match(self::TOKEN_REGEXP, $token, $matches))
 		{
 			return null;    // not a token
 		}
-		$data = self::getInstance()->read(['token_id' => (int)$matches[1]]);
-		if (!is_array($data) || !empty($data['token_revoked']) ||
+		try {
+			$data = self::getInstance()->read(['token_id' => (int)$matches[1]]);
+		}
+		catch (Api\Exception\NotFound $e) {
+			return false;   // token deleted
+		}
+		if (!empty($data['token_revoked']) ||
 			!empty($data['token_valid_until']) && Api\DateTime::to($data['token_valid_until'], 'ts') <= time())
 		{
-			return false;   // token deleted, revoked or expired
+			return false;   // token revoked or expired
+		}
+		if (isset($expected_hash) && !hash_equals($data['token_hash'], $expected_hash))
+		{
+			return false;   // token secret was regenerated since this session started
 		}
 		$account_id = (int)Api\Accounts::getInstance()->name2id($user, 'account_lid', 'u');
 		if (!empty($data['account_id']) && (int)$data['account_id'] !== $account_id)
