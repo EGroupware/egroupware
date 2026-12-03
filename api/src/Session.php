@@ -219,6 +219,13 @@ class Session
 	public $token_auth=false;
 
 	/**
+	 * Hash of the token used to authenticate, to detect a later regenerated secret
+	 *
+	 * @var ?string
+	 */
+	public $token_hash=null;
+
+	/**
 	 * Constructor just loads up some defaults from cookies
 	 *
 	 * @param ?array $domain_names =null domain-names used in this install
@@ -802,7 +809,8 @@ class Session
 	 */
 	public function authenticate()
 	{
-		$is_valid_token = empty($this->passwd) ? null : Auth\Token::authenticate($this->account_lid, $this->passwd, $this->limits);
+		$is_valid_token = empty($this->passwd) ? null :
+			Auth\Token::authenticate($this->account_lid, $this->passwd, $this->limits, $this->token_hash);
 		$this->token_auth = (bool)$is_valid_token;
 		if (!isset($is_valid_token))
 		{
@@ -1087,6 +1095,7 @@ class Session
 			// we need to preserve the limits and if authenticated via token
 			'session_limits' => $this->limits,
 			'session_token_auth' => $this->token_auth,
+			'session_token_hash' => $this->token_hash,
 			'session_password' => $this->password_encrypted,
 		);
 	}
@@ -1458,6 +1467,7 @@ class Session
 		// we need to restore the limits and if authenticated via token
 		$this->limits = $session['session_limits'] ?? null;
 		$this->token_auth = $session['session_token_auth'] ?? null;
+		$this->token_hash = $session['session_token_hash'] ?? null;
 
 		if ($session['session_dla'] <= time() - $GLOBALS['egw_info']['server']['sessions_timeout'])
 		{
@@ -1568,7 +1578,7 @@ class Session
 
 		// re-validate a token-authenticated session on every reuse, not just at login
 		if (!empty($this->token_auth) && isset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']) &&
-			Auth\Token::reverifyState($this->account_lid, $_SERVER['PHP_AUTH_PW']) === false)
+			Auth\Token::reverifyState($this->account_lid, $_SERVER['PHP_AUTH_PW'], expected_hash: $this->token_hash) === false)
 		{
 			if (self::ERROR_LOG_DEBUG) error_log("*** Session::verify($sessionid) token no longer valid");
 			return false;
