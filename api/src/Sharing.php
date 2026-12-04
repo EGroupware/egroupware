@@ -794,6 +794,15 @@ class Sharing
 		{
 			throw new Exception\WrongParameter('Missing share path.  Unable to create share.');
 		}
+		// files from temp_dir are shared only by the server (eg. mail attachments as link), never on client request
+		$temp_dir = $GLOBALS['egw_info']['server']['temp_dir'];
+		$fs_path = is_string($path) ? preg_replace('/^filemanager::/', '', $path) : '';
+		if ($temp_dir && $fs_path && ($fs_path[0] === '/' && parse_url($fs_path, PHP_URL_SCHEME) === null) &&
+			(strpos($fs_path, rtrim($temp_dir, '/').'/') === 0 ||
+				($real = realpath($fs_path)) !== false && strpos($real.'/', rtrim(realpath($temp_dir) ?: $temp_dir, '/').'/') === 0))
+		{
+			throw new Exception\NoPermission();
+		}
 		$extra = (array)$extra + array(
 			'share_writable' => $writable,
 			'include_files'  => $files

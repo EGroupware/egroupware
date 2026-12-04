@@ -115,7 +115,8 @@ class Hooks
 		$filename = $_GET['filename'];
 		$matches = null;
 		if (!preg_match('|^'.preg_quote($app, '|').'/'.($GLOBALS['egw_info']['user']['apps']['admin'] ? '[^/]+/' :
-			preg_quote(HTTP_WebDAV_Server::sanitize_filename($GLOBALS['egw_info']['user']['account_lid']), '|')).'(.*)\.log$|', $filename, $matches))
+			// "/" after the login: logs are written to <app>/<login>/<agent>.log, without it "bob" matched "bobby/..."
+			preg_quote(HTTP_WebDAV_Server::sanitize_filename($GLOBALS['egw_info']['user']['account_lid']), '|').'/').'(.*)\.log$|', $filename, $matches))
 		{
 			throw new Api\Exception\WrongParameter("Access denied to file '$filename'!");
 		}

@@ -1065,7 +1065,13 @@ class Vfs extends File
 		{
 			$path = Api\Vfs::concat($dir, Api\Vfs::encodePathComponent($data['name']));
 
-			if(Api\Vfs::deny_script($path))
+			// only temp files uploaded in this session, not any other file in temp_dir
+			if (!File::was_uploaded((string)$tmp_name))
+			{
+				++$result['errs'];
+				unset($files[$tmp_name]);
+			}
+			elseif(Api\Vfs::deny_script($path))
 			{
 				if (!isset($script_error))
 				{

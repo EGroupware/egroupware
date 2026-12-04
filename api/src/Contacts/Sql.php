@@ -558,10 +558,14 @@ class Sql extends Api\Storage
 			$filter[] = Api\Db\SqlFragment::raw($this->table_name.'.contact_id IN (SELECT DISTINCT contact_id FROM '.self::SHARED_TABLE.' WHERE '.
 				'shared_deleted IS NULL AND shared_by='.(int)$filter['shared_by'].
 				((string)$filter['owner'] !== '' ? ' AND shared_with='.(int)$filter['owner'] : '').')');
+			// contacts the current user shared: no further ACL, they may be shared into addressbooks the user can not read
+			if ((int)$filter['shared_by'] === (int)$GLOBALS['egw_info']['user']['account_id'])
+			{
+				$shared_sql = '1=1';	// can not be empty and must be true
+			}
 			unset($filter['shared_by']);
-			$shared_sql = '1=1';	// can not be empty and must be true
 		}
-		else
+		if (!isset($shared_sql))
 		{
 			// SQL to get all shared contacts to be OR-ed into ACL filter
 			$shared_sql = $this->table_name.'.contact_id IN (SELECT contact_id FROM '.self::SHARED_TABLE.' WHERE '.
@@ -605,9 +609,13 @@ class Sql extends Api\Storage
 					unset($filter['owner']);
 				}
 				// for an owner filter, which does NOT include current user, filter out private entries
+				// and addressbooks without a grant (the filter can name granted and not granted ones)
 				elseif (!in_array($GLOBALS['egw_info']['user']['account_id'], (array)$filter['owner']))
 				{
-					$filter[] = Api\Db\SqlFragment::raw('('.$this->db->expression($this->table_name, $this->table_name.'.', ['contact_owner' => $filter['owner'], 'contact_private' => 0]).
+					$filter[] = Api\Db\SqlFragment::raw('('.$this->db->expression($this->table_name, $this->table_name.'.', [
+							'contact_owner' => array_values(array_intersect((array)$filter['owner'], array_keys($this->grants))),
+							'contact_private' => 0,
+						]).
 						" OR $shared_sql)");
 					unset($filter['owner']);
 				}

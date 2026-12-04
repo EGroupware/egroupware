@@ -316,6 +316,37 @@ class File extends Etemplate\Widget
 	 * @return false|string
 	 * @throws Api\Exception
 	 */
+	/**
+	 * Session key of the temp names uploaded in this session, see remember_upload() / was_uploaded()
+	 */
+	const UPLOADS_SESSION_KEY = 'uploaded_temp_names';
+
+	/**
+	 * Remember a temp file name uploaded in this session (the last 200 are kept)
+	 *
+	 * Endpoints that take a temp name from the client check it with was_uploaded(), so they can not be
+	 * used to import other files from temp_dir.
+	 *
+	 * @param string $temp_name basename of the file in temp_dir
+	 */
+	public static function remember_upload(string $temp_name)
+	{
+		$uploads = (array)Api\Cache::getSession(__CLASS__, self::UPLOADS_SESSION_KEY);
+		$uploads[$temp_name] = time();
+		Api\Cache::setSession(__CLASS__, self::UPLOADS_SESSION_KEY, array_slice($uploads, -200, null, true));
+	}
+
+	/**
+	 * Check a temp file name sent by the client was uploaded in this session
+	 *
+	 * @param string $temp_name
+	 * @return bool
+	 */
+	public static function was_uploaded(string $temp_name) : bool
+	{
+		return isset(((array)Api\Cache::getSession(__CLASS__, self::UPLOADS_SESSION_KEY))[basename($temp_name)]);
+	}
+
 	protected static function process_uploaded_file($field, array &$file, $mime, array &$file_data)
 	{
 		unset($field);	// not used
@@ -408,6 +439,7 @@ class File extends Etemplate\Widget
 
 				// Data to send back to client
 				$temp_name = basename($file['tmp_name']);
+				self::remember_upload($temp_name);
 				$file_data[$temp_name] = array(
 					// Use egw_vfs to avoid UTF8 / non-ascii issues
 					'name' => Api\Vfs::basename($file['name']),
