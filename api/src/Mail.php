@@ -1096,14 +1096,27 @@ class Mail
 		}
 		foreach ($this->_getNameSpaces() as $namespace)
 		{
-			if ($namespace['type'] === 'personal' || empty($namespace['prefix']) ||
-				strpos($folder, $namespace['prefix']) !== 0)
+			if ($namespace['type'] === 'personal' || empty($namespace['prefix']))
 			{
 				continue;
 			}
 			$delimiter = $namespace['delimiter'] ?: $this->getHierarchyDelimiter();
-			$rest = substr($folder, strlen($namespace['prefix']));
-			$ownerEnd = strpos($rest, $delimiter);
+			// $folder (mail/js/app.ts's clickedFolder) is always the canonical, "/"-joined
+			// EGroupware path - but $namespace['prefix'] is the RAW IMAP namespace prefix, using
+			// THIS namespace's own real delimiter, which can differ from '/' and from the
+			// 'personal' namespace's own delimiter (ticket #126231's own namespaceDelimiter() fix -
+			// eg. a "user." shared-namespace prefix on a server whose personal delimiter is '/').
+			// Canonicalize the prefix the same way before comparing, instead of assuming both
+			// already use '/' - found live 2026-12-04, ticket #128801's own follow-up: this always
+			// missed on such a server, silently falling through to the viewer's own trash/junk.
+			$canonicalPrefix = $delimiter === '/' ? $namespace['prefix'] :
+				str_replace($delimiter, '/', rtrim($namespace['prefix'], $delimiter)).'/';
+			if (strpos($folder, $canonicalPrefix) !== 0)
+			{
+				continue;
+			}
+			$rest = substr($folder, strlen($canonicalPrefix));
+			$ownerEnd = strpos($rest, '/');
 			$owner = $ownerEnd === false ? $rest : substr($rest, 0, $ownerEnd);
 			if ($owner === '')
 			{

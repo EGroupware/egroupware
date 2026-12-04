@@ -127,6 +127,32 @@ class ResolveSharedSpecialUseFolderTest extends \PHPUnit\Framework\TestCase
 		$this->assertNull($mail->resolveSharedSpecialUseFolder('user/othername/INBOX', '\\Trash'));
 	}
 
+	/**
+	 * Ticket #128801's own follow-up (2026-12-04, live on pole.egroupware.org): the shared/"other
+	 * users" namespace can use a DIFFERENT real IMAP delimiter than '/' (ticket #126231's own
+	 * namespaceDelimiter() fix already established this for the JMAP shim's hordeMailbox()) - eg. a
+	 * Dovecot server whose "user" namespace prefix is "user." (delimiter '.') even though its
+	 * personal namespace still uses '/'. $folder (mail/js/app.ts's clickedFolder) is always the
+	 * canonical "/"-joined form regardless - matching it against the namespace's own RAW,
+	 * real-delimited prefix directly used to never match on such a server, silently falling through
+	 * to "not a shared folder at all" every time.
+	 */
+	public function testResolvesCorrectlyWhenTheSharedNamespaceUsesADifferentDelimiterThanPersonal()
+	{
+		$mail = $this->fakeMail([['prefix' => 'user.', 'delimiter' => '.', 'type' => 'other']], [
+			'user.othername.' => [
+				'user.othername.INBOX' => ['attributes' => []],
+				'user.othername.Trash' => ['attributes' => ['\\Trash']],
+			],
+		]);
+
+		// the caller always passes the canonical, "/"-joined path - never the server's own
+		// '.'-delimited one
+		$result = $mail->resolveSharedSpecialUseFolder('user/othername/INBOX', '\\Trash');
+
+		$this->assertSame('user.othername.Trash', $result);
+	}
+
 	public function testReturnsNullForTheLoggedInUsersOwnPersonalFolder()
 	{
 		$mail = $this->fakeMail([
