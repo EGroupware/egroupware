@@ -462,7 +462,8 @@ class ComposeWatcher
 			const calls = new Map((JSON.parse(request.postData() ?? '{}').methodCalls ?? []).map((c : any[]) => [c[2], c[0]]));
 			for (const [name, args, id] of body?.methodResponses ?? [])
 			{
-				if (name === 'error' || args?.notCreated || args?.notUpdated || args?.notFound?.length)
+				const some = (o : any) => !!o && Object.keys(o).length > 0;
+				if (name === 'error' || some(args?.notCreated) || some(args?.notUpdated) || some(args?.notDestroyed) || args?.notFound?.length)
 				{
 					this.jmapErrors.push(`${calls.get(id) ?? id}: ${JSON.stringify(name === 'error' ? args :
 						{notFound: args.notFound, notCreated: args.notCreated, notUpdated: args.notUpdated}).slice(0, 300)}`);
@@ -478,12 +479,29 @@ class ComposeWatcher
 		if (entry) entry.done = `FAILED ${request.failure()?.errorText ?? ''}`;
 	};
 
-	/** start watching the console of the compose window, once it is known */
-	attach(page : Page)
+	private watched : [Page, string, (m : any) => void, (e : Error) => void][] = [];
+
+	/**
+	 * start watching the console of the compose window, once it is known, and of the window it was
+	 * opened from, where it shows its messages
+	 */
+	attach(page : Page, opener? : Page)
 	{
 		this.page = page;
-		page.on('console', m => { if (/error|warning/.test(m.type()) && !/trusted-types|Legacy widget|Cannot translate/.test(m.text())) this.consoleErrors.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
-		page.on('pageerror', e => this.consoleErrors.push(`pageerror: ${e.message.slice(0, 300)}`));
+		for (const [p, label] of [[page, ''], ...(opener ? [[opener, 'main window ']] : [])] as [Page, string][])
+		{
+			const onConsole = (m : any) =>
+			{
+				if (/error|warning/.test(m.type()) && !/trusted-types|Legacy widget|Cannot translate/.test(m.text()))
+				{
+					this.consoleErrors.push(`${label}${m.type()}: ${m.text().slice(0, 300)}`);
+				}
+			};
+			const onError = (e : Error) => this.consoleErrors.push(`${label}pageerror: ${e.message.slice(0, 300)}`);
+			p.on('console', onConsole);
+			p.on('pageerror', onError);
+			this.watched.push([p, label, onConsole, onError]);
+		}
 	}
 
 	stop()
@@ -491,6 +509,8 @@ class ComposeWatcher
 		this.context.off('request', this.onRequest);
 		this.context.off('requestfinished', this.onFinished);
 		this.context.off('requestfailed', this.onFailed);
+		this.watched.forEach(([p, , c, e]) => { p.off('console', c); p.off('pageerror', e); });
+		this.watched = [];
 	}
 
 	/** the requests in order, with their offset from opening and outcome */
@@ -498,6 +518,41 @@ class ComposeWatcher
 	{
 		return [...this.requests.values()].map(r => `+${((r.at - this.started) / 1000).toFixed(1)}s ${r.what} -> ${r.done ?? 'STILL PENDING'}`);
 	}
+
+	/** mark a moment in the request log, eg. the Send click */
+	mark(what : string)
+	{
+		this.requests.set({} as Request, {at: Date.now(), what: `--- ${what}`, done: '-'});
+	}
+
+	/** what compose did: JMAP errors, messages and console errors, and every request */
+	composeLog() : string[]
+	{
+		return [
+			`JMAP errors: ${this.jmapErrors.join(' | ') || 'none'}`,
+			`messages and console: ${this.consoleErrors.join(' | ') || 'no errors'}`,
+			'requests since opening:',
+			...this.requestLog(),
+		];
+	}
+}
+
+/**
+ * log each message EGroupware shows (egw.message(): errors, "sent", ...) to the page's console,
+ * where a ComposeWatcher picks it up: compose shows its messages in the window it was opened from,
+ * and they are gone again before anyone looks
+ */
+async function logShownMessages(page : Page)
+{
+	await page.evaluate(() =>
+	{
+		if ((window as any).e2eLogsMessages) return;
+		(window as any).e2eLogsMessages = true;
+		new MutationObserver(records => records.forEach(r => r.addedNodes.forEach((n : any) =>
+		{
+			if (n.localName === 'egw-message') setTimeout(() => console.warn(`egw-message ${n.type ?? ''}: ${n.message ?? n.textContent}`.trim()), 0);
+		}))).observe(document.body, {childList: true, subtree: true});
+	}).catch(() => { /* page gone */ });
 }
 
 const composeWatchers = new WeakMap<Page, ComposeWatcher>();
@@ -508,9 +563,12 @@ async function startAction(page : Page, mail : MailExpect, action : Action) : Pr
 	const parent = action.startsWith('reply') ? 'replies' : 'forward';
 	const watcher = new ComposeWatcher(page.context());
 	const [compose] = await Promise.all([page.context().waitForEvent('page'), contextMenu(page, mail.subject, parent, action)]);
-	watcher.attach(compose);
+	watcher.attach(compose, page);
 	composeWatchers.set(compose, watcher);
-	compose.on('close', () => watcher.stop());
+	await logShownMessages(page);
+	// sendToMailbox() stops it once it checked the mail went out: what happens after compose
+	// closed matters too. This is for a test that fails before it sends.
+	compose.on('close', () => setTimeout(() => watcher.stop(), 90_000));
 	await compose.waitForLoadState();
 	return compose;
 }
@@ -532,14 +590,63 @@ async function sendDiagnostics(compose : Page) : Promise<string>
 			sendButton: send ? `disabled=${!!send.disabled} readonly=${!!send.readonly} hidden=${!!send.hidden}` : 'not found',
 		};
 	}).catch(e => ({error: (e as Error).message}));
-	const watcher = composeWatchers.get(compose);
-	return [
-		`shown: ${JSON.stringify(shown)}`,
-		`JMAP errors: ${watcher?.jmapErrors.join(' | ') || 'none'}`,
-		`console: ${watcher?.consoleErrors.join(' | ') || 'no errors'}`,
-		'requests since opening:',
-		...(watcher?.requestLog() ?? ['(not watched)']),
+	return [`shown: ${JSON.stringify(shown)}`, ...composeWatchers.get(compose)?.composeLog() ?? ['(compose not watched)']].join('\n');
+}
+
+/**
+ * JMAP request straight to Stalwart as the test mailbox, past EGroupware: to tell what really
+ * happened to a sent mail, independent of what the code under test shows
+ */
+async function mailboxJmap(methodCalls : any[][]) : Promise<any[][]>
+{
+	const user = process.env.E2E_MAIL_USER, password = process.env.E2E_MAIL_PASSWORD;
+	if (!user || !password) throw new Error('E2E_MAIL_USER and E2E_MAIL_PASSWORD are needed to check delivery (mail/tests/e2e/ci.sh passes them)');
+	const auth = 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64');
+	const base = new URL(process.env.E2E_BASE_URL ?? 'http://nginx/egroupware/').origin;
+	const session = await (await fetch(`${base}/jmap/session`, {headers: {Authorization: auth}})).json();
+	const accountId = session.primaryAccounts['urn:ietf:params:jmap:mail'];
+	const response = await fetch(`${base}/jmap/`, {method: 'POST', headers: {Authorization: auth, 'Content-Type': 'application/json'},
+		body: JSON.stringify({using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
+			methodCalls: methodCalls.map(([name, args, id]) => [name, {accountId, ...args}, id])})});
+	return (await response.json()).methodResponses;
+}
+
+/** the names of the mailboxes holding a message with exactly this subject, eg. ["Drafts"], [] if none */
+async function mailboxesOf(subject : string) : Promise<string[]>
+{
+	const tag = subject.match(/\[e2e ([0-9a-f]+)\]/)?.[1] ?? subject;
+	const [, [, emails], [, mailboxes]] = await mailboxJmap([
+		['Email/query', {filter: {subject: tag}}, 'q'],
+		['Email/get', {'#ids': {resultOf: 'q', name: 'Email/query', path: '/ids'}, properties: ['subject', 'mailboxIds']}, 'g'],
+		['Mailbox/get', {properties: ['name', 'role']}, 'm'],
+	]);
+	const names = new Map((mailboxes.list as any[]).map(m => [m.id, m.role === 'inbox' ? 'INBOX' : m.name]));
+	return (emails.list as any[]).filter(e => e.subject === subject)
+		.flatMap(e => Object.keys(e.mailboxIds).map(id => names.get(id) ?? id));
+}
+
+/**
+ * that a mail whose compose window closed on Send really went out: it arrives in the INBOX (the
+ * test sends to its own mailbox). Otherwise the test fails here, saying where the mail is instead
+ * (eg. only in Drafts: never sent, although compose closed as if it was) and what compose did.
+ */
+async function checkDelivered(subject : string, watcher? : ComposeWatcher)
+{
+	let where : string[] = [];
+	const deadline = Date.now() + 45_000;
+	while (!(where = await mailboxesOf(subject).catch(e => [`(check failed: ${e.message})`])).includes('INBOX') && Date.now() < deadline)
+	{
+		await new Promise(resolve => setTimeout(resolve, 1_000));
+	}
+	if (where.includes('INBOX')) return;
+	const diagnostics = [
+		`in the mailbox: ${where.length ? where.join(', ') : 'nowhere'}`,
+		...watcher?.composeLog() ?? ['(compose not watched)'],
 	].join('\n');
+	await test.info().attach('send diagnostics', {body: diagnostics, contentType: 'text/plain'});
+	throw new Error(`Sent mail "${subject}" was not delivered within 45s, although compose closed: ` +
+		`${where.includes('Drafts') ? 'it is only in Drafts, it was never sent' : where.length ? `it is only in ${where.join(', ')}` : 'it is nowhere in the mailbox'}\n` +
+		diagnostics);
 }
 
 /** compose body text, from the HTML editor or the plain-text one, whichever is in use */
@@ -585,9 +692,25 @@ async function checkCompose(compose : Page, expected : ComposeExpect)
  * Whatever recipients the action filled in are checked by then and replaced, nothing leaves the
  * test server. `tag` is appended to the subject, to find exactly this mail in the shared mailbox.
  *
+ * Once compose closed, the mail must arrive in the INBOX (checkDelivered()): a window closing is
+ * no proof the mail went out.
+ *
  * @return the subject it was sent with
  */
 async function sendToMailbox(compose : Page, tag : string) : Promise<string>
+{
+	const watcher = composeWatchers.get(compose);
+	try
+	{
+		return await sendAndClose(compose, tag, watcher);
+	}
+	finally
+	{
+		watcher?.stop();
+	}
+}
+
+async function sendAndClose(compose : Page, tag : string, watcher? : ComposeWatcher) : Promise<string>
 {
 	await compose.evaluate(mailbox =>
 	{
@@ -602,6 +725,7 @@ async function sendToMailbox(compose : Page, tag : string) : Promise<string>
 	await input.fill(subject);
 	const closed = compose.waitForEvent('close', {timeout: 30_000});
 	const send = compose.locator('et2-button[id$=_send]');
+	watcher?.mark('Send clicked');
 	// The button's own "Send" tooltip can end up on top of it and take the click. That is not what
 	// these tests are about: click the button directly then.
 	await send.click({timeout: 5_000}).catch(async() =>
@@ -617,6 +741,8 @@ async function sendToMailbox(compose : Page, tag : string) : Promise<string>
 		// first lines end up in the job summary: what the window showed and the JMAP errors
 		throw new Error(`Send did not close the compose window within 30s (${e.message.split('\n')[0]})\n` + diagnostics);
 	});
+	watcher?.mark('compose closed');
+	await checkDelivered(subject, watcher);
 	return subject;
 }
 
