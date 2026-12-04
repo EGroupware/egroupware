@@ -196,6 +196,13 @@ class admin_cmd_delete_account extends admin_cmd
 	{
 		set_time_limit(0);
 
+		// end the user's sessions, like a password change or deactivation does: they must neither stay usable
+		// nor keep counting as concurrent users
+		if ($is_user && isset($GLOBALS['egw']->session) && $GLOBALS['egw']->session instanceof Api\Session)
+		{
+			$GLOBALS['egw']->session->destroy_all($account_id, true);
+		}
+
 		// delete the account
 		$GLOBALS['hook_values'] = array(
 			'account_id'   => $account_id,
