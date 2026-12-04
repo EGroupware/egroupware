@@ -13,6 +13,7 @@ use EGroupware\Api;
 use EGroupware\Api\LoggedInTest;
 
 require_once realpath(__DIR__ . '/../../api/tests/LoggedInTest.php');
+require_once realpath(__DIR__ . '/../../api/tests/AclFixtureTrait.php');
 
 /**
  * admin_accesslog::ajax_action() is what Delete (access log) and Kill (sessions) call from the
@@ -29,6 +30,8 @@ require_once realpath(__DIR__ . '/../../api/tests/LoggedInTest.php');
  */
 class AccesslogAjaxActionTest extends LoggedInTest
 {
+	use Api\AclFixtureTrait;
+
 	protected $sessionid;
 	/** @var \admin_accesslog */
 	protected $ui;
@@ -48,6 +51,7 @@ class AccesslogAjaxActionTest extends LoggedInTest
 			$this->sessionid = null;
 		}
 		Api\Cache::unsetSession('admin', 'accesslog-log');
+		$this->restoreAclFixtures();
 	}
 
 	protected function makeLogRow() : int
@@ -105,7 +109,11 @@ class AccesslogAjaxActionTest extends LoggedInTest
 		$this->makeLogRow();
 		$this->assertTrue($this->rowExists());
 
-		$this->ui->ajax_action($this->execId(), 'delete', [$this->sessionid]);
+		// the access log is admin-only (deny rights are checked for the admin), so act as an admin
+		$this->asAdmin(function()
+		{
+			(new \admin_accesslog())->ajax_action($this->execId(), 'delete', [$this->sessionid]);
+		});
 
 		$this->assertFalse($this->rowExists(), 'delete must really remove the row');
 		$this->assertNotNull($this->refreshCall(),
@@ -131,9 +139,12 @@ class AccesslogAjaxActionTest extends LoggedInTest
 	public function testSelectAllWithoutACachedQueryTouchesNothing()
 	{
 		$this->makeLogRow();
-		Api\Cache::unsetSession('admin', 'accesslog-log');
 
-		$this->ui->ajax_action($this->execId(), 'delete', [], true);
+		$this->asAdmin(function()
+		{
+			Api\Cache::unsetSession('admin', 'accesslog-log');
+			(new \admin_accesslog())->ajax_action($this->execId(), 'delete', [], true);
+		});
 
 		$this->assertTrue($this->rowExists(),
 			'select-all with no cached query must NOT fall back to deleting everything');
@@ -170,6 +181,44 @@ class AccesslogAjaxActionTest extends LoggedInTest
 
 		$GLOBALS['egw']->db->delete(\admin_accesslog::TABLE, ['sessionid' => $control], __LINE__, __FILE__);
 		$this->sessionid = null;
+	}
+
+	/**
+	 * An admin denied the access log ("Show access log" deny right) can not delete its entries either
+	 */
+	public function testAdminDeniedTheAccessLogDeletesNothing()
+	{
+		$this->makeLogRow();
+		$this->setAcl('admin', 'access_log_acces', $this->adminAccountId(), 1);
+
+		$this->asAdmin(function()
+		{
+			(new \admin_accesslog())->ajax_action($this->execId(), 'delete', [$this->sessionid]);
+		});
+
+		$this->assertTrue($this->rowExists(), 'an admin denied the access log must not delete its entries');
+		$this->assertNull($this->refreshCall(), 'nothing changed, so there is nothing to refresh');
+	}
+
+	/**
+	 * An admin denied listing the current sessions can not kill them either (not only with "Kill session" denied)
+	 */
+	public function testAdminDeniedTheSessionsListKillsNothing()
+	{
+		$this->setAcl('admin', 'current_sessions', $this->adminAccountId(), 1);
+
+		$this->asAdmin(function()
+		{
+			// a session id that does not exist: a kill that went through would still report success
+			(new \admin_accesslog())->ajax_action($this->execId(), 'kill', ['no-such-session-'.bin2hex(random_bytes(4))]);
+		});
+
+		$this->assertNull($this->refreshCall(), 'an admin denied the sessions list must not kill sessions');
+	}
+
+	protected function adminAccountId() : int
+	{
+		return (int)$GLOBALS['egw']->accounts->name2id($GLOBALS['EGW_ADMIN_USER']);
 	}
 
 	/**
