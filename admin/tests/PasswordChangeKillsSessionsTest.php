@@ -29,6 +29,13 @@ class PasswordChangeKillsSessionsTest extends CommandBase
 	{
 		if ($this->account_id)
 		{
+			// the fake sessions this test inserted, and any real one left open: an open session keeps counting
+			// as a concurrent user until it times out, also after its account is deleted
+			$GLOBALS['egw']->db->delete('egw_access_log', [
+				'account_id' => $this->account_id,
+				Api\Db\SqlFragment::raw("session_php LIKE 'phpunit-%'"),
+			], __LINE__, __FILE__);
+			$GLOBALS['egw']->session->destroy_all($this->account_id, true);
 			$GLOBALS['egw']->accounts->delete($this->account_id);
 			$this->account_id = null;
 		}
