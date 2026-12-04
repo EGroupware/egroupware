@@ -115,17 +115,23 @@ export class MailApp extends EgwApp
 	// Aborts the in-flight fetchBody() request when a newer selection supersedes it.
 	previewFetchAbort : AbortController = null;
 
-	// display()'s "view" popup for a message/rfc822 sub-part fires TWO independent async
-	// updates to the same mailDisplayDetails widget - the envelope override (From/To/Subject/
-	// Date, see display()'s own docblock) and renderMessageInto()'s own partID-scoped
-	// attachmentsBlock fetch. Each used to build its OWN merged content snapshot from whatever
-	// stale row data was available at ITS OWN call time and set_value() it wholesale - whichever
-	// one resolved LAST silently reverted the other's already-applied fields (found live
-	// 2026-09-29, ticket #125561's own follow-up: attachments showed correctly, but From/To/
-	// Subject reverted back to the CONTAINING message's own). Both now read-merge-write this one
-	// shared reference instead, so whichever resolves second builds on top of the first's
-	// result rather than overwriting it. A popup window has its own MailApp instance (a separate
-	// page), so this never needs to be keyed by rowId.
+	// display()'s "view" popup can fire SEVERAL independent async updates to the same
+	// mailDisplayDetails widget - renderMessageInto()'s own initial render, a message/rfc822
+	// sub-part's envelope override (From/To/Subject/Date, see display()'s own docblock), its
+	// partID-scoped attachmentsBlock fetch, and resolveSmimeAttachmentsBlock()'s late-attachment
+	// reveal. Each used to build its OWN merged content snapshot from whatever stale row data was
+	// available at ITS OWN call time and set_value() it wholesale - whichever one resolved LAST
+	// silently reverted the others' already-applied fields (found live 2026-09-29, ticket
+	// #125561's own follow-up: attachments showed correctly, but From/To/Subject reverted back to
+	// the CONTAINING message's own; found again live 2026-12-04, ticket #129301: a standalone
+	// .eml with no window.opener row cache, so resolveSmimeAttachmentsBlock()'s own
+	// egw.dataGetUIDdata(rowId) came back empty and wiped the correct header that had JUST been
+	// shown). All of them now read-merge-write this one shared reference instead, so whichever
+	// resolves last builds on top of the others' results rather than overwriting them. A popup
+	// window has its own MailApp instance (a separate page), so this never needs to be keyed by
+	// rowId - and the SAME reasoning covers the preview pane's own MailApp instance, where this is
+	// simply always null (display() is popup-only), so resolveSmimeAttachmentsBlock()'s merge
+	// there is unaffected.
 	private _popupMergedContent : any = null;
 	/**
 	 *
@@ -2920,7 +2926,16 @@ export class MailApp extends EgwApp
 			{
 				if (_data)
 				{
-					egw.dataStoreUID(_data.uid ?? rowId, _data);
+					// cache under rowId - the key every sibling lookup in this popup actually uses
+					// (resolveSmimeAttachmentsBlock()/shouldRevealLateAttachments() via
+					// egw.dataGetUIDdata(rowId), this method's own openerData branch above, ...).
+					// _data.uid is just the bare IMAP UID (Mail::splitRowID()'s own 'msgUID', see
+					// AttachmentHandler::fetchMessageDetails()) - caching under THAT instead (found
+					// live 2026-12-04, ticket #129301: a standalone .eml opened from a Tracker
+					// ticket's attachment, so window.opener has no cache and this branch runs) left
+					// every rowId-keyed lookup silently missing, falling back to an empty object -
+					// see resolveSmimeAttachmentsBlock()'s own docblock for what that then wiped.
+					egw.dataStoreUID(rowId, _data);
 					const data = this.renderMessageInto(template, rowId, _data, partID);
 					this.registerForDrag(rowId, data.attachmentsBlock);
 					// see the sync (openerData) branch's own comment above - same gap, this one just
@@ -3198,14 +3213,13 @@ export class MailApp extends EgwApp
 			});
 		}
 
-		if (partID)
-		{
-			// seed this._popupMergedContent - see its own docblock. Nothing has resolved yet at
-			// this point (this whole method is still running synchronously), so this is always
-			// the first of the two racing updates to run.
-			this._popupMergedContent = {...data, attachmentsBlock: []};
-		}
-		if (!egwIsMobile() && template) template.set_value({content: partID ? this._popupMergedContent : data, sel_options:sel_options});
+		// seed this._popupMergedContent - see its own docblock. Nothing has resolved yet at this
+		// point (this whole method is still running synchronously), so this is always the first of
+		// any racing updates to run - including the no-partID case (ticket #129301:
+		// resolveSmimeAttachmentsBlock()'s own late-attachment-reveal races this same write, not
+		// just the partID branch's attachment resolution above).
+		this._popupMergedContent = partID ? {...data, attachmentsBlock: []} : data;
+		if (!egwIsMobile() && template) template.set_value({content: this._popupMergedContent, sel_options:sel_options});
 		this.printHeaderData = {rowId, data};
 
 		return data;
@@ -4018,7 +4032,14 @@ export class MailApp extends EgwApp
 			{
 				return;
 			}
-			const data = egw.dataGetUIDdata(rowId)?.data ?? {};
+			// read-merge-write this._popupMergedContent, not a fresh egw.dataGetUIDdata()-or-empty
+			// snapshot - a message with no row cache at all yet (eg. a standalone .eml opened from
+			// a Tracker ticket's attachment, no window.opener cache to fall back to - ticket
+			// #129301) would otherwise build from an empty object, wiping whatever renderMessageInto()
+			// had JUST correctly rendered onto this SAME widget (From/To/Subject blanked right back
+			// out). For the preview pane's own call site this._popupMergedContent is always null
+			// (that MailApp instance never runs display()), so behaviour there is unchanged.
+			const data = this._popupMergedContent ?? egw.dataGetUIDdata(rowId)?.data ?? {};
 			data.attachmentsBlock = _data.attachmentsBlock;
 			data.attachment_icon = 'attach';
 			data.attachments = 'attach';
@@ -4026,6 +4047,7 @@ export class MailApp extends EgwApp
 			// `?? {}` fallback above would otherwise construct a fresh object in the popup's own
 			// realm, see intoOwnerRealm()'s own docblock.
 			egw.dataStoreUID(rowId, this.intoOwnerRealm(data));
+			this._popupMergedContent = data;
 			this.renderMessageInto(template, rowId, data);
 			this.patchRow(rowId);
 		}).catch((e) => console.error('MailApp.resolveSmimeAttachmentsBlock(): failed', e));
