@@ -902,6 +902,19 @@ export class MailApp extends EgwApp
 	}
 
 	/**
+	 * A label's color as it may go into a CSS rule: a hex color, or '' for anything else.
+	 *
+	 * The color is set on a mail category, which other users than the one who set it can see.
+	 * Any other text would add CSS of its own to the list of everyone seeing the label -
+	 * the server only passes on a hex color too (Api\Mail\CustomLabels::cssColor()).
+	 */
+	static cssColor(_color: unknown): string
+	{
+		const color = typeof _color === 'string' ? _color.trim() : '';
+		return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color : '';
+	}
+
+	/**
 	 * Inject every label's colors (built-in label1-5 and configured ones alike) as a row stylesheet
 	 */
 	updateCustomLabelStylesheet()
@@ -910,15 +923,20 @@ export class MailApp extends EgwApp
 		const customLabels = this.getAllLabels();
 		for (const labelId of Object.keys(customLabels))
 		{
-			const customLabel = customLabels[labelId];
+			// only a hex color goes into the rules, see cssColor() - a label without one gets none
+			const color = MailApp.cssColor(customLabels[labelId].color);
+			if (!color)
+			{
+				continue;
+			}
 			// Et2CategoryTag (row label-chip line) resolves its color via --cat-<id>-color, keyed by the same name-based id used everywhere else here
 			// so it has to be added here.
 			// :host, not :root - this sheet is adopted into the datagrid's own shadow root (addRowStylesheet()), not applied document-globally.
 			style.insertRule(
-				`:host { --cat-${CSS.escape(labelId)}-color: ${customLabel.color}; }`
+				`:host { --cat-${CSS.escape(labelId)}-color: ${color}; }`
 			)
 			style.insertRule(
-				`tr.mail.${CSS.escape(labelId)} { --mail-left-border-color: ${customLabel.color}; }`
+				`tr.mail.${CSS.escape(labelId)} { --mail-left-border-color: ${color}; }`
 			)
 		}
 		this.nm?.addRowStylesheet(style);

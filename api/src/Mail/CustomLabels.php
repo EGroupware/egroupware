@@ -79,11 +79,27 @@ class CustomLabels
 			$data = is_array($category['data'] ?? null) ? $category['data'] : [];
 			$labels[$id] = [
 				'name' => (string)(($category['description'] ?? '') ?: $id),
-				'color' => (string)($data['color'] ?? ''),
+				'color' => self::cssColor($data['color'] ?? ''),
 				'icon' => (string)($data['icon'] ?? ''),
 			];
 		}
 		return $labels;
+	}
+
+	/**
+	 * A label's color as it may go into CSS: a hex color, or '' for anything else
+	 *
+	 * The color ends up in stylesheets and style attributes of everyone seeing the label
+	 * (eg. MailApp.updateCustomLabelStylesheet()), and a category can be visible to other users
+	 * than the one who set its color: any other text could add CSS of its own there.
+	 *
+	 * @param mixed $color
+	 * @return string "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa", or ''
+	 */
+	public static function cssColor($color) : string
+	{
+		$color = is_string($color) ? trim($color) : '';
+		return preg_match('/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/Di', $color) ? $color : '';
 	}
 
 	/**

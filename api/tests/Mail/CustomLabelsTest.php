@@ -75,6 +75,39 @@ class CustomLabelsTest extends TestCase
 	}
 
 	/**
+	 * A label's color goes into CSS of everyone seeing the label: only a hex color is passed on.
+	 *
+	 * Anything else - here a color adding CSS of its own, which could eg. load an external URL
+	 * depending on what a row shows - makes the label one without a color.
+	 */
+	public function testOnlyAHexColorIsPassedOn()
+	{
+		$method = (new ReflectionClass(Mail\CustomLabels::class))->getMethod('categoriesToCustomLabels');
+		$color = static fn($color) => $method->invoke(null, array(
+			array('id' => 1, 'name' => 'Label', 'description' => '', 'data' => array('color' => $color)),
+		))['Label']['color'];
+
+		foreach(array('#4615E7', '#abc', '#abcd', '#4615e780', ' #4615E7 ') as $valid)
+		{
+			$this->assertSame(trim($valid), $color($valid));
+		}
+		foreach(array(
+			'red; background: url(https://example.org/)',
+			'#fff; tr[data-row-id^="1"] { background: url(https://example.org/1) }',
+			'#fff}',
+			'red',
+			'var(--x)',
+			'#12',
+			'#12345',
+			array('#fff'),
+			null,
+		) as $invalid)
+		{
+			$this->assertSame('', $color($invalid), var_export($invalid, true));
+		}
+	}
+
+	/**
 	 * Category names remain the UI label IDs while IMAP keywords are normalized.
 	 *
 	 * The fixture uses mixed case and passes when returned flags keep that ID and
