@@ -4,7 +4,8 @@
  * Replaced: every address (consistently, the same address always becomes the same fake one), every
  * word of names, subjects and text bodies (letter by letter: lower case stays lower case, digits
  * stay digits, the length stays, non-ASCII letters are kept, so charset problems survive), URLs,
- * message ids, file names (but not their extension), and the content of attachments: text is
+ * message ids, file names (but not their extension, nor names mail clients generate, like
+ * winmail.dat or ATT00001.htm), and the content of attachments: text is
  * scrambled like the body, images become a tiny valid image of the same type, everything else a
  * short placeholder. Attached messages and Outlook winmail.dat (TNEF) archives are anonymised
  * inside, see tnef.mts. Trace headers (Received, DKIM, X-..., ...) are dropped.
@@ -69,6 +70,13 @@ export interface AnonymiseOptions
 
 /** lines a scrambled text keeps: armor, uuencode and iCalendar/vCard structure in a text body */
 const KEEP_LINE = /^(-----(BEGIN|END) [A-Z0-9 ]+-----|begin [0-7]{3,4} .*|end|(BEGIN|END):[A-Z-]+|Version: .*|Hash: .*)\s*$/;
+
+/**
+ * file names mail clients generate rather than users choose, kept unchanged: Outlook's winmail.dat
+ * (TNEF) and ATT00001.htm parts, S/MIME and PGP parts, numbered inline images, unnamed parts and
+ * the RTF body a TNEF decoder reports
+ */
+const GENERATED_FILE_NAME = /^(winmail\.dat|ATT\d+(\.\w+)?|smime\.p7[msc]|signature\.asc|encrypted\.asc|PGPexch\.htm(\.pgp)?|PGPMIME version identification|image\d+\.(png|jpe?g|gif|bmp)|noname|unnamed|untitled(\.\w+)?|Untitled attachment \d+\.\w+|invite\.ics)$/i;
 
 export class Anonymiser
 {
@@ -182,9 +190,14 @@ export class Anonymiser
 			.map((part, i) => i % 2 ? part : this.html(part)).join('');
 	}
 
-	/** a file name: base scrambled, extension kept */
+	/**
+	 * a file name: base scrambled, extension kept - except the names mail clients make up
+	 * themselves (winmail.dat, ATT00001.htm, smime.p7s, image001.png, ...): never personal, and
+	 * what a bug can depend on, eg. code recognising an Outlook TNEF archive by its name
+	 */
 	fileName(name : string) : string
 	{
+		if (GENERATED_FILE_NAME.test(name.trim())) return name;
 		const dot = name.lastIndexOf('.');
 		return dot > 0 ? this.text(name.slice(0, dot)) + name.slice(dot) : this.text(name);
 	}
