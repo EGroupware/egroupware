@@ -83,6 +83,8 @@ const walk = (suite : Suite, path : string[]) =>
 
 const count = (status : string) => rows.filter(r => r.status === status).length;
 const timedOut = rows.filter(r => r.status === 'unexpected' && r.timedOut).length;
+/** one line per failed or flaky sample, for the end of the text version */
+const overview : string[] = [];
 const lines = [
 	'### Mail end-to-end functional testing',
 	'',
@@ -108,6 +110,7 @@ for (const [status, heading] of [['unexpected', 'Failed'], ['flaky', 'Flaky (pas
 	const failed = rows.filter(r => r.status === status);
 	if (!failed.length) continue;
 	lines.push(`#### ${heading}`, '');
+	overview.push(`${heading}:`);
 	for (const sample of [...new Set(failed.map(r => r.sample))])
 	{
 		const tests = failed.filter(r => r.sample === sample);
@@ -121,6 +124,8 @@ for (const [status, heading] of [['unexpected', 'Failed'], ['flaky', 'Flaky (pas
 			}
 		}
 		const sampleTimeouts = tests.filter(r => r.timedOut).length;
+		overview.push(`  ${sample}: ${tests.length} test${tests.length > 1 ? 's' : ''}${sampleTimeouts ? ` (⏱ ${sampleTimeouts} timed out)` : ''}` +
+			`, ${byError.size} error${byError.size > 1 ? 's' : ''} - ${cells(tests)}`);
 		lines.push(`<details><summary><b>${escape(sample)}</b>: ${tests.length} test${tests.length > 1 ? 's' : ''}` +
 			`${sampleTimeouts ? ` (⏱ ${sampleTimeouts} timed out)` : ''}, ${byError.size} different error${byError.size > 1 ? 's' : ''}` +
 			` - ${escape(cells(tests))}</summary>`, '');
@@ -142,7 +147,21 @@ if (count('unexpected') || count('flaky') || report.errors?.length)
 		'Screenshots and traces: the `mail-e2e-report` artifact of this run (unzip, then `npx playwright show-report <folder>`).');
 }
 if (logUrl && !asText) lines.push('', `[Job log](${logUrl}), with the PHP errors of the run under "Container logs".`);
-console.log(asText ? toText(lines) : lines.join('\n'));
+console.log(asText ? toText(lines) + overviewText() : lines.join('\n'));
+
+/**
+ * the text version's end: the job log opens scrolled to the end of the failed step, so the counts,
+ * a line per failed sample and the links go there, below the details
+ */
+function overviewText() : string
+{
+	if (!overview.length && !report.errors?.length) return '';
+	return ['', '', '=== Overview (details above) ===', lines[2].replace(/\*\*/g, ''), ...overview,
+		...(report.errors?.length ? ['Errors outside the tests: see above'] : []),
+		...(process.env.E2E_RUN_URL ? [`Rendered summary: ${process.env.E2E_RUN_URL}`] : []),
+		...(reportUrl ? [`Report with screenshots and traces: ${reportUrl}`] : []),
+	].join('\n');
+}
 
 /** the Markdown above as plain text: no HTML, emphasis or headings, links as "text: url", code indented */
 function toText(markdown : string[]) : string
