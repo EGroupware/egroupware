@@ -208,6 +208,41 @@ class HiddenUploadSharing extends Sharing
 		return (int)$this->share['share_writable'] == self::HIDDEN_UPLOAD;
 	}
 
+	/**
+	 * WebDAV methods allowed inside the upload directory: uploading, but no listing or reading
+	 */
+	const HIDDEN_UPLOAD_WEBDAV_METHODS = ['PUT', 'OPTIONS', 'LOCK', 'UNLOCK'];
+
+	/**
+	 * Visitors may upload into the hidden upload directory over WebDAV, but neither list nor read it:
+	 * it holds the uploads of all other visitors too
+	 *
+	 * @param string $method HTTP method of the request
+	 * @param string $path requested path inside the share, starting with "/"
+	 * @return bool
+	 */
+	protected function webdav_allowed(string $method, string $path) : bool
+	{
+		if (!$this->has_hidden_upload())
+		{
+			return parent::webdav_allowed($method, $path);
+		}
+		$method = strtoupper($method);
+		// a PROPFIND without depth limit (a missing Depth header means infinity) would list the upload directory too
+		if ($method === 'PROPFIND' && strtolower(trim($_SERVER['HTTP_DEPTH'] ?? 'infinity')) === 'infinity')
+		{
+			return false;
+		}
+		// compare case-insensitive: the VFS may resolve "/upload" to the same directory
+		$upload = strtolower(self::HIDDEN_UPLOAD_DIR);
+		$path = strtolower(rtrim($path, '/'));
+		if ($path === $upload || strpos($path, $upload.'/') === 0)
+		{
+			return in_array($method, self::HIDDEN_UPLOAD_WEBDAV_METHODS, true);
+		}
+		return parent::webdav_allowed($method, $path);
+	}
+
 	public function redo()
 	{
 		static::setup_share(true, $this->share);
