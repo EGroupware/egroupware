@@ -88,6 +88,9 @@ class Hooks
 	/**
 	 * Hook called before an account get deleted
 	 *
+	 * Deletes all shares of the account (files and entries), also when its files go to a new owner:
+	 * the links of a deleted user must not keep or regain access.
+	 *
 	 * @param array $data
 	 * @param int $data['account_id'] numerical id
 	 * @param string $data['account_lid'] account-name
@@ -97,6 +100,12 @@ class Hooks
 	{
 		if (self::LOG_LEVEL > 0) error_log(__METHOD__.'('.array2string($data).')');
 		Api\Vfs::$is_root = true;
+
+		// Shares, before the home directory is moved or removed (also removes the temp. files of download links)
+		if (!empty($data['account_id']))
+		{
+			Sharing::delete(['share_owner' => (int)$data['account_id']]);
+		}
 
 		// Home directory
 		if ($data['new_owner'] && ($new_lid = $GLOBALS['egw']->accounts->id2name($data['new_owner'])))

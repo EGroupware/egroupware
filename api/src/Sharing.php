@@ -217,7 +217,8 @@ class Sharing
 			'share_token' => $token,
 			Db\SqlFragment::raw('(share_expires IS NULL OR share_expires > '.self::$db->quote(time(), 'date').')'),
 		), __LINE__, __FILE__,false,'',Db::API_APPNAME)->fetch()) ||
-			!$GLOBALS['egw']->accounts->exists($share['share_owner']))
+			// shares of a deactivated or expired account stop serving, like its login
+			!Accounts::is_active($share['share_owner']))
 		{
 			sleep(1);
 
