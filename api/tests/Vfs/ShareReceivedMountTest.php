@@ -64,6 +64,8 @@ class ShareReceivedMountTest extends SharingBase
 		parent::tearDown();
 		if ($this->recipient_id)
 		{
+			// an open session of the deleted recipient would keep counting as a concurrent user
+			$GLOBALS['egw']->session->destroy_all($this->recipient_id, true);
 			$GLOBALS['egw']->accounts->delete($this->recipient_id);
 		}
 	}
