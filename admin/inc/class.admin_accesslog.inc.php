@@ -302,6 +302,12 @@ class admin_accesslog
 		{
 			return;
 		}
+		// no acting on a list the admin is denied to see: the sessions list for 'kill', the access log otherwise
+		if ($GLOBALS['egw']->acl->checkAdminDeny($action === 'kill' ? 'current_sessions' : 'access_log_acces', 1))
+		{
+			Api\Json\Response::get()->call('egw.message', lang('Permission denied!'), 'error');
+			return;
+		}
 		if ($all_selected)
 		{
 			$query = Api\Cache::getSession('admin', 'accesslog-'.($action === 'kill' ? 'sessions' : 'log'));
@@ -365,6 +371,12 @@ class admin_accesslog
 		{
 			case "delete":
 				$action_msg = "deleted";
+				// deleting log entries needs the right to see the access log
+				if ($GLOBALS['egw']->acl->checkAdminDeny('access_log_acces', 1))
+				{
+					$failed ++;
+					break;
+				}
 				$del_msg= $this->so->delete(array('sessionid' => $checked));
 				if ($checked && $del_msg)
 				{

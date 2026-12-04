@@ -29,6 +29,7 @@ require_once realpath(__DIR__ . '/../../api/tests/LoggedInTest.php');
  */
 class AccesslogAjaxActionTest extends LoggedInTest
 {
+
 	protected $sessionid;
 	/** @var \admin_accesslog */
 	protected $ui;
@@ -105,7 +106,11 @@ class AccesslogAjaxActionTest extends LoggedInTest
 		$this->makeLogRow();
 		$this->assertTrue($this->rowExists());
 
-		$this->ui->ajax_action($this->execId(), 'delete', [$this->sessionid]);
+		// the access log is admin-only (deny rights are checked for the admin), so act as an admin
+		$this->asAdmin(function()
+		{
+			(new \admin_accesslog())->ajax_action($this->execId(), 'delete', [$this->sessionid]);
+		});
 
 		$this->assertFalse($this->rowExists(), 'delete must really remove the row');
 		$this->assertNotNull($this->refreshCall(),
@@ -131,9 +136,12 @@ class AccesslogAjaxActionTest extends LoggedInTest
 	public function testSelectAllWithoutACachedQueryTouchesNothing()
 	{
 		$this->makeLogRow();
-		Api\Cache::unsetSession('admin', 'accesslog-log');
 
-		$this->ui->ajax_action($this->execId(), 'delete', [], true);
+		$this->asAdmin(function()
+		{
+			Api\Cache::unsetSession('admin', 'accesslog-log');
+			(new \admin_accesslog())->ajax_action($this->execId(), 'delete', [], true);
+		});
 
 		$this->assertTrue($this->rowExists(),
 			'select-all with no cached query must NOT fall back to deleting everything');
