@@ -432,8 +432,10 @@ describe('EgwFramework', () =>
 			iframe.remove();
 		});
 
-		// print() schedules the actual window.print() and the afterPrint() reset with timeouts
-		const settle = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+		// print() schedules the actual window.print() and the afterPrint() reset with the popup's
+		// own timeouts.  Wait on the popup's timer queue too: timers of two windows have no order
+		// between them, and under load Firefox ran this window's 0ms timeout before the popup's.
+		const settle = (ms = 0) => new Promise(resolve => popup.setTimeout(resolve, ms));
 
 		it('prepares the popup\'s etemplates, prints the popup once they are ready, then resets them', async() =>
 		{
