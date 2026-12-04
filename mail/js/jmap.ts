@@ -10210,35 +10210,78 @@ export class MailJmap
 			throw new JmapUserError(this.egw.lang('Unable to connect to the mail server'));
 		}
 		const shared = clickedFolderId ? MailJmap.decodeSharedMailboxId(clickedFolderId) : null;
-		let folder : string | null;
 		if (shared)
 		{
-			const client = this.clients[profileID];
-			folder = await this.findMailboxIdByRole(client, shared.accountId, which);
-			if (!folder)
-			{
-				throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
-			}
-			// deliberately NOT deleteAllMatching({selectedFolder}, 'destroy') here - that method's
-			// own resolveMailboxOwner() expects a PLAIN "user/<name>/<path>" text path (resolved by
-			// NAME via resolveSharedAccountId()), a completely different addressing scheme from
-			// decodeSharedMailboxId()'s own accountId+opaque-mailboxId encoding this method already
-			// has both halves of directly - so its own final 2 steps (queryAllIds()+destroyIds(),
-			// the same ones deleteAllMatching() itself ends with) are called straight away instead,
-			// skipping the redundant/incompatible name-based re-resolution entirely.
-			const encodedMailboxId = MailJmap.encodeSharedMailboxId(shared.accountId, token.accountId, folder);
-			const selectedFolder = profileID + '::' + encodedMailboxId;
-			const ids = await this.queryAllIds(client, shared.accountId, this.buildFilter({selectedFolder}, folder));
-			await this.destroyIds(profileID, encodedMailboxId, ids);
-			return selectedFolder;
+			return this.purgeSharedAccountFolder(profileID, token, shared.accountId, which);
 		}
-		folder = which === 'trash' ? token.trashFolder : token.junkFolder;
+		// A plain "user/<name>/..." (or "shared/<name>/...") canonical path - resolveMailboxOwner()'s
+		// OWN addressing scheme for a nested ACL-shared branch reached from WITHIN this account's
+		// own folder tree, a completely different shape from decodeSharedMailboxId()'s dedicated
+		// mail:share tree-node encoding above (ticket #128801's own follow-up, 2026-12-04: "empty
+		// trash"/"empty junk" invoked under such a branch still always purged the VIEWER's own
+		// personal trash/junk - clickedFolderId wasn't recognized as shared at all here, so it fell
+		// straight through to the token.trashFolder/junkFolder case below regardless).
+		if (clickedFolderId && isNamespaceRootName(clickedFolderId.split('/')[0]))
+		{
+			if (!token.isLocal)
+			{
+				// real-JMAP (Stalwart): resolve the owning accountId by name, same as
+				// resolveMailboxOwner()'s own "user/<name>" branch, then that account's own
+				// Trash/Junk by role - same path as the mail:share case above once accountId is known.
+				const [, ownerName] = clickedFolderId.split('/');
+				const resolvedAccountId = ownerName ? await this.resolveSharedAccountId(profileID, ownerName) : null;
+				if (!resolvedAccountId)
+				{
+					throw new JmapUserError(this.egw.lang("Folder '%1' not found", clickedFolderId));
+				}
+				return this.purgeSharedAccountFolder(profileID, token, resolvedAccountId, which);
+			}
+			// local-shim (classic IMAP/Dovecot): this is still the SAME account/connection (ACL
+			// grants access to another user's folder on the SAME IMAP session, no separate JMAP
+			// accountId involved at all) - token.trashFolder/junkFolder below only ever describes
+			// the VIEWER's own mailbox, and there is no JMAP-side equivalent of findMailboxIdByRole()
+			// for an arbitrary OTHER user on the shim. The classic ajax_emptyTrash()/ajax_emptySpam()
+			// fallback has a dedicated resolver for exactly this (Api\Mail::
+			// resolveSharedSpecialUseFolder(), by real IMAP SPECIAL-USE attribute) - throwing here
+			// routes to it the same way any other JMAP-side gap already does (handleJmapError()).
+			throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
+		}
+		const folder = which === 'trash' ? token.trashFolder : token.junkFolder;
 		if (!folder)
 		{
 			throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
 		}
 		const selectedFolder = profileID + '::' + folder;
 		await this.deleteAllMatching({selectedFolder}, 'destroy');
+		return selectedFolder;
+	}
+
+	/**
+	 * Purge (permanently destroy everything in) a DIFFERENT account's own Trash/Junk mailbox,
+	 * resolved by role (findMailboxIdByRole()) - shared by purgeFolder()'s mail:share
+	 * (decodeSharedMailboxId()) and plain "user/<name>" (resolveSharedAccountId()) cases, which only
+	 * differ in how they arrive at `accountId`.
+	 */
+	private async purgeSharedAccountFolder(profileID : string, token : JmapToken, accountId : string,
+		which : 'trash' | 'junk') : Promise<string>
+	{
+		const client = this.clients[profileID];
+		const folder = await this.findMailboxIdByRole(client, accountId, which);
+		if (!folder)
+		{
+			throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
+		}
+		// deliberately NOT deleteAllMatching({selectedFolder}, 'destroy') here - that method's own
+		// resolveMailboxOwner() expects a PLAIN "user/<name>/<path>" text path (resolved by NAME via
+		// resolveSharedAccountId()), a completely different addressing scheme from
+		// decodeSharedMailboxId()'s own accountId+opaque-mailboxId encoding this method already has
+		// both halves of directly - so its own final 2 steps (queryAllIds()+destroyIds(), the same
+		// ones deleteAllMatching() itself ends with) are called straight away instead, skipping the
+		// redundant/incompatible name-based re-resolution entirely.
+		const encodedMailboxId = MailJmap.encodeSharedMailboxId(accountId, token.accountId, folder);
+		const selectedFolder = profileID + '::' + encodedMailboxId;
+		const ids = await this.queryAllIds(client, accountId, this.buildFilter({selectedFolder}, folder));
+		await this.destroyIds(profileID, encodedMailboxId, ids);
 		return selectedFolder;
 	}
 

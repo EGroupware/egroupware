@@ -627,6 +627,77 @@ describe("MailJmap.purgeFolder() - shared account (ticket #128801)", () =>
 		assert.isTrue(threw);
 	});
 
+	/**
+	 * Follow-up found live 2026-12-04 (Birgit, pole.egroupware.org): the original fix above only
+	 * covered decodeSharedMailboxId()'s own "mail:share" tree-node encoding - a DIFFERENT, plain
+	 * "user/<name>/..." canonical path (resolveMailboxOwner()'s own addressing scheme for a nested
+	 * ACL-shared branch reached from WITHIN the viewer's own account tree, not the separate "shared
+	 * accounts" section) still fell straight through to the viewer's own trashFolder/junkFolder.
+	 */
+	it("resolves a plain 'user/<name>/...' path (real-JMAP, nested ACL-shared branch) by name, then that account's own Trash by role", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createRoleAwareClient({
+			'shared-acc' : [{id : 'mbx-shared-trash', role : 'trash'}, {id : 'mbx-shared-inbox', role : 'inbox'}],
+		});
+		(client as any).session = Promise.resolve({accounts : {'shared-acc' : {isPersonal : false, name : 'othername'}}});
+		primeToken(jmap, "1", client, {accountId : 'viewer-acc', isLocal : false, trashFolder : 'INBOX/Trash'});
+
+		const selectedFolder = await jmap.purgeFolder("1", "trash", "user/othername/SomeSubfolder");
+
+		assert.equal(captured.mailboxGetAccountId, 'shared-acc', "must resolve the owner's accountId by NAME, not use the viewer's own");
+		assert.equal(captured.emailQueryAccountId, 'shared-acc');
+		assert.equal(selectedFolder, '1::' + sharedFolderId('shared-acc', 'mbx-shared-trash'));
+	});
+
+	it("throws (never silently falls back to the viewer's own, now-resolvable trashFolder) when the plain-path owner no longer matches any shared account", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client} = createRoleAwareClient({});
+		(client as any).session = Promise.resolve({accounts : {}});
+		primeToken(jmap, "1", client, {accountId : 'viewer-acc', isLocal : false, trashFolder : 'INBOX/Trash'});
+		// the viewer's own trashFolder WOULD resolve cleanly (unlike the earlier, under-specified
+		// fixture) - proves the throw comes from the "owner not found" check itself, not merely
+		// from an incidental fixture gap
+		seedMailboxId(jmap, "1", "INBOX/Trash", "mbx-viewer-trash");
+
+		let threw = false;
+		try
+		{
+			await jmap.purgeFolder("1", "trash", "user/revoked/Whatever");
+		}
+		catch (e)
+		{
+			threw = true;
+			assert.instanceOf(e, JmapUserError);
+		}
+		assert.isTrue(threw);
+	});
+
+	it("throws for a local-shim (classic IMAP) account's plain 'user/<name>/...' branch, instead of silently purging the viewer's own already-resolvable trashFolder", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createFakeClient({emailQuery : () => ({ids : ["a"], total : 1})});
+		primeToken(jmap, "1", client, {isLocal : true, trashFolder : "INBOX/Trash"});
+		// the viewer's own trashFolder WOULD resolve and purge cleanly here - without the fix,
+		// purgeFolder() silently did exactly that instead of routing to the classic PHP fallback
+		seedMailboxId(jmap, "1", "INBOX/Trash", "mbx-viewer-trash");
+
+		let threw = false;
+		try
+		{
+			await jmap.purgeFolder("1", "trash", "user/othername/Spam");
+		}
+		catch (e)
+		{
+			threw = true;
+			assert.instanceOf(e, JmapUserError);
+		}
+		assert.isTrue(threw, "must never silently purge the viewer's own trash for a local-shim shared branch - " +
+			"there is no JMAP-side equivalent of findMailboxIdByRole() for the shim, this must fall back to PHP");
+		assert.isEmpty(captured.emailSet, "must not have destroyed anything in the viewer's own trash");
+	});
+
 	it("a non-shared (viewer's own) clicked folder id behaves exactly as before - unaffected", async() =>
 	{
 		const jmap = new MailJmap(createFakeApp());
