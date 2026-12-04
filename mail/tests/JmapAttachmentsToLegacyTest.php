@@ -117,6 +117,41 @@ class JmapAttachmentsToLegacyTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * Ticket #129301: a forward-as-attachment's message/rfc822 part with no Content-Disposition
+	 * filename of its own (common - many MUAs rely on the Subject for display instead) must fall
+	 * back to the same "forwarded message" label Api\Mail::attachmentName() already uses for the
+	 * classic path, not the generic "Unknown_PartN" placeholder (which showed live as literally
+	 * "Unknown_Part2.eml" for a local-shim account).
+	 */
+	public function testNamelessForwardedMessagePartGetsForwardedMessageFallbackName()
+	{
+		$legacy = $this->call([
+			['partId' => '2', 'blobId' => null, 'size' => 15013524, 'name' => null,
+				'type' => 'message/rfc822', 'cid' => null, 'disposition' => 'attachment'],
+		], false);
+
+		$this->assertCount(1, $legacy);
+		$this->assertSame(lang('forwarded message').'.eml', $legacy[0]['name'],
+			'must mirror Api\Mail::attachmentName()\'s own message/rfc822 special case, not the '.
+			'generic "unknown_PartN" fallback used for every other nameless part');
+	}
+
+	/**
+	 * Unchanged existing behaviour: a nameless part that is NOT a forwarded message still gets the
+	 * generic "Unknown_PartN" placeholder.
+	 */
+	public function testNamelessNonMessagePartKeepsGenericUnknownPartFallback()
+	{
+		$legacy = $this->call([
+			['partId' => '3', 'blobId' => null, 'size' => 100, 'name' => null,
+				'type' => 'application/octet-stream', 'cid' => null, 'disposition' => 'attachment'],
+		], false);
+
+		$this->assertCount(1, $legacy);
+		$this->assertSame(lang('unknown').'_Part3.bin', $legacy[0]['name']);
+	}
+
+	/**
 	 * PGP/MIME multipart/encrypted's RFC 3156 §4 control part ("Version: 1") plus its very next
 	 * sibling (the ciphertext) are both a structural marker, never a real user attachment -
 	 * Mailvelope decrypts the ciphertext client-side (see mailvelopeDisplay(), mail/js/app.ts).

@@ -742,9 +742,14 @@ class AttachmentJmap
 			$name = $attachment['name'] ?: '';
 			if ($name === '')
 			{
+				// mirror Api\Mail::attachmentName()'s own message/rfc822 special-case default,
+				// instead of the generic "Unknown_PartN" fallback, for a forwarded message with no
+				// attachment filename of its own (ticket #129301 - common: many MUAs rely on the
+				// Subject for display instead, not an explicit Content-Disposition filename)
 				$ext = Api\MimeMagic::mime2ext($attachment['type'] ?? 'application/octet-stream');
 				$name = (!empty($attachment['cid']) ? trim($attachment['cid'], '<>') :
-					lang('unknown').'_Part'.$attachment['partId']).($ext ? '.'.$ext : '');
+					(($attachment['type'] ?? '') === 'message/rfc822' ? lang('forwarded message') :
+						lang('unknown').'_Part'.$attachment['partId'])).($ext ? '.'.$ext : '');
 			}
 			$legacy[] = [
 				'partID' => $attachment['partId'],
