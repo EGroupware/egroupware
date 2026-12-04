@@ -2220,7 +2220,13 @@ export class MailCompose
 		};
 		this.sourceMessagesToFlag = {rowIds: [sourceId], forwarded: isForward};
 
+		// the files of a winmail.dat get carried forward instead of it, unpacked by the server while
+		// the identity is selected, and resolved before the compose shows its subject, as the
+		// attachments of a forward without a winmail.dat are
+		const attachmentsPromise = (mode === 'reply_attachments' || isForward) && context.attachments.length ?
+			this.app.jmap.unpackTnefAttachments(sourceId, context.attachments) : Promise.resolve([] as JmapAttachment[]);
 		const identities = await this.selectIdentityForRecipients(context);
+		const attachments = await attachmentsPromise;
 
 		let subject : string;
 		if (isForward)
@@ -2310,9 +2316,9 @@ export class MailCompose
 		const quoted = this.app.jmap.quoteOriginalMessage(context, isHtml);
 		await this.applySignatureForCurrentIdentity(quoted, this.isReplyCompose);
 
-		if ((mode === 'reply_attachments' || isForward) && context.attachments.length)
+		if (attachments.length)
 		{
-			this.carryForwardAttachments(context.attachments, context.profileID);
+			this.carryForwardAttachments(attachments, context.profileID);
 		}
 	}
 
