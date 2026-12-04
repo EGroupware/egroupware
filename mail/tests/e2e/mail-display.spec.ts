@@ -285,7 +285,11 @@ async function checkAttachments(page : Page, area : Locator, mail : MailExpect, 
 		{
 			// open the attached message by clicking its name, like a user does
 			await area.hover();
-			const [popup] = await Promise.all([page.context().waitForEvent('page'),
+			const [popup] = await Promise.all([
+				page.context().waitForEvent('page', {timeout: 30_000}).catch(() =>
+				{
+					throw new Error(`clicking the attached message "${attachment.name}" did not open it within 30s`);
+				}),
 				row.locator('et2-description-expose').click({force: true})]);
 			await test.step(`attached message "${attachment.name}"`, () => checkPopupPage(popup, attachment.message!, strictClick, depth + 1));
 			await popup.close({runBeforeUnload: false});
@@ -760,13 +764,23 @@ function actionPaths(depth : number) : Action[][]
 	return [...ACTIONS.map(a => [a]), ...shorter.filter(p => p.length === depth - 1).flatMap(p => ACTIONS.map(a => [...p, a]))];
 }
 
+/**
+ * extra time a mail's checks take beyond a small one's: every attachment is downloaded and every
+ * attached message opened, with its own attachments - a big forward chain takes minutes
+ */
+function extraTime(mail : MailExpect) : number
+{
+	return (mail.attachments ?? []).reduce((ms, a) => ms + 5_000 + (a.message ? 20_000 + extraTime(a.message) : 0), 0);
+}
+
 for (const sample of samples)
 {
+	const extra = extraTime(sample);
 	test.describe(sample.name, () =>
 	{
 		test('preview', async({mail, protocol}) =>
 		{
-			test.setTimeout(120_000);
+			test.setTimeout(120_000 + extra);
 			markKnownFailure(sample, protocol, 'preview');
 			await selectMessage(mail, sample.subject);
 			await checkPreview(mail, sample, true);
@@ -774,7 +788,7 @@ for (const sample of samples)
 
 		test('popup', async({mail, protocol}) =>
 		{
-			test.setTimeout(120_000);
+			test.setTimeout(120_000 + extra);
 			markKnownFailure(sample, protocol, 'popup');
 			await selectMessage(mail, sample.subject);
 			await checkPopup(mail, sample, true);
@@ -792,7 +806,8 @@ for (const sample of samples)
 			const title = path.join(' > ');
 			test(title, async({mail, protocol}) =>
 			{
-				test.setTimeout(30_000 + 75_000 * path.length);
+				// each level checks compose and the received mail in preview and popup
+				test.setTimeout(30_000 + (75_000 + 3 * extra) * path.length);
 				markKnownFailure(sample, protocol, title);
 				const tag = ` [e2e ${randomBytes(3).toString('hex')}]`;
 				let current : MailExpect = sample;

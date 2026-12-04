@@ -23,7 +23,8 @@
  *
  *  - "body.contains": text a user must see; "body.notContains": text that must NOT show up
  *    (eg. the plain-text alternative, raw base64, a winmail.dat placeholder)
- *  - "body.inlineImages": number of images that must load inside the body
+ *  - "body.inlineImages": number of images that must load inside the body (each <img> of an
+ *    embedded image counts, the same image shown twice counts twice; external ones are blocked)
  *  - "from", "to", "cc", "bcc": "Name <address>" or "address"; "date": the Date header in UTC
  *  - "attachments": remove parts users should not see as attachments, check the MIME types of
  *    files from a winmail.dat (guessed from their extension, if the archive does not say)
@@ -105,6 +106,19 @@ function file(name : string, type : string | undefined, data : Buffer)
 	};
 }
 
+/**
+ * how many images load in the HTML body: every <img> showing an embedded part (cid:, which can be
+ * the same part many times, eg. a signature's icons) or a data: URL - not external ones, blocked
+ */
+function bodyImages(email : Awaited<ReturnType<typeof PostalMime.parse>>) : number
+{
+	const cid = (id : string) => id.replace(/^<|>$/g, '').toLowerCase();
+	const parts = new Set(email.attachments.filter(a => a.contentId && a.mimeType.startsWith('image/')).map(a => cid(a.contentId!)));
+	return [...(email.html ?? '').matchAll(/<img\b[^>]*?\ssrc\s*=\s*(["']?)([^"'\s>]+)\1/gi)]
+		.filter(([, , src]) => /^data:image\//i.test(src) || /^cid:/i.test(src) && parts.has(cid(decodeURIComponent(src.slice(4)))))
+		.length;
+}
+
 /** what a correct display of the message shows, the format of a sample's .json */
 async function expectation(raw : Buffer, notes : string[]) : Promise<Record<string, unknown>>
 {
@@ -143,7 +157,7 @@ async function expectation(raw : Buffer, notes : string[]) : Promise<Record<stri
 		...Object.fromEntries((['from', 'to', 'cc', 'bcc'] as const)
 			.map(h => [h, addresses(email[h])]).filter(([, list]) => list.length)),
 		...(date && !isNaN(date.getTime()) ? {date: date.toISOString().replace(/\.\d{3}Z$/, 'Z')} : {}),
-		body: {contains: bodyLines(email), notContains: [], inlineImages},
+		body: {contains: bodyLines(email), notContains: [], inlineImages: email.html ? bodyImages(email) : inlineImages},
 		attachments,
 	};
 }
