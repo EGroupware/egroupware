@@ -12,6 +12,9 @@
  *
  * The workflow passes E2E_REPORT_URL (the uploaded HTML report) and E2E_LOG_URL (the job log) to
  * link them at the end.
+ *
+ * With --text it writes the same as plain text for the job log, starting with a link to the run's
+ * page (E2E_RUN_URL), where the Markdown version is shown.
  */
 import {existsSync, readFileSync} from 'node:fs';
 
@@ -32,7 +35,9 @@ interface Row
 	errors : string[];
 }
 
-const file = process.argv[2];
+const args = process.argv.slice(2);
+const asText = args.includes('--text');
+const file = args.find(a => a !== '--text');
 if (!file || !existsSync(file))
 {
 	console.log('### Mail end-to-end functional testing\n\nNo test results: the run stopped before the tests, see the log.');
@@ -136,5 +141,25 @@ if (count('unexpected') || count('flaky') || report.errors?.length)
 		`**[Download the report](${reportUrl})** with screenshots and a trace per failed test: unzip it, then \`npx playwright show-report <folder>\`.` :
 		'Screenshots and traces: the `mail-e2e-report` artifact of this run (unzip, then `npx playwright show-report <folder>`).');
 }
-if (logUrl) lines.push('', `[Job log](${logUrl}), with the PHP errors of the run under "Container logs".`);
-console.log(lines.join('\n'));
+if (logUrl && !asText) lines.push('', `[Job log](${logUrl}), with the PHP errors of the run under "Container logs".`);
+console.log(asText ? toText(lines) : lines.join('\n'));
+
+/** the Markdown above as plain text: no HTML, emphasis or headings, links as "text: url", code indented */
+function toText(markdown : string[]) : string
+{
+	const text : string[] = [];
+	if (process.env.E2E_RUN_URL) text.push(`The same, rendered: ${process.env.E2E_RUN_URL}`, '');
+	let code = false;
+	for (const line of markdown)
+	{
+		if (line.startsWith('```')) { code = !code; continue; }
+		if (code) { text.push('    ' + line); continue; }
+		text.push(line
+			.replace(/<\/?(details|summary|b)>/g, '')
+			.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1: $2')
+			.replace(/\*\*/g, '')
+			.replace(/^#+ /, '')
+			.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+	}
+	return text.join('\n').replace(/\n{3,}/g, '\n\n');
+}

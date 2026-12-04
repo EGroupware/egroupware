@@ -102,30 +102,44 @@ jobs:
       - name: Provision mail server and test users
         run: sources/mail/tests/e2e/ci.sh stalwart users seed
 
+      # Failed tests do not fail this step but the Summary step below, so the job's "Details" link
+      # (always the job log, it can not point anywhere else) opens on the failures grouped by
+      # sample, not on Playwright's raw output
       - name: Run Playwright
+        id: test
+        continue-on-error: true
         run: sources/mail/tests/e2e/ci.sh test
 
       - name: Container logs
-        if: failure()
+        if: failure() || steps.test.outcome == 'failure'
         run: sources/mail/tests/e2e/ci.sh logs
 
       # the HTML report holds the traces and screenshots of the failed tests itself
       - name: Upload report, traces and screenshots
         id: report
-        if: failure()
+        if: failure() || steps.test.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: mail-e2e-report
           path: sources/test-results/mail-e2e-report
           retention-days: 7
 
-      # failed and flaky tests with their errors on the run's page, linking the report above
+      # failed and flaky tests with their errors on the run's page, linking the report above, and
+      # the same as text in this step's log, which is what the job's "Details" link opens on a failure
       - name: Summary
         if: always()
         env:
           E2E_REPORT_URL: ${{ steps.report.outputs.artifact-url }}
           E2E_LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/job/${{ job.check_run_id }}
-        run: node --no-warnings sources/mail/tests/e2e/summary.mts sources/test-results/mail-e2e.json >> "$GITHUB_STEP_SUMMARY"
+          E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          summary=sources/mail/tests/e2e/summary.mts results=sources/test-results/mail-e2e.json
+          node --no-warnings "$summary" "$results" >> "$GITHUB_STEP_SUMMARY"
+          node --no-warnings "$summary" --text "$results"
+          if [ "${{ steps.test.outcome }}" = failure ]; then
+            echo "::error::Mail end-to-end tests failed, see the summary: $E2E_RUN_URL"
+            exit 1
+          fi
 
       - name: Tear down
         if: always()
