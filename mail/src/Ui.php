@@ -2602,6 +2602,19 @@ class Ui
 
 
 	/**
+	 * Unpack a winmail.dat into its files, uploaded as blobs, for a forward to attach them instead
+	 * of the winmail.dat - see AttachmentJmap::unpackWinmailToBlobs()
+	 *
+	 * @param string $_rowid
+	 * @param string $_blobId the winmail.dat attachment's own blobId
+	 * @return void {array[]|null} blobId, name, type and size of each file, null if not unpackable
+	 */
+	function ajax_unpackWinmailToBlobs($_rowid, $_blobId)
+	{
+		Api\Json\Response::get()->data(AttachmentJmap::unpackWinmailToBlobs((string)$_rowid, (string)$_blobId));
+	}
+
+	/**
 	 * Fetch the attachmentsBlock for a single row on demand
 	 *
 	 * Rows fetched via client-side JMAP (see mail/js/jmap.ts and mail/src/JmapShim.php) only
