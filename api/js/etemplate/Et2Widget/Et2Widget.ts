@@ -1127,7 +1127,12 @@ const Et2WidgetMixin = <T extends Constructor>(superClass : T) =>
 			transformAttributes(this, this.getArrayMgr("content"), attrs);
 
 			// Add in additional modifications
-			const mods = this.getArrayMgr("modifications")?.getPerspectiveData().owner == this ?
+			// A template with a content attribute owns the namespace it was given, so that namespace holds the
+			// modifications of its *children*, keyed by their ids - never attributes of the template itself.
+			// Applying them would e.g. set the template's id from a child with id="id" ("[object Object]").
+			const ownsContentNamespace = typeof (<any>this).content === "string" && !!(<any>this).content;
+			const mods = ownsContentNamespace ? undefined :
+						 this.getArrayMgr("modifications")?.getPerspectiveData().owner == this ?
 						 this.getArrayMgr("modifications")?.data :
 						 this.getArrayMgr("modifications")?.getEntry(this.id);
 			if(this.id && mods)
