@@ -1,0 +1,34 @@
+{
+	"description": "several To, Cc and Bcc, RFC 2047 subject and sender name: address display and Reply All recipients",
+	"subject": "E2E Adressen: Grüße an alle",
+	"from": [
+		"Jürgen Absender <juergen@example.net>"
+	],
+	"to": [
+		"e2email@example.org",
+		"Dave Kollege <dave@example.net>"
+	],
+	"cc": [
+		"Erin Copy <erin@example.net>"
+	],
+	"bcc": [
+		"Frank Blind <frank@example.net>"
+	],
+	"date": "2026-11-04T13:00:00Z",
+	"body": {
+		"contains": [
+			"bitte den Bericht prüfen."
+		]
+	},
+	"attachments": [
+		{
+			"name": "bericht.txt",
+			"type": "text/plain",
+			"size": 16,
+			"download": {
+				"filename": "bericht.txt",
+				"sha256": "f2848bb05994728ea956e862b301a4ab201da450cc37bed9449bd65fc6b7667d"
+			}
+		}
+	]
+}

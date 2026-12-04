@@ -1,0 +1,33 @@
+{
+	"description": "multipart/alternative with an HTML part that shows a cid: image (multipart/related), plus a CSV attachment with an RFC 2231 encoded non-ASCII filename",
+	"subject": "E2E HTML with inline image and umlaut attachment",
+	"from": [
+		"Bob Sender <bob@example.com>"
+	],
+	"to": [
+		"e2email@example.org"
+	],
+	"date": "2026-11-02T10:30:00Z",
+	"body": {
+		"contains": [
+			"Grüße aus dem",
+			"HTML-Teil"
+		],
+		"notContains": [
+			"Plain alternative"
+		],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "Prüfbericht Änderungen.csv",
+			"type": "text/csv",
+			"size": 30,
+			"download": {
+				"filename": "Prüfbericht Änderungen.csv",
+				"sha256": "07b6e35a6c4f5078af9bd6e6628677080be2e7d325797b0bf04af6a9efdd0ec8"
+			}
+		}
+	],
+	"knownFailures": {}
+}

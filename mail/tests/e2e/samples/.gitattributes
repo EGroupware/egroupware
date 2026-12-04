@@ -1,0 +1,2 @@
+# sample emails are stored byte for byte: they are what gets imported into the mail server
+*.eml -text

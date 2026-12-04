@@ -1,0 +1,54 @@
+From: Bob Sender <bob@example.com>
+To: e2email@example.org
+Subject: E2E HTML with inline image and umlaut attachment
+Date: Mon, 02 Nov 2026 10:30:00 +0000
+Message-ID: <e2e-html-inline@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============1604209431076255856=="
+
+--===============1604209431076255856==
+Content-Type: multipart/alternative;
+ boundary="===============6111400467132268237=="
+
+--===============6111400467132268237==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Plain alternative: the logo is shown inline in the HTML part.
+
+--===============6111400467132268237==
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============3114737584095354154=="
+
+--===============3114737584095354154==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Gr=C3=BC=C3=9Fe aus dem <b>HTML-Teil</b>.</p><p><img src=3D"ci=
+d:logo@e2e" alt=3D"E2E logo"></p></body></html>
+
+--===============3114737584095354154==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="logo.png"
+Content-ID: <logo@e2e>
+MIME-Version: 1.0
+
+iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGM4ISdHEmIY1TCqYfhq
+AADkYgQQ60fIxgAAAABJRU5ErkJggg==
+
+--===============3114737584095354154==--
+
+--===============6111400467132268237==--
+
+--===============1604209431076255856==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename*=utf-8''Pr%C3%BCfbericht%20%C3%84nderungen.csv
+MIME-Version: 1.0
+
+WmVpbGUgMTtaZWlsZSAyCsOEcGZlbDtCaXJuZW4K
+
+--===============1604209431076255856==--

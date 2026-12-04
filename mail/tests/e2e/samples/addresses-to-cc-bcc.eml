@@ -1,0 +1,24 @@
+From: =?utf-8?B?SsO8cmdlbiBBYnNlbmRlcg==?= <juergen@example.net>
+To: e2email@example.org, Dave Kollege <dave@example.net>
+Cc: Erin Copy <erin@example.net>
+Bcc: Frank Blind <frank@example.net>
+Subject: =?utf-8?B?RTJFIEFkcmVzc2VuOiBHcsO8w59lIGFuIGFsbGU=?=
+Date: Wed, 04 Nov 2026 14:00:00 +0100
+Message-ID: <e2e-addresses@example.net>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="e2e-addresses"
+
+--e2e-addresses
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+SGFsbG8genVzYW1tZW4sCmJpdHRlIGRlbiBCZXJpY2h0IHByw7xmZW4uCg==
+
+--e2e-addresses
+Content-Type: text/plain; name="bericht.txt"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="bericht.txt"
+
+WmVpbGUgMQpaZWlsZSAyCg==
+
+--e2e-addresses--

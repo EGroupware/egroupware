@@ -1,0 +1,56 @@
+# Mail end-to-end tests: layered on top of docker-compose.yml + docker-compose.ci.yml
+#
+# Adds a Stalwart mail server and a Playwright container, and replaces nginx's config with one that
+# serves the checked-out sources (not the image's baked-in /usr/share/egroupware) and proxies
+# Stalwart's JMAP endpoints under the same origin - the browser talks to Stalwart directly for
+# JMAP accounts, and Stalwart sends no CORS headers, so it has to be same-origin, as in production.
+#
+# Everything here is addressed by service name from inside the compose network: the browser in the
+# playwright container and PHP in the egroupware container both see EGroupware as http://nginx and
+# Stalwart's JMAP as http://nginx/jmap, so the URLs EGroupware hands the browser work for both.
+#
+# Driven by mail/tests/e2e/ci.sh, see there.
+
+services:
+  egroupware:
+    volumes:
+      - ${EGW_CI_ROOT}/doc/docker/ci/php-mail-e2e.ini:/usr/local/etc/php/conf.d/zz-mail-e2e.ini:ro
+
+  nginx:
+    container_name: egwci-nginx
+    ports: !reset []
+    volumes:
+      - ${EGW_CI_ROOT}:/var/www:ro
+      - ${EGW_CI_ROOT}/doc/docker/ci/nginx-mail-e2e.conf:/etc/nginx/conf.d/default.conf:ro
+
+  stalwart:
+    # pinned: EGroupware relies on Stalwart's JMAP management API (x:Account/set etc.), which
+    # changes between releases - upgrade deliberately
+    image: stalwartlabs/stalwart:v1.2.2
+    container_name: egwci-stalwart
+    restart: "no"
+    environment:
+      # fixed admin for this throwaway CI instance only - see mail/tests/e2e/ci.sh
+      - STALWART_RECOVERY_ADMIN=admin:${STALWART_ADMIN_PASSWORD:?set STALWART_ADMIN_PASSWORD}
+      # base URL Stalwart puts into its JMAP session (apiUrl, downloadUrl, ...): proxied by nginx
+      - STALWART_PUBLIC_URL=http://nginx
+    volumes:
+      # an existing config file skips Stalwart's interactive bootstrap/setup mode
+      - ${EGW_CI_ROOT}/doc/docker/ci/stalwart-config.json:/etc/stalwart/config.json:ro
+
+  playwright:
+    # must match the "playwright" version in package-lock.json, the browsers are baked in
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    container_name: egwci-playwright
+    restart: "no"
+    profiles: [ e2e ]
+    working_dir: /work
+    environment:
+      - E2E_BASE_URL=http://nginx/egroupware/
+      - E2E_USER
+      - E2E_PASSWORD
+      - CI
+    volumes:
+      - ${EGW_CI_ROOT}:/work
+      # node_modules may be a symlink in a local worktree, which would not resolve in here
+      - ${EGW_CI_NODE_MODULES:-${EGW_CI_ROOT}/node_modules}:/work/node_modules:ro

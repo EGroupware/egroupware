@@ -1,0 +1,36 @@
+{
+	"description": "Outlook TNEF (winmail.dat) with two files: they must show as two attachments, winmail.dat never",
+	"subject": "E2E Outlook winmail.dat with two files",
+	"from": [
+		"Olivia Outlook <olivia@example.com>"
+	],
+	"to": [
+		"e2email@example.org"
+	],
+	"date": "2026-11-03T08:15:00Z",
+	"body": {
+		"contains": [
+			"The files are in the winmail.dat Outlook sent along."
+		]
+	},
+	"attachments": [
+		{
+			"name": "notes.txt",
+			"type": "text/plain",
+			"size": 36,
+			"download": {
+				"filename": "notes.txt",
+				"sha256": "c8af8d614fa82c6fd048878e7bc03538b069532ba3adc51f9a1615021b899351"
+			}
+		},
+		{
+			"name": "order.csv",
+			"type": "text/csv",
+			"size": 30,
+			"download": {
+				"filename": "order.csv",
+				"sha256": "27385e749d992c042d3694e93aaf7f216b86aa3f68d60485eae1f56edc2081f8"
+			}
+		}
+	]
+}

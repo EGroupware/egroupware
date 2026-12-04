@@ -1,0 +1,30 @@
+{
+	"description": "Plain-text body with one PDF attachment",
+	"subject": "E2E plain text with PDF attachment",
+	"from": [
+		"Alice Sender <alice@example.com>"
+	],
+	"to": [
+		"e2email@example.org"
+	],
+	"date": "2026-11-02T09:30:00Z",
+	"body": {
+		"contains": [
+			"please find the quarterly report attached"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "quarterly-report.pdf",
+			"type": "application/pdf",
+			"size": 125,
+			"download": {
+				"filename": "quarterly-report.pdf",
+				"sha256": "79370862c6cb54e96ed3125464c11e4ce3e8b08fb5048723695b6b9e9728d701"
+			}
+		}
+	],
+	"knownFailures": {}
+}

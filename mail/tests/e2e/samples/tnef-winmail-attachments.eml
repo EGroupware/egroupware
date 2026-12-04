@@ -1,0 +1,26 @@
+From: Olivia Outlook <olivia@example.com>
+To: e2email@example.org
+Subject: E2E Outlook winmail.dat with two files
+Date: Tue, 03 Nov 2026 08:15:00 +0000
+Message-ID: <e2e-tnef@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="e2e-tnef-outer"
+
+--e2e-tnef-outer
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+VGhlIGZpbGVzIGFyZSBpbiB0aGUgd2lubWFpbC5kYXQgT3V0bG9vayBzZW50IGFsb25nLgo=
+
+--e2e-tnef-outer
+Content-Type: application/ms-tnef; name="winmail.dat"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="winmail.dat"
+
+eJ8+IgEAAQaQCAAEAAAAAAABAAEAAQeQBgAIAAAA5AQAAAAAAADoAAEIgAcAGAAAAElQTS5NaWNy
+b3NvZnQgTWFpbC5Ob3RlADEIAgKQBgAOAAAAAQD/////AAAAAAAAAAD9AwIQgAEACgAAAG5vdGVz
+LnR4dAC3AwIPgAYAJAAAAE1lZXRpbmcgbm90ZXMNCkFjdGlvbiBpdGVtczogbm9uZS4NChgMAgKQ
+BgAOAAAAAQD/////AAAAAAAAAAD9AwIQgAEACgAAAG9yZGVyLmNzdgCWAwIPgAYAHgAAAEFydGlr
+ZWw7TWVuZ2UNClNjaHJhdWJlbjsxMDANCogJ
+
+--e2e-tnef-outer--

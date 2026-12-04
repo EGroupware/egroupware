@@ -101,3 +101,7 @@ timesheet/js/app.js
 # PHP session files from the doc docker stack
 /doc/docker/sessions/
 /.vfs-test-mounts/
+# mail end-to-end tests (mail/tests/e2e/ci.sh): install data, run state incl. generated passwords, results
+/doc/docker/data/
+/doc/docker/mail-e2e.env
+/test-results/

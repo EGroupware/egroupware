@@ -54,6 +54,7 @@
     "markdown-it-mark": "^3.0.1",
     "markdown-it-replace-it": "^1.0.0",
     "ora": "^7.0.1",
+    "postal-mime": "^4.2.1",
     "prettier": "^3.0.3",
     "prismjs": "^1.29.0",
     "rollup": "^4.68.7",
