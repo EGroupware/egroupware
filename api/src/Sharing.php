@@ -659,11 +659,52 @@ class Sharing
 			}
 			Vfs::clearstatcache();
 
+			if (!$this->webdav_allowed($_SERVER['REQUEST_METHOD'] ?? 'GET', static::request_path()))
+			{
+				http_response_code(403);
+				return;
+			}
 			$webdav_server = new Vfs\WebDAV();
 			$webdav_server->ServeRequest('/');
 			return;
 		}
 		return $this->get_ui();
+	}
+
+	/**
+	 * Check if this share allows the current WebDAV request, see ServeRequest()
+	 *
+	 * @param string $method HTTP method of the request
+	 * @param string $path requested path inside the share, starting with "/"
+	 * @return bool false: the request is answered with 403 Forbidden
+	 */
+	protected function webdav_allowed(string $method, string $path) : bool
+	{
+		return true;
+	}
+
+	/**
+	 * Path inside the share the current request is for: the request path after the token, url-decoded
+	 *
+	 * @return string starting with "/", "/" for the share root
+	 */
+	protected static function request_path() : string
+	{
+		$path_info = $_SERVER['REQUEST_URI'] ?? '';
+		$matches = null;
+		if (preg_match('|^https?://[^/]+(/.*)$|', $path_info, $matches))
+		{
+			$path_info = $matches[1];
+		}
+		$path_info = (string)parse_url($path_info, PHP_URL_PATH);
+		if (strpos($path_info, $_SERVER['SCRIPT_NAME']) === 0)
+		{
+			$path_info = substr($path_info, strlen($_SERVER['SCRIPT_NAME']));
+		}
+		// remove the token
+		$path = preg_replace('|^/[^/]*|', '', urldecode($path_info));
+
+		return '/'.ltrim(preg_replace('|/{2,}|', '/', $path), '/');
 	}
 
 	/**
