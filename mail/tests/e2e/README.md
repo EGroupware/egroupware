@@ -37,6 +37,9 @@ removed what triggers the bug: add it again (`--force`) keeping that part unchan
 `--keep-subject`, `--keep-body`, `--keep-attachments` or `--unchanged`, and check by hand that what
 you keep holds nothing personal.
 
+An email is only added once: each sample records a hash of the email it was made from, and adding
+the same email again stops with the sample's name. `--force` replaces that sample instead.
+
 **Review the draft**: it becomes the definition of "displayed correctly" (see the top of
 `add-sample.mts` for every field). It is drafted with
 [postal-mime](https://www.npmjs.com/package/postal-mime) and its own TNEF reader (`tnef.mts`), on

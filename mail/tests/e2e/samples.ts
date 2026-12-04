@@ -45,6 +45,8 @@ export interface Sample extends MailExpect
 {
 	name : string;
 	description : string;
+	/** "sha256:<hex>" of the email the sample was made from, before anonymising: add-sample.mts adds an email only once */
+	original? : string;
 	/**
 	 * "<protocol>/<test>" => reason: broken today, expected to fail until fixed
 	 *

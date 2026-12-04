@@ -35,10 +35,16 @@
  * that part unchanged (--keep-subject, --keep-body, --keep-attachments, or --unchanged for all of
  * it) - and check by hand that what you keep holds nothing personal. The test of a new sample has
  * to fail, that is why it was added: if it passes once anonymised, the trigger was anonymised away,
- * add it again keeping more (--force overwrites an existing sample).
+ * add it again keeping more, with --force.
+ *
+ * The same email is only added once: the draft records the SHA-256 of the original message (before
+ * anonymising, it can not be turned back into the message) as "original", and adding an email
+ * again stops, naming the sample it already is. With --force it replaces that sample instead (or
+ * the one named), eg. to keep more of it; the review of the .json starts over then. --force never
+ * makes a made-up name replace a different sample.
  */
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {basename, dirname, extname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import PostalMime from 'postal-mime';
@@ -210,6 +216,24 @@ async function main()
 	}
 	const notes : string[] = [];
 	let raw = readFileSync(source);
+	// the same email exported twice may differ in its line ends
+	const original = 'sha256:' + createHash('sha256').update(raw.toString('latin1').replace(/\r\n/g, '\n')).digest('hex');
+	const duplicate = (existsSync(SAMPLES) ? readdirSync(SAMPLES) : []).filter(f => f.endsWith('.json'))
+		.find(f => JSON.parse(readFileSync(join(SAMPLES, f), 'utf-8')).original === original)?.replace(/\.json$/, '');
+	if (duplicate && !flags.has('--force'))
+	{
+		console.error(`This email is already sample "${duplicate}", use --force to replace it (eg. to keep more of it)`);
+		process.exit(1);
+	}
+	if (duplicate && !name)
+	{
+		name = duplicate;
+		notes.push(`replaced sample "${duplicate}", made from the same email`);
+	}
+	else if (duplicate && name !== duplicate)
+	{
+		notes.push(`sample "${duplicate}" is made from the same email: remove it, if this one replaces it`);
+	}
 	if (!flags.has('--unchanged'))
 	{
 		const anonymiser = new Anonymiser({keepSubject: flags.has('--keep-subject'), keepBody: flags.has('--keep-body'),
@@ -225,12 +249,14 @@ async function main()
 	}
 	if (!name)
 	{
-		for (let length = 4; !name || exists(name) && !flags.has('--force'); length += 2) name = await structureName(raw, length);
+		// never a made-up name that is taken, not even with --force: that would replace a different sample
+		for (let length = 4; !name || exists(name); length += 2) name = await structureName(raw, length);
 		notes.push(`named after its structure, rename both files to say what is suspect about it if you like`);
 	}
 	const eml = join(SAMPLES, `${name}.eml`), spec = join(SAMPLES, `${name}.json`);
 	const draft = {
 		description: `TODO: what is suspect about this message`,
+		original,
 		...await expectation(raw, notes),
 		knownFailures: {},
 	};
