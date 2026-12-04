@@ -6683,6 +6683,7 @@ class Mail
 				//error_log(__METHOD__.__LINE__.array2string($myTnef->getParts()));
 				// Note: MimeId starts with 0, almost always, we cannot use that as winmail_id
 				// we need to build Something that meets the needs
+				$unpacked = array();
 				if ($myTnef)
 				{
 					foreach($myTnef->getParts() as $mime_id => $part)
@@ -6705,14 +6706,51 @@ class Mail
 							$attachment['name'] = (!empty($attachment['cid']) ? $attachment['cid'] : lang("unknown").'_Uid'.$_uid.'_Part'.$mime_id).
 								'.'.MimeMagic::mime2ext($attachment['mimeType']);
 						}
-						$attachments[] = $attachment;
+						$unpacked[] = $attachment;
 					}
 				}
-				if ($tnefResolved===false) $attachments[]=$tnp;
+				if ($tnefResolved===false)
+				{
+					$attachments[]=$tnp;
+				}
+				else
+				{
+					array_push($attachments, ...self::dropTnefRtfBody($unpacked));
+				}
 			}
 		}
 		//error_log(__METHOD__.__LINE__.array2string($attachments));
 		return $attachments;
+	}
+
+	/**
+	 * Drop the RTF copy of the mail body from a TNEF-decoded winmail.dat's own unpacked files
+	 *
+	 * Outlook's TNEF always carries a "Untitled.rtf" copy of the mail body alongside the real
+	 * attachments - it's not an attachment of the user, and the body is already shown. Mirrors
+	 * mail/js/tnef.ts's dropRtfBody(), which the JMAP-native code path already applies client-side;
+	 * this classic/eager-unpack path (getMessageAttachments(), ticket #129301) merges the unpacked
+	 * files server-side before the client ever sees a raw winmail.dat entry to trigger that on.
+	 *
+	 * Only drops it if there ARE other files: a winmail.dat with nothing but that RTF might carry
+	 * the only copy of the body.
+	 *
+	 * @param array $unpacked attachments as built from Horde_Mime_Part::getAllDispositionParameters()
+	 * @return array
+	 */
+	private static function dropTnefRtfBody(array $unpacked) : array
+	{
+		if (count($unpacked) < 2)
+		{
+			return $unpacked;
+		}
+		$rest = array_values(array_filter($unpacked, static function(array $attachment)
+		{
+			$type = strtolower($attachment['mimeType'] ?? '');
+			return strtolower($attachment['name'] ?? '') !== 'untitled.rtf' ||
+				($type !== '' && !in_array($type, ['application/rtf', 'text/rtf', 'application/x-rtf'], true));
+		}));
+		return $rest ?: $unpacked;
 	}
 
 	/**
@@ -6902,6 +6940,49 @@ class Mail
 			if (strtolower($attachmentData['type']) == 'application/octet-stream')
 			{
 				$attachmentData['type'] = MimeMagic::filename2mime($attachmentData['filename']);
+			}
+			// same TNEF sub-file resolution as the non-compound case below - a nested
+			// message/rfc822's own winmail.dat gets the SAME compound partID as its container
+			// (getMessageAttachments()'s is_winmail "<uid>@<compound-partID>@<mimeId>"), so without
+			// this a click on one of ITS unpacked sub-files (download or view) got back the raw
+			// winmail.dat container itself instead of the requested sub-file (ticket #129301)
+			if ($filename == 'winmail.dat' && $_winmail_nr)
+			{
+				$tnefResolved = false;
+				$wantedPart = $_uid.'@'.$_partID;
+				$myTnef = $this->tnef_decoder($attachmentData['attachment']);
+				if ($myTnef)
+				{
+					foreach ($myTnef->getParts() as $mime_id => $tnefPart)
+					{
+						if ($_winmail_nr != $wantedPart.'@'.$mime_id) continue;
+						$tnefResolved = true;
+						$attachment = $tnefPart->getAllDispositionParameters();
+						$attachment['mimeType'] = $tnefPart->getType();
+						if (empty($attachment['filename'])) $attachment['filename'] = self::attachmentName($tnefPart);
+						if (($cid = $tnefPart->getContentId())) $attachment['cid'] = $cid;
+						if (empty($attachment['filename']))
+						{
+							$attachment['filename'] = (!empty($attachment['cid']) ?
+								$attachment['cid'] : lang("unknown").'_Uid'.$_uid.'_Part'.$mime_id).'.'.MimeMagic::mime2ext($attachment['mimeType']);
+						}
+						$wmattach = $attachment;
+						$wmattach['attachment'] = $tnefPart->getContents(array('stream' => $_stream));
+					}
+				}
+				if ($tnefResolved)
+				{
+					$ext = MimeMagic::mime2ext($wmattach['mimeType']);
+					if ($ext && stripos($wmattach['filename'], '.') === false && stripos($wmattach['filename'], $ext) === false)
+					{
+						$wmattach['filename'] = trim($wmattach['filename']).'.'.$ext;
+					}
+					$attachmentData = array(
+						'type'       => $wmattach['mimeType'],
+						'filename'   => $wmattach['filename'],
+						'attachment' => $wmattach['attachment'],
+					);
+				}
 			}
 			return $attachmentData;
 		}
