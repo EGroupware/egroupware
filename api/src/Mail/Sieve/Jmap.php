@@ -38,8 +38,9 @@ class Jmap implements Connection
 
 	/**
 	 * @var int microseconds to wait after a 401 before the next try, multiplied by the number of the failed try
+	 *  (5 s, 10 s, 15 s: 1.5 s was not enough at faust-group.de 2026-12-04, a manual retry about a minute later worked)
 	 */
-	public static int $upload_401_delay_us = 1500000;
+	public static int $upload_401_delay_us = 5000000;
 
 	/**
 	 * @var Mail\Jmap\Http
