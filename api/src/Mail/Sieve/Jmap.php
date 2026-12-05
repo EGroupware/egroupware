@@ -288,6 +288,26 @@ class Jmap implements Connection
 					'onSuccessActivateScript' => '#A'
 				] : []), "0"],
 			], self::USING);
+			// the script list above can miss a script just imported (seen live on henzeglas.de 2026-12-05 for 2 forward accounts:
+			// alreadyExists, a manual retry later worked): update the existing script instead of failing
+			if (($existing = $response2['methodResponses'][0][1]['notCreated']['A'] ?? null) &&
+				$existing['type'] === 'alreadyExists' && !empty($existing['existingId']))
+			{
+				$found = ['id' => $existing['existingId'], 'isActive' => false];
+				$response2 = $this->jmap->jmapCall([
+					['SieveScript/set', [
+						'accountId' => $this->accountId,
+						'update' => [
+							$found['id'] => ['blobId' => $response['blobId']] + ($makeactive ? ['isActive' => true] : []),
+						],
+					], "0"],
+				], self::USING);
+				if (empty($response2['methodResponses'][0][1]['updated'][$found['id']]))
+				{
+					throw new \Exception('Error uploading '.$scriptname.': '.json_encode($response2));
+				}
+				return;
+			}
 			if (isset($response2['methodResponses'][0][1]['created']['A']['name']) &&
 					$response2['methodResponses'][0][1]['created']['A']['name'] !== $scriptname ||
 				$makeactive && empty($response2['methodResponses'][0][1]['created']['A']['isActive']))
