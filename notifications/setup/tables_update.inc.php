@@ -228,8 +228,8 @@ function notifications_upgrade23_1()
 	$db = $GLOBALS['egw_setup']->db;
 	try {
 		$db->update('egw_notificationpopup',array(
-			"notify_app=JSON_VALUE(notify_data,'$.data.app')",
-			"notify_app_id=JSON_VALUE(notify_data,'$.data.id')",
+			Api\Db\SqlFragment::raw("notify_app=JSON_VALUE(notify_data,'$.data.app')"),
+			Api\Db\SqlFragment::raw("notify_app_id=JSON_VALUE(notify_data,'$.data.id')"),
 		), 'notify_data IS NOT NULL', __LINE__, __FILE__, 'notifications');
 	}
 	catch (Api\Db\Exception\InvalidSql $e) {

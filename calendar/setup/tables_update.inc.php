@@ -2630,7 +2630,7 @@ GROUP BY egw_cal_user.cal_id,egw_cal_user.cal_user_id,egw_cal_user.cal_user_atte
 			'cal_id' => $row['cal_id'],
 			'cal_user_type' => 'e',
 			'cal_user_id' => $row['cal_user_id'],
-			'cal_user_attendee IS NULL'
+			Api\Db\SqlFragment::raw('cal_user_attendee IS NULL'),
 		), __LINE__, __FILE__, 'calendar');
 	}
 	return $GLOBALS['setup_info']['calendar']['currentver'] = '14.3.002';

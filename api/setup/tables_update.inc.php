@@ -170,7 +170,7 @@ HAVING COUNT(*) > 1', __LINE__, __FILE__, 0, $junk_size, false, Api\Db::FETCH_AS
 			{
 				$prop_id = $row['prop_id'];
 				unset($row['prop_id']);
-				$GLOBALS['egw_setup']->db->delete('egw_sqlfs_props', $row+array('prop_id != '.(int)$prop_id), __LINE__, __FILE__);
+				$GLOBALS['egw_setup']->db->delete('egw_sqlfs_props', $row+array(Api\Db\SqlFragment::raw('prop_id != '.(int)$prop_id)), __LINE__, __FILE__);
 				$total += $GLOBALS['egw_setup']->db->affected_rows();
 				$n++;
 			}
