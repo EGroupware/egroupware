@@ -1177,6 +1177,7 @@ class infolog_bo
 		if(isset($this->group_owners[$values['info_type']]) && !$status_only)
 		{
 			$values['info_owner'] = $this->group_owners[$values['info_type']];
+			$values['info_access'] = 'public';	// group-owners are allways public, set before the ACL check below
 			if (!$ignore_acl && !($this->grants[$this->group_owners[$values['info_type']]] & Acl::EDIT))
 			{
 				if (!$this->check_access($values['info_id'],Acl::EDIT) ||
@@ -1186,7 +1187,6 @@ class infolog_bo
 					return false;	// no edit rights from the group-owner and no implicit rights (delegated and sufficient rights)
 				}
 			}
-			$values['info_access'] = 'public';	// group-owners are allways public
 		}
 		elseif (!$values['info_id'] && !$values['info_owner'] || $GLOBALS['egw']->accounts->get_type($values['info_owner']) == 'g')
 		{
