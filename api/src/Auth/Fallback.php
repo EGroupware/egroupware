@@ -73,6 +73,24 @@ class Fallback implements Backend
 					")->change_password('', '".str_repeat('*', strlen($passwd))."', $account_id) returned ".json_encode($ret));
 				$GLOBALS['egw_info']['flags']['currentapp'] = $backup_currentapp;
 				//error_log(__METHOD__."('$username', \$passwd) updated password for #$account_id on fallback ".($ret ? 'successfull' : 'failed!'));
+				if ($ret)
+				{
+					// the fallback backend is called directly, not via Api\Auth::change_password(), so the "changepassword" hook did NOT run:
+					// sync the new fallback hash to Stalwart (Smtp\Stalwart::changePassword), as mail authenticates against it there,
+					// old_passwd is empty, so stored mail credentials are left alone. A failure must never break the login.
+					try {
+						Api\Accounts::cache_invalidate($account_id);
+						Api\Mail\Hooks::changepassword([
+							'account_id'  => $account_id,
+							'account_lid' => $username,
+							'old_passwd'  => '',
+							'new_passwd'  => $passwd,
+						]);
+					}
+					catch (\Throwable $e) {
+						error_log(__METHOD__."('$username') syncing the fallback password to Stalwart failed: ".$e->getMessage());
+					}
+				}
 			}
 			return true;
 		}
