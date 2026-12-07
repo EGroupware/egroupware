@@ -1995,6 +1995,16 @@ class mail_zpush implements activesync_plugin_write, activesync_plugin_sendmail,
 		}
 		ZLog::Write(LOGLEVEL_DEBUG,__METHOD__.":{$action}Folder('$id'=>($parentFolder ($parent_id)), '$oldid'".($oldid?"=>($oldFolder ($old_hash))":'').", '$displayname', $type)");
 		$this->_connect($this->account);
+		$delimiter = $this->mail->getHierarchyDelimiter();
+		// a folder only moved to another parent keeps its name, which is not ours to refuse
+		$oldName = $action == 'rename' ? substr((string)$oldFolder, (int)strrpos($delimiter.$oldFolder, $delimiter)) : null;
+		if ((string)$displayname !== $oldName && ($char = self::folderNameDelimiter((string)$displayname, $delimiter)) !== null)
+		{
+			// not an exception: the ActiveSync backend answers every exception of a plugin by
+			// blocking the device for a while, which a badly chosen name does not deserve
+			ZLog::Write(LOGLEVEL_WARN, __METHOD__.": refused to $action folder '$displayname', as the name contains the folder delimiter '$char'");
+			return false;
+		}
 		try
 		{
 			if ($action=='rename')
@@ -2017,6 +2027,29 @@ class mail_zpush implements activesync_plugin_write, activesync_plugin_sendmail,
 		$this->folders = $this->mail->getFolderObjects(true,false,$_alwaysGetDefaultFolders=true,false);
 		ZLog::Write(LOGLEVEL_DEBUG,":{$action}Folder('$id'=>($parentFolder), '$oldid'".($oldid?"=>($oldFolder)":'').", '$displayname' => $newFolderName (ID:$newID))");
 		return $this->StatFolder($newID);
+	}
+
+	/**
+	 * Find a character in a new folder name, which separates a folder from its subfolders
+	 *
+	 * Such a name would not give a folder of that name, but a subfolder below another folder:
+	 * the mail server's own hierarchy delimiter does that on the server, and "/" in the folder
+	 * tree of the mail application, whatever the server uses.
+	 *
+	 * @param string $name new (leaf) folder name
+	 * @param string $delimiter hierarchy delimiter of the mail server
+	 * @return string|null the offending character, or null if the name contains none
+	 */
+	private static function folderNameDelimiter(string $name, string $delimiter) : ?string
+	{
+		foreach (array_unique([$delimiter, '/']) as $char)
+		{
+			if ($char !== '' && strpos($name, $char) !== false)
+			{
+				return $char;
+			}
+		}
+		return null;
 	}
 
 	/**
