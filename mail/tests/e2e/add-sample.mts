@@ -25,9 +25,12 @@
  *    (eg. the plain-text alternative, raw base64, a winmail.dat placeholder)
  *  - "body.inlineImages": number of images that must load inside the body (each <img> of an
  *    embedded image counts, the same image shown twice counts twice; external ones are blocked)
- *  - "from", "to", "cc", "bcc": "Name <address>" or "address"; "date": the Date header in UTC
+ *  - "from", "to", "cc", "bcc", "replyTo": "Name <address>" or "address"; "date": the Date header in UTC
  *  - "attachments": remove parts users should not see as attachments, check the MIME types of
  *    files from a winmail.dat (guessed from their extension, if the archive does not say)
+ *  - "download.sha256" of a text part (eg. text/calendar) or a part without Content-Transfer-Encoding:
+ *    the parser hands such a part over with its line endings changed, or not decoded at all, so the
+ *    draft's hash is not of the file's bytes - recompute it from the bytes a user must get
  *  - "knownFailures": {"<protocol>/<test>": "ticket or reason"} for cases that are broken today,
  *    eg. "imap/preview" or "*\/forwardasattach > reply" - they are run and expected to fail, so the
  *    test turns red once they are fixed
@@ -156,6 +159,7 @@ async function expectation(raw : Buffer, notes : string[]) : Promise<Record<stri
 		subject: email.subject ?? '',
 		...Object.fromEntries((['from', 'to', 'cc', 'bcc'] as const)
 			.map(h => [h, addresses(email[h])]).filter(([, list]) => list.length)),
+		...(addresses(email.replyTo).length ? {replyTo: addresses(email.replyTo)} : {}),
 		...(date && !isNaN(date.getTime()) ? {date: date.toISOString().replace(/\.\d{3}Z$/, 'Z')} : {}),
 		body: {contains: bodyLines(email), notContains: [], inlineImages: email.html ? bodyImages(email) : inlineImages},
 		attachments,
