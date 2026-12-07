@@ -85,6 +85,9 @@ interface JmapToken
 	// for a real JMAP server; see ProfileHandler::jmapBootstrap()'s docblock
 	templatesFolder? : string;
 	outboxFolder? : string;
+	// hierarchy delimiter of the account's mail server (eg. "." or "/"), which therefore can not
+	// be part of a folder name - see MailJmap.folderNameError(). Missing means "/".
+	folderDelimiter? : string;
 	// doc/ai/projects/mail-compose-jmap-migration.md, Step 10 (Phase 2a) - whether any app
 	// registered for the mail_compose_prepare hook (installation-wide, not per-account, but this
 	// bootstrap already runs once per account per window - ralf, 2026-09-07: "send that
@@ -2861,6 +2864,31 @@ export class MailJmap
 	}
 
 	/**
+	 * Check a new (leaf) folder name for characters separating a folder from its subfolders
+	 *
+	 * "/" always does, as folder paths are "/"-joined everywhere on the client. The account's
+	 * mail server can additionally use its own hierarchy delimiter (eg. "."): a name containing
+	 * it would not create a folder of that name, but a subfolder below another folder.
+	 *
+	 * Synchronous on purpose, so a prompt can check while the user is still in it: uses the
+	 * account's already loaded token, and only checks for "/" when there is none yet.
+	 *
+	 * @param profileID
+	 * @param name folder name the user entered
+	 * @returns translated message to show the user, or null if the name is fine
+	 */
+	folderNameError(profileID : string, name : string) : string | null
+	{
+		const delimiters = ['/'];
+		const delimiter = this.tokens[profileID]?.folderDelimiter;
+		if (delimiter && delimiter !== '/') delimiters.unshift(delimiter);
+
+		const found = delimiters.find((d) => name.includes(d));
+		return found === undefined ? null : this.egw.lang(
+			'A folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.', found);
+	}
+
+	/**
 	 * Create a new mailbox - the JMAP path for addFolder() (mail/js/app.ts).
 	 *
 	 * @param profileID
@@ -2877,6 +2905,8 @@ export class MailJmap
 		{
 			token = await this.ensureToken(profileID);
 			if (!token) throw this.unreachableError();
+			const nameError = this.folderNameError(profileID, name);
+			if (nameError) throw new JmapUserError(nameError);
 			const client = this.clients[profileID];
 			owner = await this.resolveMailboxOwner(token, profileID, parentPath);
 			const parentId = await this.mailboxIdOrNull(client, owner.accountId, owner.cacheProfileID, owner.folder);
@@ -2916,6 +2946,8 @@ export class MailJmap
 		{
 			token = await this.ensureToken(profileID);
 			if (!token) throw this.unreachableError();
+			const nameError = this.folderNameError(profileID, newName);
+			if (nameError) throw new JmapUserError(nameError);
 			const client = this.clients[profileID];
 			owner = await this.resolveMailboxOwner(token, profileID, path);
 			const id = await this.mailboxId(client, owner.accountId, owner.cacheProfileID, owner.folder);
@@ -7340,6 +7372,7 @@ export class MailJmap
 						sentFolder: data.sentFolder,
 						templatesFolder: data.templatesFolder,
 						outboxFolder: data.outboxFolder,
+						folderDelimiter: data.folderDelimiter,
 						enableWsPush: !!data.enableWsPush,
 						pushAvailable: !!data.pushAvailable,
 						hasComposePrepareHook: !!data.hasComposePrepareHook,

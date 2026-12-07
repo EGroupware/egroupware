@@ -1314,6 +1314,53 @@ class Imap extends Jmap\Base
 	}
 
 	/**
+	 * Hierarchy delimiter of the account's own (personal) folders, eg. "/" or "."
+	 *
+	 * Never throws: a server not telling its delimiter is reported as "/".
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @return string
+	 */
+	public static function folderDelimiter(\Horde_Imap_Client_Socket $imap) : string
+	{
+		try
+		{
+			return self::namespaceDelimiter($imap, 'personal');
+		}
+		catch (\Throwable $e)
+		{
+			return '/';
+		}
+	}
+
+	/**
+	 * Refuse a new (leaf) folder name containing a hierarchy delimiter
+	 *
+	 * Such a name would not create (or rename to) a folder of that name, but a subfolder below
+	 * another folder: "/" separates the levels of every canonical path, and the server's own
+	 * delimiter the levels of its real mailbox names.
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @param string $name new folder name
+	 * @param string $parentPath canonical path of the folder's parent, '' for the top level
+	 * @throws \InvalidArgumentException with a translated message for the user
+	 */
+	private static function assertValidFolderName(\Horde_Imap_Client_Socket $imap, string $name, string $parentPath) : void
+	{
+		$path = $parentPath !== '' ? $parentPath.'/x' : 'x';
+		$delimiter = self::namespaceDelimiter($imap, self::isNamespaceRootPath($imap, $path) ? 'others' : 'personal');
+		foreach (array_unique([$delimiter, '/']) as $char)
+		{
+			if (strpos($name, $char) !== false)
+			{
+				Api\Translation::add_app('mail');
+				throw new \InvalidArgumentException(lang(
+					'A folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.', $char));
+			}
+		}
+	}
+
+	/**
 	 * @param \Horde_Imap_Client_Socket $imap
 	 * @param array $props {name: string, parentId?: string, isSubscribed?: bool}
 	 * @param string|null $calledFor see mailboxSet()
@@ -1327,6 +1374,7 @@ class Imap extends Jmap\Base
 			throw new \InvalidArgumentException("'name' is required");
 		}
 		$parentPath = !empty($props['parentId']) ? self::folderPath((string)$props['parentId']) : '';
+		self::assertValidFolderName($imap, $name, $parentPath);
 		$path = $parentPath !== '' ? $parentPath.'/'.$name : $name;
 		$mailbox = self::hordeMailbox($imap, $path, $calledFor);
 
@@ -1361,6 +1409,10 @@ class Imap extends Jmap\Base
 			? ($patch['parentId'] !== null ? self::folderPath((string)$patch['parentId']) : '')
 			: $parentPath;
 		$newLeafName = array_key_exists('name', $patch) ? (string)$patch['name'] : $leafName;
+		if ($newLeafName !== $leafName)
+		{
+			self::assertValidFolderName($imap, $newLeafName, $newParentPath);
+		}
 		$newPath = $newParentPath !== '' ? $newParentPath.'/'.$newLeafName : $newLeafName;
 
 		if ($newPath !== $path)
