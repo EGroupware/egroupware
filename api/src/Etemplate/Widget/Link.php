@@ -224,6 +224,21 @@ class Link extends Etemplate\Widget
 	}
 
 	/**
+	 * Check if a link target is one the user can see: false = no permission, null = does not exist
+	 *
+	 * Files (temp uploads) and apps without a title hook are not checked here.
+	 *
+	 * @param array $link with values for keys "app" and "id"
+	 * @return bool
+	 */
+	private static function isReadableTarget(array $link) : bool
+	{
+		return empty($link['app']) || $link['app'] == Api\Link::VFS_APPNAME ||
+			!Api\Link::get_registry($link['app'], 'title') ||
+			!in_array(Api\Link::title($link['app'], $link['id'] ?? null), [false, null], true);
+	}
+
+	/**
 	 * Create links
 	 *
 	 * @param string $app
@@ -244,6 +259,11 @@ class Link extends Etemplate\Widget
 		}
 		// Files need to know full path in tmp directory
 		foreach($links as $key => $link) {
+			// an entry can only be linked to entries the user can see
+			if (is_array($link) && !self::isReadableTarget($link))
+			{
+				throw new Api\Exception\NoPermission();
+			}
 			if($link['app'] == Api\Link::VFS_APPNAME) {
 				// $link['id'] is only ever a temp-file basename (see Etemplate\Widget\File) - never
 				// trust it as a path component, or it becomes an arbitrary-file-read via traversal
@@ -600,7 +620,8 @@ class Link extends Etemplate\Widget
 			}
 			// Automatically do link if user selected entry but didn't click 'Link' button
 			$link = self::get_array($content, self::form_name($cname, $this->id . '_link_entry'));
-			if($this->type == 'link-to' && is_array($link) && $link['app'] && $link['id'])
+			// an entry the user can not see is quietly not linked
+			if($this->type == 'link-to' && is_array($link) && $link['app'] && $link['id'] && self::isReadableTarget($link))
 			{
 				// Do we have enough information to link automatically?
 				if(is_array($value) && $value['to_id'])
@@ -613,6 +634,15 @@ class Link extends Etemplate\Widget
 					if(!is_array($value['to_id'])) $value['to_id'] = array();
 					$value['to_id'][] = $link;
 				}
+			}
+
+			// links collected for a not yet saved entry come back from the client: quietly drop the ones the user can not see
+			if (is_array($value) && is_array($value['to_id'] ?? null))
+			{
+				$value['to_id'] = array_filter($value['to_id'], static function($pending)
+				{
+					return !is_array($pending) || self::isReadableTarget($pending);
+				});
 			}
 
 			// Look for files - normally handled by ajax
