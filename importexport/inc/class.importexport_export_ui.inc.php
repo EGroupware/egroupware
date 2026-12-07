@@ -439,6 +439,24 @@ class importexport_export_ui {
 	}
 
 	/**
+	 * Path of a file exported in this session, by its name in temp_dir
+	 *
+	 * The export stores the charset of each file it writes in the session under the file's path, so only
+	 * those files are downloadable, no other file in temp_dir.
+	 *
+	 * @param string $name file name in temp_dir
+	 * @return ?string path, or null if it is no readable file exported in this session
+	 */
+	public static function export_file(string $name) : ?string
+	{
+		// guard against path traversal
+		if ($name === '' || basename($name) !== $name) return null;
+		$path = $GLOBALS['egw_info']['server']['temp_dir'] .'/'. $name;
+
+		return Api\Cache::getSession('importexport', $path) !== null && is_readable($path) ? $path : null;
+	}
+
+	/**
 	 * downloads file to client and deletes it.
 	 *
 	 * @param string $_tmpfname
@@ -446,11 +464,7 @@ class importexport_export_ui {
 	 */
 	public function download($_tmpfname = '')
 	{
-		$tmpfname = $_tmpfname ?: $_GET['_filename'];
-		// guard against path traversal
-		if (basename($tmpfname) !== $tmpfname) die();
-		$tmpfname = $GLOBALS['egw_info']['server']['temp_dir'] .'/'. $tmpfname;
-		if (!is_readable($tmpfname)) die();
+		if (!($tmpfname = self::export_file((string)($_tmpfname ?: $_GET['_filename'])))) die();
 
 		$appname = basename($_GET['_appname']);
 		$nicefname = basename($_GET['filename'] ?? 'egw_export_'.$appname.'-'.date('Y-m-d'));
