@@ -505,6 +505,42 @@ class Sql extends Api\Storage
 	}
 
 	/**
+	 * SQL for the contacts of other owners readable via a grant
+	 *
+	 * Private contacts only of owners who granted PRIVAT, or of groups the user is a member of (as check_perms()).
+	 *
+	 * @param ?array $owners null: all owners with a grant, else only these (of those with a grant)
+	 * @return string SQL condition, "false" if there is none
+	 */
+	protected function grantedOwnersSql(?array $owners=null) : string
+	{
+		$memberships = $GLOBALS['egw']->accounts->memberships($GLOBALS['egw_info']['user']['account_id'], true);
+		$with_private = $public_only = [];
+		foreach($this->grants as $owner => $rights)
+		{
+			if (isset($owners) && !in_array($owner, $owners)) continue;
+			if (($rights & Api\Acl::PRIVAT) || in_array($owner, $memberships))
+			{
+				$with_private[] = (int)$owner;
+			}
+			else
+			{
+				$public_only[] = (int)$owner;
+			}
+		}
+		$parts = [];
+		if ($with_private)
+		{
+			$parts[] = "$this->table_name.contact_owner IN (".implode(',', $with_private).')';
+		}
+		if ($public_only)
+		{
+			$parts[] = "$this->table_name.contact_private=0 AND $this->table_name.contact_owner IN (".implode(',', $public_only).')';
+		}
+		return $parts ? '('.implode(' OR ', $parts).')' : 'false';
+	}
+
+	/**
 	 * searches db for rows matching searchcriteria
 	 *
 	 * '*' and '?' are replaced with sql-wildcards '%' and '_'
@@ -612,10 +648,7 @@ class Sql extends Api\Storage
 				// and addressbooks without a grant (the filter can name granted and not granted ones)
 				elseif (!in_array($GLOBALS['egw_info']['user']['account_id'], (array)$filter['owner']))
 				{
-					$filter[] = Api\Db\SqlFragment::raw('('.$this->db->expression($this->table_name, $this->table_name.'.', [
-							'contact_owner' => array_values(array_intersect((array)$filter['owner'], array_keys($this->grants))),
-							'contact_private' => 0,
-						]).
+					$filter[] = Api\Db\SqlFragment::raw('('.$this->grantedOwnersSql(array_map('intval', (array)$filter['owner'])).
 						" OR $shared_sql)");
 					unset($filter['owner']);
 				}
@@ -624,8 +657,7 @@ class Sql extends Api\Storage
 				{
 					$filter[] = Api\Db\SqlFragment::raw("($this->table_name.contact_owner=".(int)$GLOBALS['egw_info']['user']['account_id'].
 						" OR $shared_sql".
-						" OR contact_private=0 AND $this->table_name.contact_owner IN (".
-						implode(',',array_keys($this->grants)).") ".($groupmember_sql ?? '')." OR $this->table_name.contact_owner IS NULL)");
+						" OR ".$this->grantedOwnersSql()." ".($groupmember_sql ?? '')." OR $this->table_name.contact_owner IS NULL)");
 				}
 				else
 				{
@@ -642,8 +674,7 @@ class Sql extends Api\Storage
 				}
 				$filter[] = Api\Db\SqlFragment::raw("($this->table_name.contact_owner=".(int)$GLOBALS['egw_info']['user']['account_id'].
 					" OR $shared_sql".
-					($this->grants ? " OR contact_private=0 AND $this->table_name.contact_owner IN (".
-						implode(',',array_keys($this->grants)).")" : '').
+					($this->grants ? " OR ".$this->grantedOwnersSql() : '').
 					($groupmember_sql??'')." OR $this->table_name.contact_owner IS NULL)");
 			}
 		}

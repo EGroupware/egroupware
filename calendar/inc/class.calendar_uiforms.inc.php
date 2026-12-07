@@ -3606,6 +3606,12 @@ class calendar_uiforms extends calendar_ui
 			if($return) return;
 		}
 		$old_event=$event=$this->bo->read($eventId);
+		// not found or no rights to read it
+		if (!$event)
+		{
+			Api\Json\Response::get()->call('egw.message', lang('Permission denied'), 'error');
+			return;
+		}
 		$event_start_ts = (int)Api\DateTime::to($event['start'], 'ts');
 		$event_end_ts = (int)Api\DateTime::to($event['end'], 'ts');
 		$old_event_start_ts = $event_start_ts;
