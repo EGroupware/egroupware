@@ -92,6 +92,18 @@ class Transport extends \Horde_Mail_Transport
 			// step later (acc_imap_admin_password itself unset) - exactly the crash we're avoiding
 			$impersonate = $asUser && !empty($params['acc_imap_admin_password']) &&
 				(empty($params['acc_imap_password']) || $params['acc_imap_password'] === Mail\Credentials::UNAVAILABLE);
+			// DIAGNOSTIC (ticket #128261): make the impersonation decision visible in error_log for a
+			// recurrence on any farm instance, without needing a live reproduction - remove once the
+			// managementserver_stalwart autodetection has stayed solid for a while
+			if (!empty($GLOBALS['egw_info']['flags']['async-service']))
+			{
+				error_log(__METHOD__."(acc_id=".($params['acc_id'] ?? '?').") asUser=".($asUser ?: 'null').
+					' sameServer='.($sameServer ? 'yes' : 'no').' acc_imap_admin_password='.
+					(empty($params['acc_imap_admin_password']) ? 'unset' : 'set').' acc_imap_password='.
+					($params['acc_imap_password'] === Mail\Credentials::UNAVAILABLE ? 'UNAVAILABLE' :
+						(empty($params['acc_imap_password']) ? 'unset' : 'set')).' impersonate='.
+					($impersonate ? 'yes' : 'no'));
+			}
 			$imap = $sameServer ? $this->account->imapServer($impersonate ? $asUser : false) : null;
 
 			if ($imap && is_a($imap, ImapJmap::class))
