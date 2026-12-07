@@ -338,7 +338,9 @@ class MessageDisplayHandler
 			$hA = Mail::splitRowID($message_id);
 			$emailID = $hA['emailID'] ?? null;
 			$folderID = $hA['folderID'] ?? null;
-			$message_id = $hA['msgUID'];
+			// a JMAP row is fetched by its JMAP Email id: reading 'msgUID' would search IMAP for the
+			// real UID, which on a JMAP-only account first waits out the IMAP timeout on the JMAP port
+			$message_id = $hA['is_jmap'] ? $hA['emailID'] : $hA['msgUID'];
 			$mailbox = $hA['folder'];
 			$icServerID = $hA['profileID'];
 			if ($icServerID && $icServerID != $this->ui->mail_bo->profileID)
