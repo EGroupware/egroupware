@@ -581,6 +581,8 @@ class Send
 
 					// store mail / eml in temp. file to not have to download it from mail-server again
 					$eml = tempnam($GLOBALS['egw_info']['server']['temp_dir'],'mail_integrate');
+					// may be linked to an entry: register it like an upload of this session
+					Api\Etemplate\Widget\File::remember_upload($eml);
 					$eml_fp = fopen($eml, 'w');
 					stream_copy_to_stream($mail->getRaw(), $eml_fp);
 					fclose($eml_fp);

@@ -171,6 +171,8 @@ class mail_integration
 						$headers = $mo->getMessageHeader($attachment['uid'],$attachment['partID'],true,false,($attachment['folder']?$attachment['folder']:$mailbox));
 						$subject = Mail::clean_subject_for_filename($headers['SUBJECT']);
 						$attachment_file =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."_");
+						// may be linked to an entry: register it like an upload of this session
+						Api\Etemplate\Widget\File::remember_upload($attachment_file);
 						$tmpfile = fopen($attachment_file,'w');
 						fwrite($tmpfile,$message);
 						fclose($tmpfile);
@@ -199,6 +201,8 @@ class mail_integration
 							$mo->reopen($attachment['folder']);
 							$attachmentData = $mo->getAttachment($attachment['uid'],$attachment['partID'],$is_winmail,false,false,$attachment['folder']);
 							$attachment['file'] =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."_");
+							// may be linked to an entry: register it like an upload of this session
+							Api\Etemplate\Widget\File::remember_upload($attachment['file']);
 							$tmpfile = fopen($attachment['file'],'w');
 							fwrite($tmpfile,$attachmentData['attachment']);
 							fclose($tmpfile);
@@ -331,6 +335,8 @@ class mail_integration
 						$message = $mo->getMessageRawBody($uid, '',$mailbox,false,$accountId);
 						$headers = $mo->getMessageHeader($uid, '',true,false,$mailbox,$accountId);
 						$attachment_file =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."mail_integrate");
+						// may be linked to an entry: register it like an upload of this session
+						Api\Etemplate\Widget\File::remember_upload($attachment_file);
 						$tmpfile = fopen($attachment_file,'w');
 						fwrite($tmpfile,$message);
 						fclose($tmpfile);

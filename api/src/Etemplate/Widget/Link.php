@@ -293,6 +293,49 @@ class Link extends Etemplate\Widget
 	}
 
 	/**
+	 * Confine the file of a pending file link (of a not yet saved entry) to what the user may attach
+	 *
+	 * The file is copied into the entry once it is saved, and its path comes back from the client, either as
+	 * $link['id']['tmp_name'] or as $link['id'] itself. A plain path in temp_dir is only taken, if it was uploaded
+	 * (or created for the user, see File::remember_upload()) in this session. Any other path or URL is read through
+	 * the VFS, as vfs://default plus its path without query or fragment, so the user's VFS rights apply and the
+	 * client can not choose a stream wrapper or its options (eg. the mount options in a filesystem:// URL, which
+	 * Vfs::resolve_url() would take from a query). The host of a vfs:// URL is no choice: Vfs::resolve_url() uses
+	 * the user's own domain, account and session.
+	 *
+	 * @param array $link pending link with keys "app" (Api\Link::VFS_APPNAME) and "id"
+	 * @return array|null the link, its path changed to a vfs:// URL if necessary, or null if the file is not taken
+	 */
+	private static function confinePendingFile(array $link) : ?array
+	{
+		$path = is_array($link['id'] ?? null) ? ($link['id']['tmp_name'] ?? null) : ($link['id'] ?? null);
+		if (!is_string($path) || $path === '')
+		{
+			return null;
+		}
+		if (!($scheme = parse_url($path, PHP_URL_SCHEME)) &&
+			dirname($path) === rtrim($GLOBALS['egw_info']['server']['temp_dir'], '/'))
+		{
+			return File::check_upload($path, __METHOD__) ? $link : null;
+		}
+		// path only: Vfs::resolve_url() appends a query to the mount's URL (eg. mount options of filesystem://)
+		$vfs_path = Api\Vfs::parse_url($path, PHP_URL_PATH);
+		if (!is_string($vfs_path) || $vfs_path === '' || $vfs_path[0] !== '/')
+		{
+			return null;
+		}
+		if (is_array($link['id']))
+		{
+			$link['id']['tmp_name'] = Api\Vfs::PREFIX.$vfs_path;
+		}
+		else
+		{
+			$link['id'] = Api\Vfs::PREFIX.$vfs_path;
+		}
+		return $link;
+	}
+
+	/**
 	 * Get the mime type of an attachment, for links listed without it (see Api\Link::list_attached())
 	 *
 	 * @param string $app app of the entry the file is attached to
@@ -649,6 +692,20 @@ class Link extends Etemplate\Widget
 				{
 					return !is_array($pending) || self::isReadableTarget($pending);
 				});
+			}
+
+			// files of pending links come back from the client: only own uploads, or read through the VFS
+			if (is_array($value) && is_array($value['to_id'] ?? null))
+			{
+				foreach($value['to_id'] as $key => &$pending)
+				{
+					if (is_array($pending) && ($pending['app'] ?? null) === Api\Link::VFS_APPNAME &&
+						!($pending = self::confinePendingFile($pending)))
+					{
+						unset($value['to_id'][$key]);
+					}
+				}
+				unset($pending);
 			}
 
 			// Look for files - normally handled by ajax

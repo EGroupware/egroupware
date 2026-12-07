@@ -422,6 +422,8 @@ class AttachmentLinksBodyTest extends Api\AppTest
 		$tempName = 'phpunit-forcedlink-'.bin2hex(random_bytes(8)).'.pdf';
 		$path = $GLOBALS['egw_info']['server']['temp_dir'].'/'.$tempName;
 		file_put_contents($path, 'phpunit forcedLink attachment content');
+		// the chunked upload registers it for this session, only such files are taken
+		Api\Etemplate\Widget\File::remember_upload($tempName);
 		$this->addFileCleanup($path);
 
 		$result = $this->callBuildAttachmentLinksBody($compose, $this->baseParams([
@@ -443,6 +445,8 @@ class AttachmentLinksBodyTest extends Api\AppTest
 		$tempName = 'phpunit-forcedlink-traversal-'.bin2hex(random_bytes(8)).'.pdf';
 		$path = $GLOBALS['egw_info']['server']['temp_dir'].'/'.$tempName;
 		file_put_contents($path, 'content');
+		// the chunked upload registers it for this session, only such files are taken
+		Api\Etemplate\Widget\File::remember_upload($tempName);
 		$this->addFileCleanup($path);
 
 		$this->callBuildAttachmentLinksBody($compose, $this->baseParams([

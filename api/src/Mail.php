@@ -7519,6 +7519,8 @@ class Mail
 						if ($mailcontent['message'])
 						{
 							$tempname =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."_");
+							// may be linked to an entry: register it like an upload of this session
+							Etemplate\Widget\File::remember_upload($tempname);
 							$attachedMessages[] = array(
 								'type' => 'TEXT/PLAIN',
 								'name' => $mailcontent['subject'].'.txt',
@@ -7561,6 +7563,8 @@ class Mail
 						}
 						$attachments[$num]['type'] = $attachments[$num]['mimeType'];
 						$attachments[$num]['tmp_name'] = tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."_");
+						// may be linked to an entry: register it like an upload of this session
+						Etemplate\Widget\File::remember_upload($attachments[$num]['tmp_name']);
 						$tmpfile = fopen($attachments[$num]['tmp_name'],'w');
 						fwrite($tmpfile,$attachments[$num]['attachment']);
 						fclose($tmpfile);
@@ -8072,6 +8076,8 @@ class Mail
 					if ($data)
 					{
 						$attachmentData['file'] =tempnam($GLOBALS['egw_info']['server']['temp_dir'],$GLOBALS['egw_info']['flags']['currentapp']."_");
+						// may be linked to an entry: register it like an upload of this session
+						Etemplate\Widget\File::remember_upload($attachmentData['file']);
 						$tmpfile = fopen($attachmentData['file'],'w');
 						fwrite($tmpfile,$data);
 						fclose($tmpfile);
