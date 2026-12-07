@@ -56,8 +56,14 @@ sets the property from script instead.
 ### Readonly
 
 Readonly urls are a different widget, `et2-url_ro`: a link rather than an input. With a `label` as
-well as a `value`, the label is the link text and the value is where it goes.
+well as a `value`, both are shown: the label as a field label, and the value, which opens the url when clicked.
 
 ```html:preview
-<et2-url_ro value="https://www.egroupware.org" label="EGroupware"></et2-url_ro>
+<et2-url_ro value="https://www.egroupware.org" label="Website"></et2-url_ro>
+```
+
+Set `labelAsLink` to use the label as the link text instead, with the value as where it goes.
+
+```html:preview
+<et2-url_ro value="https://www.egroupware.org" label="EGroupware" labelAsLink></et2-url_ro>
 ```

@@ -10,6 +10,7 @@
 /* eslint-disable import/no-extraneous-dependencies */
 import {Et2Description} from "../Et2Description/Et2Description";
 import {css, TemplateResult} from "lit";
+import {property} from "lit/decorators/property.js";
 import {Et2Url} from "./Et2Url";
 
 /**
@@ -48,6 +49,14 @@ export class Et2UrlReadonly extends Et2Description
 	// Don't try to translate URLs (or sub-classes)
 	noLang = true;
 
+	/**
+	 * Use the label as the link text, instead of showing it as a label next to the value
+	 *
+	 * Without it, a widget with a label and a value shows both: the label as a field label, and the value, which runs the click action.
+	 */
+	@property({type: Boolean})
+	labelAsLink : boolean = false;
+
 	transformAttributes(attrs)
 	{
 		if (typeof attrs.onclick === 'undefined')
@@ -66,16 +75,16 @@ export class Et2UrlReadonly extends Et2Description
 	}
 
 	/**
-	 * Override parent render so we can have the special case where label is used as link text
+	 * Override parent render so labelAsLink can use the label as link text
 	 *
 	 * @returns {TemplateResult<1>}
 	 * @protected
 	 */
 	render() : TemplateResult<1>
 	{
-		if(this.label && !this.href && this.value)
+		if(this.labelAsLink && this.label && !this.href && this.value)
 		{
-			// We have label & value, use label as link text
+			// Asked for label as link text
 			return this.wrapLink(this.value, this.label);
 		}
 		return super.render();
