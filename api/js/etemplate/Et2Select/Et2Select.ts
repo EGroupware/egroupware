@@ -164,7 +164,12 @@ export class Et2Select extends SelectSearchMixin(FreeEntryMixin(Et2WidgetWithSel
 
 	protected get dropdown() { return this.select; }
 
-  private boundTooltips:Set<HTMLElement>=new Set()
+	/**
+	 * Options whose tooltip bindOptionTooltips() has bound, so it binds each only once.
+	 *
+	 * Weak, so options replaced while the select stays connected are not kept alive by it.
+	 */
+	private boundTooltips : WeakSet<HTMLElement> = new WeakSet();
 
 	constructor()
 	{
@@ -221,11 +226,17 @@ export class Et2Select extends SelectSearchMixin(FreeEntryMixin(Et2WidgetWithSel
 	{
 		super.disconnectedCallback();
 
-    for (const boundTooltipsKey of this.boundTooltips)
-    {
-        egw(window).tooltipUnbind(boundTooltipsKey);
-    }
-    this.boundTooltips.clear()
+		// Unbind the current options' tooltips (also hides one that is showing right now) and forget
+		// them, so a reconnect binds them again. Replaced options are gone from the page with their
+		// listeners, and nothing here holds them.
+		this.select?.getAllOptions()?.forEach((option : HTMLElement) =>
+		{
+			if(this.boundTooltips.has(option))
+			{
+				egw(window).tooltipUnbind(option);
+				this.boundTooltips.delete(option);
+			}
+		});
 
 		this.removeEventListener("focusin", this.handleFocus);
 		this.removeEventListener("sl-change", this._triggerChange);
