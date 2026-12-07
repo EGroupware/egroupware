@@ -1,0 +1,28 @@
+{
+	"description": "Outlook \"Last, First\" display names (decoded comma unquoted in From, quoted in To/Cc, encoded split over two words): reply / reply all keep one address each (d7df120f13)",
+	"original": "sha256:74b484ccecde3cc81ebae5e7de7008ea588dd661e23e264d610d8f8c262305e4",
+	"subject": "Rückfrage Angebot",
+	"from": [
+		"Testmann, Jörg <j.testmann@example.com>"
+	],
+	"to": [
+		"Example, Erika <erika@example.org>",
+		"Sample, Max <max.sample@example.org>"
+	],
+	"cc": [
+		"Muster, Anna (Einkauf) <anna.muster@example.org>",
+		"Größe, Lena <lena.groesse@example.net>"
+	],
+	"date": "2026-12-11T10:03:27Z",
+	"body": {
+		"contains": [
+			"Hallo Erika, hallo Max,",
+			"kurze Rückfrage zum Angebot: Können wir den Termin auf nächste Woche verschieben?",
+			"Bitte mit „Allen antworten“ reagieren, damit alle im Verteiler bleiben."
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

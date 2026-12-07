@@ -1,0 +1,42 @@
+{
+	"description": "Two text/plain attachments without Content-Transfer-Encoding whose first 256 bytes are only [A-Z0-9]: downloaded unchanged, not base64-decoded (#128021, aa4bc2311d)",
+	"original": "sha256:e5a40ed7a6f4d52ec44f3564f8bcc3af73c0cdd2d70e5d390c867f4a600bf4d0",
+	"subject": "Lohnexport November",
+	"from": [
+		"Thomas Tester <t.tester@example.org>"
+	],
+	"to": [
+		"Erika Beispiel <e.beispiel@example.com>"
+	],
+	"date": "2026-11-11T11:33:09Z",
+	"body": {
+		"contains": [
+			"Hallo Frau Beispiel,",
+			"anbei die beiden Lohnexporte für November (Fehlzeiten in Tagen und Lohndaten).",
+			"Bitte prüfen Sie, ob der Import diesmal funktioniert – beim letzten Mal waren die Dateien beschädigt."
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Lohnexport_Testbad_Lohnsystem_FZ_in_Tagen(74).txt",
+			"type": "text/plain",
+			"size": 5046,
+			"download": {
+				"filename": "Lohnexport_Testbad_Lohnsystem_FZ_in_Tagen(74).txt",
+				"sha256": "c35948f3bf097f9501adb3b33f96ef8781e5e280bc940e4fb4434be9cc471dfc"
+			}
+		},
+		{
+			"name": "Lohnexport_Testbad_Lohnsystem(83).txt",
+			"type": "text/plain",
+			"size": 28530,
+			"download": {
+				"filename": "Lohnexport_Testbad_Lohnsystem(83).txt",
+				"sha256": "0d6d74c8df7239b094ab344263bc16722e8ea8c507278d187c71e45fa82add87"
+			}
+		}
+	],
+	"knownFailures": {}
+}

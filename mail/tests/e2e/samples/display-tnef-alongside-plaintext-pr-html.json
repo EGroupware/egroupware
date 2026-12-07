@@ -1,0 +1,34 @@
+{
+	"description": "winmail.dat with PR_HTML and a different RTF body: the PR_HTML version is shown, never the RTF one (#129011, 6dc6b4e299)",
+	"original": "sha256:77b9d8a821d29c1f4f2028c1629bdf4a02f09d28cbbd254b48fbaee993748121",
+	"subject": "Price list",
+	"from": [
+		"Test Sales <sales@example.com>"
+	],
+	"to": [
+		"Max Sample <max.sample@example.org>"
+	],
+	"date": "2026-12-10T09:05:37Z",
+	"body": {
+		"contains": [
+			"[PR_HTML version]",
+			"this text must be shown"
+		],
+		"notContains": [
+			"[RTF version]"
+		],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "Price-List-Test.txt",
+			"type": "text/plain",
+			"size": 49,
+			"download": {
+				"filename": "Price-List-Test.txt",
+				"sha256": "85291e0aed36ce858a9c994d79b1dd04deb56fd9c75dcfd37144c0cbc4fb0b11"
+			}
+		}
+	],
+	"knownFailures": {}
+}

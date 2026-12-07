@@ -1,0 +1,31 @@
+{
+	"description": "audio/wav attachment sent from EGroupware (Horde boundaries, flowed plain + HTML) (#124711, 6e0e7a544c)",
+	"original": "sha256:33a71c5d100cb999ee605c993605f26796b60cf3353cae066a7b722f5ffa3c03",
+	"subject": "Applaus als WAV",
+	"from": [
+		"Test Sender <test.sender@example.com>"
+	],
+	"to": [
+		"Test Empfang <empfang@example.org>"
+	],
+	"date": "2026-10-14T08:27:41Z",
+	"body": {
+		"contains": [
+			"anbei der Applaus als WAV-Datei (6 Sekunden)."
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "applause.wav",
+			"type": "audio/wav",
+			"size": 1058444,
+			"download": {
+				"filename": "applause.wav",
+				"sha256": "aa5fd322dc33a2b92e33ce19991936a09f0688a55c9e53442c5b981b3a7d6c36"
+			}
+		}
+	],
+	"knownFailures": {}
+}

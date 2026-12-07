@@ -1,0 +1,23 @@
+{
+	"description": "Single-part text/plain with hard line breaks, column list and forwarded header block: reply quotes it with its line breaks (#125251, #124821, 7a024664f6)",
+	"original": "sha256:72439d90cd2e9967b1e52dd83955e447ea19fdc819b8dd7dcb50735b435b713c",
+	"subject": "Test Plaintext - Lieferung KW 51",
+	"from": [
+		"Max Sample <max.sample@example.org>"
+	],
+	"to": [
+		"Erika Example <erika@example.org>"
+	],
+	"date": "2026-12-07T15:20:45Z",
+	"body": {
+		"contains": [
+			"Hallo Erika,",
+			"hier die Liefertermine für KW 51.",
+			"Jede Zeile steht für sich und muss es auch in der Antwort bleiben:"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

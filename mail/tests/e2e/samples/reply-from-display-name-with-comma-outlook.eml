@@ -1,0 +1,48 @@
+From: =?iso-8859-1?Q?Testmann=2C_J=F6rg?= <j.testmann@example.com>
+To: "Example, Erika" <erika@example.org>, "Sample, Max"
+	<max.sample@example.org>
+CC: "Muster, Anna (Einkauf)" <anna.muster@example.org>, =?iso-8859-1?Q?=22Gr=F6=DFe=2C_?=
+ =?iso-8859-1?Q?Lena=22?= <lena.groesse@example.net>
+Subject: =?iso-8859-1?Q?R=FCckfrage_Angebot?=
+Thread-Topic: =?iso-8859-1?Q?R=FCckfrage_Angebot?=
+Thread-Index: AdtrAbCdKommaImNamenTest2026
+Date: Fri, 11 Dec 2026 10:03:27 +0000
+Message-ID: <AM9PR07MB1234567890ABCDEF@AM9PR07MB1234.eurprd07.prod.example.com>
+Accept-Language: de-DE, en-US
+Content-Language: de-DE
+X-MS-Has-Attach:
+X-MS-TNEF-Correlator:
+Content-Type: multipart/alternative;
+	boundary="_000_AM9PR07MB1234567890ABCDEFexamplecom_"
+MIME-Version: 1.0
+
+--_000_AM9PR07MB1234567890ABCDEFexamplecom_
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hallo Erika, hallo Max,
+
+kurze R=C3=BCckfrage zum Angebot: K=C3=B6nnen wir den Termin auf n=C3=A4chs=
+te Woche verschieben?
+Bitte mit "Allen antworten" reagieren, damit alle im Verteiler bleiben.
+
+Viele Gr=C3=BC=C3=9Fe
+J=C3=B6rg Testmann
+--_000_AM9PR07MB1234567890ABCDEFexamplecom_
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><meta http-equiv=3D"Content-Type" content=3D"text/html; charset=
+=3Dutf-8">
+<style>p.MsoNormal{margin:0;font-family:Calibri,sans-serif;font-size:11pt}<=
+/style></head>
+<body lang=3D"DE"><div class=3D"WordSection1">
+<p class=3D"MsoNormal">Hallo Erika, hallo Max,</p><p class=3D"MsoNormal">&n=
+bsp;</p>
+<p class=3D"MsoNormal">kurze R=C3=BCckfrage zum Angebot: K=C3=B6nnen wir de=
+n Termin auf n=C3=A4chste Woche verschieben?</p>
+<p class=3D"MsoNormal">Bitte mit =E2=80=9EAllen antworten=E2=80=9C reagiere=
+n, damit alle im Verteiler bleiben.</p><p class=3D"MsoNormal">&nbsp;</p>
+<p class=3D"MsoNormal">Viele Gr=C3=BC=C3=9Fe<br>J=C3=B6rg Testmann</p>
+</div></body></html>
+--_000_AM9PR07MB1234567890ABCDEFexamplecom_--

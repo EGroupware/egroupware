@@ -1,0 +1,23 @@
+{
+	"description": "Single-part text/html without charset, base64 Windows-1252: decoded, not shown as base64 (2d98b72d09)",
+	"original": "sha256:e7da288be34834ac0d63f4faa6cb5ddb4051af0e3e471ae35afb63b1f3f9cf13",
+	"subject": "Terminbestätigung 22.10.2026",
+	"from": [
+		"Testpraxis <termine@example.com>"
+	],
+	"to": [
+		"patientin@example.org"
+	],
+	"date": "2026-10-19T06:30:00Z",
+	"body": {
+		"contains": [
+			"Hallo Frau Müller,",
+			"Ihr Termin am",
+			"Donnerstag, 22.10.2026 um 14:30 Uhr"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

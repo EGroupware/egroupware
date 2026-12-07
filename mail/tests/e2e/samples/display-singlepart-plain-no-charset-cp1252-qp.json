@@ -1,0 +1,26 @@
+{
+	"description": "Single-part text/plain without charset, quoted-printable Windows-1252: decoded umlauts, euro, quotes (2d98b72d09)",
+	"original": "sha256:980ba216146bdc57a520b62543914129a478a6248a8efce46a00d7191bdf9758",
+	"subject": "Ihre Bestellung wurde versandt – Nr. 2026-1187",
+	"from": [
+		"Versand <versand@example.com>"
+	],
+	"to": [
+		"kunde@example.org"
+	],
+	"date": "2026-10-16T09:05:20Z",
+	"body": {
+		"contains": [
+			"Ihre Bestellung Nr. 2026-1187 wurde versandt. Voraussichtliche Zustellung: Dienstag, 20.10.2026.",
+			"Artikel: Bürostuhl „Ergo Test“ – Größe M, Farbe Grün",
+			"Betrag: 189,90 € (inkl. MwSt.)"
+		],
+		"notContains": [
+			"=E4",
+			"=80"
+		],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

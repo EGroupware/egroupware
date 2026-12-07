@@ -1,0 +1,30 @@
+{
+	"description": "Samsung Email: photo attachment with the wildcard Content-Type image/*, boundary starting with \"--\" (#126631, 21005e8adb)",
+	"original": "sha256:6303e64a95f17ad9f3663ef5855f15a5b4bd6cdef56f679b97487d455cd22904",
+	"subject": "Foto Schaden Eingangsbereich",
+	"from": [
+		"Handy Nutzer <handy.nutzer@example.com>"
+	],
+	"to": [
+		"Test Empfang <empfang@example.org>"
+	],
+	"date": "2026-10-19T11:25:07Z",
+	"body": {
+		"contains": [
+			"Von meinem/meiner Galaxy gesendet"
+		],
+		"notContains": []
+	},
+	"attachments": [
+		{
+			"name": "20261019_132412.jpg",
+			"type": "image/*",
+			"size": 1450332,
+			"download": {
+				"filename": "20261019_132412.jpg",
+				"sha256": "f71f0d026a50fa7ef8a690a192de469f514f9a288d9785ff4c5fd431d4962074"
+			}
+		}
+	],
+	"knownFailures": {}
+}

@@ -1,0 +1,31 @@
+{
+	"description": "Whole message is one application/pdf part without Content-Transfer-Encoding (SAP NetWeaver), base64 body: shown, not blank, not as base64 text (#125171, b3bec89dc9)",
+	"original": "sha256:a08735220eef8d55504e2e4add100e4845ac03add9c4c4a84f4ad52f893d6d6a",
+	"subject": "Auftragsbestätigung 4500012345",
+	"from": [
+		"SAP Testsystem <sap-noreply@example.com>"
+	],
+	"to": [
+		"Test Einkauf <einkauf@example.org>"
+	],
+	"date": "2026-09-24T06:12:03Z",
+	"body": {
+		"contains": [],
+		"notContains": [
+			"JVBERi0"
+		],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Auftragsbestaetigung_4500012345.pdf",
+			"type": "application/pdf",
+			"size": 25289,
+			"download": {
+				"filename": "Auftragsbestaetigung_4500012345.pdf",
+				"sha256": "08a4bfb9fb40a3fa3d5470e66156734976336fc6a1e2c48cd5db6368f8b8afa7"
+			}
+		}
+	],
+	"knownFailures": {}
+}

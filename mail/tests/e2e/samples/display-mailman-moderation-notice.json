@@ -1,0 +1,70 @@
+{
+	"description": "Mailman \"post requires approval\": the notice is the body, the held post and the confirm request are two attached messages, not the body (#128101, 4859d3ecd7)",
+	"original": "sha256:e000b10a76a171ebd26ef93ef89762dbb6c86b89beb35db04954ce024dcd233b",
+	"subject": "Testliste Beitrag von absender@example.com erfordert Bestätigung",
+	"from": [
+		"testliste-owner@lists.example.org"
+	],
+	"to": [
+		"testliste-owner@lists.example.org"
+	],
+	"date": "2026-11-17T13:40:28Z",
+	"body": {
+		"contains": [
+			"Eine E-Mail an eine Mailingliste wurde nicht verteilt und benötigt",
+			"eine Freigabe durch Sie als Listenmoderator:",
+			"Liste: testliste@lists.example.org"
+		],
+		"notContains": [
+			"DIES IST DIE ZURÜCKGEHALTENE NACHRICHT"
+		],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Einladung zum Testtreffen.eml",
+			"type": "message/rfc822",
+			"message": {
+				"subject": "Einladung zum Testtreffen",
+				"from": [
+					"Test Absender <absender@example.com>"
+				],
+				"to": [
+					"testliste@lists.example.org"
+				],
+				"date": "2026-11-17T13:40:20Z",
+				"body": {
+					"contains": [
+						"DIES IST DIE ZURÜCKGEHALTENE NACHRICHT (held post).",
+						"Wenn dieser Text als Haupttext erscheint, ist der Fehler aus Ticket #128101 da.",
+						"Hallo zusammen, herzliche Einladung zum"
+					],
+					"notContains": [],
+					"inlineImages": 0
+				},
+				"attachments": []
+			}
+		},
+		{
+			"name": "confirm 3f1c9a7e5b2d4c6e8a0b1d3f5e7a9c2b4d6f8e0a.eml",
+			"type": "message/rfc822",
+			"message": {
+				"subject": "confirm 3f1c9a7e5b2d4c6e8a0b1d3f5e7a9c2b4d6f8e0a",
+				"from": [
+					"testliste-request@lists.example.org"
+				],
+				"body": {
+					"contains": [
+						"If you reply to this message, keeping the Subject: header intact,",
+						"Mailman will discard the held message. Do this if the message is",
+						"spam. If you reply to this message and include an Approved: header"
+					],
+					"notContains": [],
+					"inlineImages": 0
+				},
+				"attachments": []
+			}
+		}
+	],
+	"knownFailures": {}
+}

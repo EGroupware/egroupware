@@ -1,0 +1,64 @@
+From: Testbahn Reiseportal <buchung@reise.example.com>
+To: empfaenger@example.org
+Subject: =?UTF-8?Q?Ihre_Buchungsbest=C3=A4tigung_(Auftrag_X7K9Q2)?=
+Date: Wed, 9 Dec 2026 12:30:00 +0100 (CET)
+Message-ID: <1730492211.88233.1765279800123@reise.example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed;
+	boundary="----=_Part_88231_1730492211.1765279800123"
+
+------=_Part_88231_1730492211.1765279800123
+Content-Type: multipart/alternative;
+	boundary="----=_Part_88232_412987654.1765279800123"
+
+------=_Part_88232_412987654.1765279800123
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Ihre Buchungsbest=C3=A4tigung =E2=80=93 Auftragsnummer X7K9Q2
+
+Hinfahrt am Dienstag, 12.01.2027
+Musterstadt Hbf ab 07:12, Gleis 7 =E2=80=93 ICE 1234
+Beispielhausen Hbf an 11:27, Gleis 3
+Wagen 21, Platz 54 (reserviert)
+
+Den Termin f=C3=BCr Ihren Kalender finden Sie im Anhang (Reise.ics).
+
+Gute Fahrt!
+Ihr Testbahn Reiseportal
+------=_Part_88232_412987654.1765279800123
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body style=3D"font-family:Arial,sans-serif;font-size:14px">
+<h2 style=3D"color:#c00000">Ihre Buchungsbest=C3=A4tigung</h2>
+<p>Auftragsnummer: <b>X7K9Q2</b></p>
+<table cellpadding=3D"4" style=3D"border-collapse:collapse">
+<tr><td colspan=3D"2"><b>Hinfahrt am Dienstag, 12.01.2027</b></td></tr>
+<tr><td>07:12</td><td>Musterstadt Hbf, Gleis 7 &ndash; ICE 1234</td></tr>
+<tr><td>11:27</td><td>Beispielhausen Hbf, Gleis 3</td></tr>
+<tr><td colspan=3D"2">Wagen 21, Platz 54 (reserviert)</td></tr>
+</table>
+<p>Den Termin f=C3=BCr Ihren Kalender finden Sie im Anhang (Reise.ics).</p>
+<p>Gute Fahrt!<br>Ihr Testbahn Reiseportal</p>
+</body></html>
+------=_Part_88232_412987654.1765279800123--
+
+------=_Part_88231_1730492211.1765279800123
+Content-Type: text/calendar; charset=UTF-8; method=PUBLISH; name=Reise.ics
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename=Reise.ics
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KUFJPRElEOi0vL1Rlc3RiYWhuIFJlaXNlcG9y
+dGFsLy9CdWNodW5nLy9ERQ0KTUVUSE9EOlBVQkxJU0gNCkJFR0lOOlZFVkVOVA0KVUlEOlRCLTIw
+MjctMDExMi1YN0s5UTJAcmVpc2UuZXhhbXBsZS5jb20NCkRUU1RBTVA6MjAyNjEyMDlUMTEzMDAw
+Wg0KRFRTVEFSVDoyMDI3MDExMlQwNjEyMDBaDQpEVEVORDoyMDI3MDExMlQxMDI3MDBaDQpTVU1N
+QVJZOlJlaXNlIE11c3RlcnN0YWR0IEhiZiDihpIgQmVpc3BpZWxoYXVzZW4gSGJmIChJQ0UgMTIz
+NCkNCkxPQ0FUSU9OOk11c3RlcnN0YWR0IEhiZlwsIEdsZWlzIDcNCkRFU0NSSVBUSU9OOkF1ZnRy
+YWdzbnVtbWVyOiBYN0s5UTJcbkhpbmZhaHJ0OiBEaVwsIDEyLjAxLjIwMjdcbk11c3RlcnN0YWR0
+IA0KIEhiZiBhYiAwNzoxMiBHbGVpcyA3IOKAkyBJQ0UgMTIzNFxuQmVpc3BpZWxoYXVzZW4gSGJm
+IGFuIDExOjI3IEdsZWlzIDNcbldhDQogZ2VuIDIxXCwgUGxhdHogNTQgKHJlc2VydmllcnQpXG5c
+bkJpdHRlIFRpY2tldCB1bmQgQXVzd2VpcyBiZXJlaXRoYWx0ZW4uDQpDQVRFR09SSUVTOlJlaXNl
+DQpUUkFOU1A6T1BBUVVFDQpTVEFUVVM6Q09ORklSTUVEDQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVO
+REFSDQo=
+------=_Part_88231_1730492211.1765279800123--

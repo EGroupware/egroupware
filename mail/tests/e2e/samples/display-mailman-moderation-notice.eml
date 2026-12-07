@@ -1,0 +1,94 @@
+From: testliste-owner@lists.example.org
+To: testliste-owner@lists.example.org
+Subject: =?utf-8?q?Testliste_Beitrag_von_absender=40example=2Ecom_erfordert_Best?=
+ =?utf-8?q?=C3=A4tigung?=
+Content-Type: multipart/mixed;
+ boundary="===============4176063413859384524=="
+Message-ID: <mailman.5.1763386828.12345.testliste@lists.example.org>
+Date: Tue, 17 Nov 2026 14:40:28 +0100
+Precedence: list
+X-BeenThere: testliste@lists.example.org
+X-Mailman-Version: 2.2.0
+List-Id: Testliste <testliste.lists.example.org>
+X-List-Administrivia: yes
+Errors-To: testliste-bounces@lists.example.org
+Sender: testliste-bounces@lists.example.org
+MIME-Version: 1.0
+Content-Transfer-Encoding: 8bit
+
+This message is in MIME format.
+
+--===============4176063413859384524==
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Eine E-Mail an eine Mailingliste wurde nicht verteilt und benötigt
+eine Freigabe durch Sie als Listenmoderator:
+
+    Liste:    testliste@lists.example.org
+    Von:      absender@example.com
+    Betreff:  Einladung zum Testtreffen
+    Grund:    Absender ist nicht Mitglied der Liste -- E-Mails an die Liste aber nur für Mitglieder erlaubt!
+
+Bitte besuchen Sie bei Gelegenheit
+
+    https://lists.example.org/mailman/admindb/testliste
+
+um die E-Mail zu genehmigen oder abzulehnen.
+
+--===============4176063413859384524==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+
+Received: from mail.example.com (mail.example.com [192.0.2.10])
+	by lists.example.org (Postfix) with ESMTPS id 4B7C1A0123
+	for <testliste@lists.example.org>; Tue, 17 Nov 2026 14:40:25 +0100 (CET)
+From: Test Absender <absender@example.com>
+To: testliste@lists.example.org
+Subject: Einladung zum Testtreffen
+Date: Tue, 17 Nov 2026 14:40:20 +0100
+Message-ID: <held-post-01@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+	boundary="_000_HELDPOST01_"
+
+--_000_HELDPOST01_
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+DIES IST DIE ZUR=C3=9CCKGEHALTENE NACHRICHT (held post).
+Wenn dieser Text als Haupttext erscheint, ist der Fehler aus Ticket #128101 da.
+
+Hallo zusammen, herzliche Einladung zum Testtreffen am Freitag.
+
+--_000_HELDPOST01_
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<p style=3D"color:#c00"><b>DIES IST DIE ZUR=C3=9CCKGEHALTENE NACHRICHT (held p=
+ost).</b><br>Wenn dieser Text als Haupttext erscheint, ist der Fehler aus Tic=
+ket #128101 da.</p>
+<p>Hallo zusammen, herzliche Einladung zum <b>Testtreffen</b> am Freitag.</p>
+</body></html>
+
+--_000_HELDPOST01_--
+
+--===============4176063413859384524==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+Subject: confirm 3f1c9a7e5b2d4c6e8a0b1d3f5e7a9c2b4d6f8e0a
+Sender: testliste-request@lists.example.org
+From: testliste-request@lists.example.org
+
+If you reply to this message, keeping the Subject: header intact,
+Mailman will discard the held message.  Do this if the message is
+spam.  If you reply to this message and include an Approved: header
+with the list password in it, the message will be approved for posting
+to the list.  The Approved: header can also appear in the first line
+of the body of the reply.
+--===============4176063413859384524==--

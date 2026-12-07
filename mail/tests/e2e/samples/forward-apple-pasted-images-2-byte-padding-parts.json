@@ -1,0 +1,49 @@
+{
+	"description": "Apple Mail plain text with 3 pasted images and nameless 2-byte text/plain padding parts: exactly 3 attachments, no empty rows (7a78e3f9f3)",
+	"original": "sha256:a8bea55729000d3688a72e55fd7776abd9574fb4869cbe941fd9921b5e80ef1d",
+	"subject": "Fehlermeldungen im Kalender - Screenshots",
+	"from": [
+		"Test Apple <apple.nutzer@example.com>"
+	],
+	"to": [
+		"Test Support <support@example.org>"
+	],
+	"date": "2026-09-15T12:02:18Z",
+	"body": {
+		"contains": [
+			"hier die drei Screenshots zu den Fehlermeldungen im Kalender:",
+			"Die Meldung kommt jedes Mal beim Speichern eines Serientermins."
+		],
+		"notContains": []
+	},
+	"attachments": [
+		{
+			"name": "Bildschirmfoto 2026-09-15 um 13.55.02.png",
+			"type": "image/png",
+			"size": 13948,
+			"download": {
+				"filename": "Bildschirmfoto 2026-09-15 um 13.55.02.png",
+				"sha256": "447f14cb68b94767c369e78a702c9d50d3e5f36a1dde08f24d561f408affc10c"
+			}
+		},
+		{
+			"name": "Bildschirmfoto 2026-09-15 um 13.56.40.png",
+			"type": "image/png",
+			"size": 13942,
+			"download": {
+				"filename": "Bildschirmfoto 2026-09-15 um 13.56.40.png",
+				"sha256": "3c9e32f1d6e705d20c385204f82169222996283e1b2e4a70e80d895704d7dc82"
+			}
+		},
+		{
+			"name": "IMG_2471.jpeg",
+			"type": "image/jpeg",
+			"size": 12599,
+			"download": {
+				"filename": "IMG_2471.jpeg",
+				"sha256": "b8bf23dcd36412caa9df6275faca042ee993c63426be435e6173034f92d0fa88"
+			}
+		}
+	],
+	"knownFailures": {}
+}

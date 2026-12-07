@@ -1,0 +1,69 @@
+{
+	"description": "xlsx (RFC 2047 name + RFC 2231 filename*), csv, zip, pdf, png: downloads keep their real names, never a blob UUID (#124932, #124541, e59397e5cb)",
+	"original": "sha256:660f838fee21a6d5fc2c847b60e51266e0d270d4b8a9c4641072b9591c2fe61e",
+	"subject": "Unterlagen Abstimmung Q3 – Excel, CSV, ZIP",
+	"from": [
+		"Test Controlling <controlling@example.com>"
+	],
+	"to": [
+		"Test Empfang <empfang@example.org>"
+	],
+	"date": "2026-09-22T08:14:37Z",
+	"body": {
+		"contains": [
+			"Hallo zusammen,",
+			"anbei die Unterlagen für die Abstimmung:",
+			"Umsatzübersicht 2026 Q3.xlsx"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Umsatzübersicht 2026 Q3.xlsx",
+			"type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			"size": 1793,
+			"download": {
+				"filename": "Umsatzübersicht 2026 Q3.xlsx",
+				"sha256": "a1c0198b05e68c3dea5429c77a2b7268c0c603a4b73bfd80c13ac778a7484729"
+			}
+		},
+		{
+			"name": "Lieferliste_KW47.csv",
+			"type": "text/csv",
+			"size": 299,
+			"download": {
+				"filename": "Lieferliste_KW47.csv",
+				"sha256": "11b66e552391397e970a18f8f5ba9a6d8fc391ec2eb3fae1d198f6b49d36a315"
+			}
+		},
+		{
+			"name": "Belege November.zip",
+			"type": "application/x-zip-compressed",
+			"size": 17939,
+			"download": {
+				"filename": "Belege November.zip",
+				"sha256": "54c1c00e7fb731ab91bff7482190d16ae63a3f84791af41c8ef138115aeea0f5"
+			}
+		},
+		{
+			"name": "Rechnung-Test.pdf",
+			"type": "application/pdf",
+			"size": 18339,
+			"download": {
+				"filename": "Rechnung-Test.pdf",
+				"sha256": "64749caeadc30d711494f855b06b2cf4633bad3efebd62ed947605e2526b1795"
+			}
+		},
+		{
+			"name": "Logo-Test.png",
+			"type": "image/png",
+			"size": 12442,
+			"download": {
+				"filename": "Logo-Test.png",
+				"sha256": "7733287f5937a2f210508d03ef5b38de349817e202d81b973b786cc03f2d659d"
+			}
+		}
+	],
+	"knownFailures": {}
+}
