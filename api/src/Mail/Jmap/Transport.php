@@ -439,14 +439,14 @@ class Transport extends \Horde_Mail_Transport
 			// ticket/forum "Sent folder" fix this override exists for.
 			if ($sentOverride !== null && $mailbox['name'] === $sentOverride)
 			{
-				if (empty($mailbox['parentId'])) $sent_by_name_top_level_id = $mailbox['id'];
+				if (($mailbox['parentId'] ?? '') === '') $sent_by_name_top_level_id = $mailbox['id'];
 				else $sent_by_name_nested_id = $mailbox['id'];
 			}
 		}
 		// override configured but its mailbox is gone (renamed/deleted) - fall back to role='sent'
 		// rather than failing the send outright, same safety net a missing classic IMAP folder gets
 		$sent_id = $sent_by_name_top_level_id ?? $sent_by_name_nested_id ?? $sent_by_role_id;
-		if (!$drafts_id || !$sent_id)
+		if (($drafts_id ?? '') === '' || ($sent_id ?? '') === '')
 		{
 			throw new \Horde_Mail_Exception('Could not find Drafts/Sent mailbox by role for account #'.$this->account->acc_id);
 		}

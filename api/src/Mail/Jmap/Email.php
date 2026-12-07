@@ -97,7 +97,7 @@ class Email extends Type
 	public function emailImport(string $blobId, string $folder, array $keywords=[], ?string $receivedAt=null) : string
 	{
 		$mailboxId = $this->jmap->mailbox->getMailboxId($folder);
-		if (!$mailboxId)
+		if (($mailboxId ?? '') === '')
 		{
 			throw new Api\Exception("Mailbox '$folder' not found");
 		}

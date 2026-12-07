@@ -143,7 +143,7 @@ class Mailbox extends Type
 		{
 			$id = $folderId;
 			$parts = [];
-			while ($id)
+			while (($id ?? '') !== '')
 			{
 				$response = $this->jmap->jmapCall([
 					['Mailbox/get', [
@@ -191,7 +191,7 @@ class Mailbox extends Type
 						{
 							$parts[] = $methodResponse[1]['list'][0]['name'];
 						}
-						if (empty($methodResponse[1]['list'][0]['parentId']))
+						if (($methodResponse[1]['list'][0]['parentId'] ?? '') === '')
 						{
 							break;
 						}
@@ -271,7 +271,7 @@ class Mailbox extends Type
 			{
 				return $resolved[$mailbox['id']];
 			}
-			$parent = !empty($mailbox['parentId']) ? ($byId[$mailbox['parentId']] ?? null) : null;
+			$parent = ($mailbox['parentId'] ?? '') !== '' ? ($byId[$mailbox['parentId']] ?? null) : null;
 			$parentResolved = $parent ? $resolve($parent) : null;
 			$pathSegment = ($mailbox['role'] ?? null) === 'inbox' ? 'INBOX' : $mailbox['name'];
 			$roleLabelKey = !empty($mailbox['role']) ? ($roleLabelKeys[$mailbox['role']] ?? null) : null;

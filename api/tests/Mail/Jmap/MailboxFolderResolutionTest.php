@@ -233,6 +233,32 @@ class MailboxFolderResolutionTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('Inbox/Sub', $mailbox->folderId2path('nested-fid-cov1'));
 	}
 
+	/**
+	 * A folder with the Stalwart id "0" (see MailboxListAllPathsTest) resolves to its path, `while ($id)` skipped it and returned ''
+	 */
+	public function testFolderId2PathResolvesAFolderWithIdZeroAndItsChild()
+	{
+		$session = $this->fakeSession('acc1', function() {
+			return ['methodResponses' => [
+				['Mailbox/get', ['list' => [['name' => 'GAR', 'parentId' => '0']]], 'f0'],
+				['Mailbox/get', ['list' => [['name' => 'Projekte', 'parentId' => null]]], 'f1'],
+				['Mailbox/get', ['list' => []], 'f2'],
+				['Mailbox/get', ['list' => []], 'f3'],
+			]];
+		});
+		$this->assertSame('Projekte/GAR', (new Mailbox($session))->folderId2path('child-of-zero-fid'));
+
+		$zero = $this->fakeSession('acc1', function() {
+			return ['methodResponses' => [
+				['Mailbox/get', ['list' => [['name' => 'Projekte', 'parentId' => null]]], 'f0'],
+				['Mailbox/get', ['list' => []], 'f1'],
+				['Mailbox/get', ['list' => []], 'f2'],
+				['Mailbox/get', ['list' => []], 'f3'],
+			]];
+		});
+		$this->assertSame('Projekte', (new Mailbox($zero))->folderId2path('0'));
+	}
+
 	public function testFolderId2PathNormalizesInboxToUppercaseWhenItIsTheDirectlyQueriedFolder()
 	{
 		$session = $this->fakeSession('acc1', function() {

@@ -94,6 +94,23 @@ class MailboxListAllPathsTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * Stalwart ids are short and DO include "0" (an account with ~30+ folders has a mailbox with that id, 532 of 4660 accounts on the
+	 * hosting farm 2026-12-07): a child of the mailbox "0" must keep its parent in the path, "0" is an id, not "no parent".
+	 */
+	public function testChildOfAMailboxWithIdZeroKeepsItsParentInThePath()
+	{
+		$session = $this->fakeSession('acc1', [
+			['id' => 'a', 'name' => 'Inbox', 'parentId' => null, 'role' => 'inbox'],
+			['id' => '0', 'name' => 'Projekte', 'parentId' => null, 'role' => null],
+			['id' => 'b', 'name' => 'GAR', 'parentId' => '0', 'role' => null],
+		]);
+		$paths = (new Mailbox($session))->listAllPaths();
+
+		$this->assertArrayHasKey('Projekte/GAR', $paths);
+		$this->assertArrayNotHasKey('GAR', $paths, 'must not be shown as a top-level folder');
+	}
+
+	/**
 	 * Parent resolution must work regardless of list order - a child can appear before its own
 	 * parent in the flat Mailbox/get response.
 	 */
