@@ -64,6 +64,8 @@ class LinkValidateFileTraversalTest extends LoggedInTest
 	public function testTraversalKeyIsConfinedToTempDirBasename()
 	{
 		$payload = '../../../etc/passwd';
+		// only uploaded files are taken: register the name the traversal guard reduces the key to
+		File::remember_upload('passwd');
 		$content = [
 			// $this->id is unset for a bare `new Link()` - validate() requires it truthy, so give
 			// it one directly (Widget's $id is a plain writable property, no XML parse needed)

@@ -1837,6 +1837,12 @@ class filemanager_ui
 
 		foreach($selected as $tmp_name => &$data)
 		{
+			// only files uploaded in this session
+			if (!Etemplate\Widget\File::check_upload((string)$tmp_name, __METHOD__))
+			{
+				unset($selected[$tmp_name]);
+				continue;
+			}
 			$path = Vfs::concat($dir, Vfs::limitFilename(Vfs::encodePathComponent($data['name'])));
 
 			if(Vfs::deny_script($path))
