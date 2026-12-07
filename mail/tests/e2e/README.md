@@ -64,11 +64,14 @@ E2E_DEPTH=2 mail/tests/e2e/ci.sh test        # as the nightly run
 mail/tests/e2e/ci.sh down
 ```
 
-The containers mount the checkout as `/var/www`, so in a git worktree everything they read has to
+The install makes the checkout's `header.inc.php` a symlink to the e2e install's own, so `ci.sh` refuses to
+run in a checkout that has a `header.inc.php` of another install, eg. the one a development install runs from:
+use a git worktree for that. The containers mount the checkout as `/var/www`, so in a git worktree everything they read has to
 be inside it, not symlinked out of it: `vendor/` (`composer install`, or `cp -al` from another
 checkout) and the `status` app (without it every page shows an error toast, which covers menus and
-makes tests time out). `node_modules` may be a symlink, it is mounted separately
-(`EGW_CI_NODE_MODULES`). Add apps before `ci.sh up`: `install` disables `swoolepush`, the stack has
+makes tests time out). `node_modules` too: the Playwright container gets it mounted
+(`EGW_CI_NODE_MODULES`), but nginx and PHP read it through the checkout (icons, CSS), so a symlink
+out of the worktree breaks every page. Add apps before `ci.sh up`: `install` disables `swoolepush`, the stack has
 no push server. Only one stack runs at a time (`egwci-*` containers): `ci.sh down` from the
 checkout that started it first. PHP edits take effect on the next request, a JS change needs
 `npm run build`.
