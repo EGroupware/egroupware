@@ -979,6 +979,14 @@ class Contacts extends Contacts\Storage
 			$this->error = 'access denied';
 			return false;
 		}
+		// the stored contact must be editable too: the submitted owner/private would otherwise decide,
+		// eg. EDIT without PRIVAT making a private contact public
+		if (!$ignore_acl && $isUpdate && ($stored = $old ?? $this->read($contact['id'], true)) &&
+			!$this->check_perms(Acl::EDIT, $stored))
+		{
+			$this->error = 'access denied';
+			return false;
+		}
 		// marking a contact deleted is deleting it: that needs the DELETE right, not just EDIT
 		if (!$ignore_acl && $isUpdate && ($contact['tid'] ?? null) === self::DELETED_TYPE &&
 			($stored = $old ?? $this->read($contact['id'], true)) && $stored['tid'] !== self::DELETED_TYPE &&

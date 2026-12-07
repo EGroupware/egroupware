@@ -138,15 +138,41 @@ class admin_acl
 	{
 		$so_sql = new Api\Storage\Base('phpgwapi', Acl::TABLE, null, '', true);
 
+		$is_admin = isset($GLOBALS['egw_info']['user']['apps']['admin']) &&
+			!$GLOBALS['egw']->acl->checkAdminDeny('account_access', 64);	// ! because this denies access!
+
 		// client queries destinct rows by their row-id
 		if (isset($query['col_filter']['id']))
 		{
+			// non-admins only rows involving themselves or one of their groups, as their list shows
+			if (!$is_admin)
+			{
+				$own = $GLOBALS['egw']->accounts->memberships($GLOBALS['egw_info']['user']['account_id'], true);
+				$own[] = $GLOBALS['egw_info']['user']['account_id'];
+				$query['col_filter']['id'] = array_values(array_filter((array)$query['col_filter']['id'], static function($id) use ($own)
+				{
+					[, $account, $location] = explode(':', (string)$id, 3) + [null, null, null];
+					return in_array((int)$account, $own) || is_numeric($location) && in_array((int)$location, $own);
+				}));
+				if (!$query['col_filter']['id'])
+				{
+					$rows = [];
+					return 0;
+				}
+			}
 			$query['col_filter'][] = Api\Db\SqlFragment::raw($GLOBALS['egw']->db->concat('acl_appname',"':'",'acl_account',"':'",'acl_location').
 				' IN ('.implode(',', array_map(array($GLOBALS['egw']->db, 'quote'), (array)$query['col_filter']['id'])).')');
 			unset($query['col_filter']['id']);
 		}
 		else
 		{
+			// only the user's own ACL, or that of accounts the user may manage (admins)
+			if ((int)$query['account_id'] !== (int)$GLOBALS['egw_info']['user']['account_id'] &&
+				!self::check_access($query['account_id'], $query['filter'] === 'run' ? 'run' : null, false))
+			{
+				$rows = [];
+				return 0;
+			}
 			$memberships = $GLOBALS['egw']->accounts->memberships($query['account_id'], true);
 			$memberships[] = $query['account_id'];
 
@@ -460,6 +486,11 @@ class admin_acl
 		$content = array();
 		$account_id = isset($_GET['account_id']) && (int)$_GET['account_id'] ?
 			(int)$_GET['account_id'] : $GLOBALS['egw_info']['user']['account_id'];
+		// only accounts the user may manage the ACL of (non-admins: their own)
+		if (!self::check_access($account_id, null, false))
+		{
+			$account_id = $GLOBALS['egw_info']['user']['account_id'];
+		}
 		$content['nm'] = array(
 			'get_rows' => 'admin_acl::get_rows',
 			'no_cat' => true,

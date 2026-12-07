@@ -383,6 +383,12 @@ class resources_bo
 			$resource['res_modifier'] = $GLOBALS['egw_info']['user']['account_id'];
 			$resource['res_modified'] = Api\DateTime::server2user(time(),'ts');
 			$old = $this->read($resource['res_id'], $ignore_acl);
+
+			// the stored resource must be editable too, not only the category it is saved into
+			if (!$ignore_acl && ($old === false || $old && !$this->acl->is_permitted($old['cat_id'], Acl::EDIT)))
+			{
+				return lang('You are not permitted to edit this resource!');
+			}
 		}
 
 		switch ($resource['picture_src'])
@@ -710,6 +716,13 @@ class resources_bo
 			}
 			$resource['responsible'] = $this->acl->get_cat_admin($resource['cat_id']);
 
+			// without read rights only what calendar needs for a participant: id, name, category, rights and
+			// responsible (notifications) - no description or other details, and no (full) title in the link cache
+			if (!$this->acl->is_permitted($resource['cat_id'], Acl::READ))
+			{
+				$resource = array_intersect_key($resource, array_flip(['res_id', 'name', 'cat_id', 'rights', 'responsible']));
+				continue;
+			}
 			// preseed the cache
 			Link::set_cache('resources',$resource['res_id'],$t=$this->link_title($resource));
 		}

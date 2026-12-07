@@ -1030,6 +1030,12 @@ class StreamWrapper extends Api\Db\Pdo implements Vfs\StreamWrapperIface
 			}
 			$stat = $vfs->url_stat($path,0);
 		}
+		// setting modification time and modifier is a change of the file: needs write rights
+		elseif (!$this->check_access($url, Vfs::WRITABLE, $stat))
+		{
+			if (self::LOG_LEVEL) error_log(__METHOD__."($url, $time) permission denied!");
+			return false;
+		}
 		unset(self::$stat_cache[$path]);
 		$stmt = self::$pdo->prepare('UPDATE '.self::TABLE.' SET fs_modified=:fs_modified,fs_modifier=:fs_modifier WHERE fs_id=:fs_id');
 

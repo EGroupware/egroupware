@@ -1041,7 +1041,9 @@ class infolog_bo
 			}
 		}
 		if (!$ignore_acl && ($values['info_id'] && !$this->check_access($values['info_id'],Acl::EDIT) && !$status_only ||
-		    !$values['info_id'] && $values['info_id_parent'] && !$this->check_access($values['info_id_parent'],Acl::ADD)))
+		    // a new parent, also of an existing entry, needs the right to add sub-entries to it
+		    $values['info_id_parent'] && (!$values['info_id'] || (int)$values['info_id_parent'] !== (int)($old['info_id_parent'] ?? 0)) &&
+		    !$this->check_access($values['info_id_parent'],Acl::ADD)))
 		{
 			return false;
 		}
