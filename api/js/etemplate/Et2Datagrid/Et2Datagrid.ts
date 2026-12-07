@@ -353,6 +353,11 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 	 * same reason as HIDDEN_LAYOUT_GUARD.
 	 */
 	private static readonly SUPERSEDED_NOTIFY_GUARD = Symbol("et2-superseded-notify-guard");
+	/**
+	 * Holds, on a virtualizer's row ResizeObserver, the set of rows it watches - see
+	 * _unobserveRemovedVirtualizerRows(). A symbol for the same reason as HIDDEN_LAYOUT_GUARD.
+	 */
+	private static readonly VIRTUALIZER_CHILD_OBSERVATIONS = Symbol("et2-virtualizer-child-observations");
 	/** Incremented on every _clearRows() - guards that flag's bounded fallback timer below. */
 	private _rowsClearEpoch : number = 0;
 	_sparseVirtualizerLayoutActive : boolean = false;
@@ -1124,6 +1129,68 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 	}
 
 	/**
+	 * Stop the virtualizer's row ResizeObserver from keeping rows that already left the grid.
+	 *
+	 * @lit-labs/virtualizer observes every row it lays out (`_childrenRO.observe(child)` on each
+	 * DOM update) and never unobserves one - it only disconnects the whole observer when the
+	 * virtualizer itself disconnects. In Firefox an observation holds its target strongly, so every
+	 * row the grid ever rendered, with all its widgets, stays in memory for as long as the grid is
+	 * connected: each refresh, scroll or push update adds the rows it replaced. A mail list open
+	 * for days grew to gigabytes of detached rows this way.
+	 *
+	 * So the observer's observe() is wrapped to remember what it watches, and once per batch of
+	 * observe() calls (a microtask later, after the DOM update that made them) every remembered row
+	 * that is no longer a child of the virtualizer's host is unobserved and forgotten. A row that
+	 * comes back is simply observed again by the virtualizer's next update.
+	 *
+	 * The virtualizer builds a new observer whenever it (re)connects, so this runs from updated()
+	 * and wraps each observer once (marked with VIRTUALIZER_CHILD_OBSERVATIONS); the rows such an
+	 * observer already watches when it is wrapped are seeded into its set.
+	 */
+	private _unobserveRemovedVirtualizerRows() : void
+	{
+		const virtualizer = this._virtualize as any;
+		const observer = virtualizer?._childrenRO as any;
+		if(!observer || observer[Et2Datagrid.VIRTUALIZER_CHILD_OBSERVATIONS] || typeof observer.observe !== "function")
+		{
+			return;
+		}
+		const host : Element | null = virtualizer._hostElement ?? null;
+		const observed = new Set<Element>(host ? Array.from(host.children) : []);
+		observer[Et2Datagrid.VIRTUALIZER_CHILD_OBSERVATIONS] = observed;
+		const originalObserve = observer.observe;
+		const originalUnobserve = observer.unobserve;
+		let sweepQueued = false;
+		const sweep = () =>
+		{
+			sweepQueued = false;
+			for(const element of observed)
+			{
+				if(element.parentNode !== host)
+				{
+					originalUnobserve.call(observer, element);
+					observed.delete(element);
+				}
+			}
+		};
+		observer.observe = function(target : Element, options? : ResizeObserverOptions)
+		{
+			observed.add(target);
+			if(!sweepQueued)
+			{
+				sweepQueued = true;
+				queueMicrotask(sweep);
+			}
+			return originalObserve.call(this, target, options);
+		};
+		observer.unobserve = function(target : Element)
+		{
+			observed.delete(target);
+			return originalUnobserve.call(this, target);
+		};
+	}
+
+	/**
 	 * Stop a virtualizer that has already been replaced from changing which rows are shown.
 	 *
 	 * The virtualize() directive cannot change an existing virtualizer's layout type, so a layout
@@ -1606,6 +1673,7 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 		this._reconnectStuckVirtualizer();
 		this._guardVirtualizerLayoutWhileHidden();
 		this._guardSupersededVirtualizerNotifications();
+		this._unobserveRemovedVirtualizerRows();
 
 		// Include new row stylesheet(s)
 		if(changedProperties.has("rowStylesheets"))
