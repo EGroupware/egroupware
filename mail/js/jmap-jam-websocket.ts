@@ -424,6 +424,19 @@ export class JamWebSocketClient<Config extends JamWebSocketClientConfig = JamWeb
 	// limit.
 	#inFlightRequests = 0;
 	#requestWaiters : (() => void)[] = [];
+	// Bound once as an instance field (not a #private method) so close() can removeEventListener()
+	// with the exact same reference addEventListener() used.
+	#onVisibilityChange = () : void =>
+	{
+		// #sendHeartbeat() already no-ops if there's been recent activity, or if not currently
+		// connected; the explicit #heartbeatIntervalMs check here mirrors #startHeartbeat()'s own,
+		// so "0 = disable heartbeating entirely" (see that config option's own docblock) is honored
+		// here too, not just for the interval timer.
+		if (this.#heartbeatIntervalMs && typeof document !== "undefined" && document.visibilityState === "visible")
+		{
+			this.#sendHeartbeat();
+		}
+	};
 
 	constructor(config : Config)
 	{
@@ -434,6 +447,22 @@ export class JamWebSocketClient<Config extends JamWebSocketClientConfig = JamWeb
 		this.#heartbeatIntervalMs = config.heartbeatIntervalMs ?? 30000;
 		this.#heartbeatTimeoutMs = config.heartbeatTimeoutMs ?? 10000;
 		this.#httpTimeoutMs = config.httpTimeoutMs ?? HTTP_TIMEOUT_MS;
+		// A backgrounded tab's setInterval (#startHeartbeat()) can be throttled or fully frozen by
+		// the browser (Chrome's Page Lifecycle tab-freezing in particular) for as long as the tab
+		// stays hidden, so a connection a proxy/NAT silently dropped during that time never gets
+		// probed/force-closed until the interval timer eventually resumes - which may be a very
+		// long time, or (if the tab gets discarded/reloaded instead of just frozen) never. Found
+		// live 2026-12-07 (ticket #128931, TEGW/eurogymnasium.egroupware.de): a Send from a compose
+		// popup silently hung forever (no network activity at all, #acquireRequestSlot() stuck)
+		// against a zombied connection on a long-backgrounded main-window tab - only a full page
+		// reload (a fresh socket) recovered it. Probing immediately on visibilitychange, rather than
+		// only waiting for the next (possibly starved) interval tick, catches exactly this case as
+		// soon as the tab is looked at again - heartbeatTimeoutMs still bounds how long that probe
+		// itself is allowed to take before #handleClose()'s reconnect-backoff takes over.
+		if (typeof document !== "undefined")
+		{
+			document.addEventListener("visibilitychange", this.#onVisibilityChange);
+		}
 
 		// JamClient's own constructor already kicked off the real fetch() (no injectable seam to
 		// bound it beforehand) - replacing `this.session` here means every LATER reader (this
@@ -479,6 +508,10 @@ export class JamWebSocketClient<Config extends JamWebSocketClientConfig = JamWeb
 		this.#closedByUs = true;
 		window.clearTimeout(this.#reconnectTimer);
 		this.#stopHeartbeat();
+		if (typeof document !== "undefined")
+		{
+			document.removeEventListener("visibilitychange", this.#onVisibilityChange);
+		}
 		this.#socket?.close();
 		// Defense in depth: a caller that registered via onPush() without keeping/calling its own
 		// returned unsubscribe function would otherwise leave its callback (and whatever realm it
@@ -638,6 +671,15 @@ export class JamWebSocketClient<Config extends JamWebSocketClientConfig = JamWeb
 	async #attemptConnect() : Promise<void>
 	{
 		const session = await this.session;
+		// close() can happen while this method is still awaiting the session fetch above (eg. this
+		// client was just superseded by a fresh one for the same account/profile) - nothing left to
+		// do, and starting a handshake now would only open a socket nothing will ever use or close
+		// again (ticket #128931's own extra-connections symptom, see createClient()'s own docblock
+		// in mail/js/jmap.ts for the live case this was found in).
+		if (this.#closedByUs)
+		{
+			return;
+		}
 		const capability = (session.capabilities as Record<string, {url? : string}>)?.[WEBSOCKET_CAPABILITY];
 		let url = this.#webSocketUrl ?? capability?.url;
 		if (!url)
@@ -664,6 +706,16 @@ export class JamWebSocketClient<Config extends JamWebSocketClientConfig = JamWeb
 
 			socket.addEventListener("open", () =>
 			{
+				// Same race as the #closedByUs check above, just later: close() landed after the
+				// handshake was already under way, not before it started. Discard this socket rather
+				// than adopting it - otherwise it would sit there, fully connected, referenced by
+				// nothing and never closed again (ticket #128931).
+				if (this.#closedByUs)
+				{
+					socket.close();
+					resolve();
+					return;
+				}
 				this.#socket = socket;
 				this.#reconnectAttempt = 0;
 				this.#lastActivity = Date.now();

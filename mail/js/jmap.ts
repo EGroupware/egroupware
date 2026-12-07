@@ -7270,6 +7270,17 @@ export class MailJmap
 			{
 				delete this.clients[profileID];
 			}
+			// Found live 2026-12-07 (ticket #128931, TEGW/eurogymnasium.egroupware.de): a cold page
+			// load's first contact with Stalwart can be slow enough (DNS/TLS) to hit this rejection
+			// for one or both accounts, and several independent bootstrap-time callers (folder tree,
+			// counter sync, push setup, grid row fetch) each then rebuild their own client once this
+			// one is gone - expected/intentional per #127461 above. What wasn't intentional: this
+			// now-abandoned client was only ever dropped from `clients`, never actually close()'d, so
+			// if its own #attemptConnect() happened to still be mid-handshake it opened a real
+			// WebSocket to Stalwart anyway - one nothing uses or ever closes again. close() makes
+			// #attemptConnect() notice (see its own #closedByUs check) and discard that socket
+			// immediately instead.
+			client.close();
 		});
 		return this.clients[profileID] = client;
 	}
@@ -10242,9 +10253,12 @@ export class MailJmap
 			// the VIEWER's own mailbox, and there is no JMAP-side equivalent of findMailboxIdByRole()
 			// for an arbitrary OTHER user on the shim. The classic ajax_emptyTrash()/ajax_emptySpam()
 			// fallback has a dedicated resolver for exactly this (Api\Mail::
-			// resolveSharedSpecialUseFolder(), by real IMAP SPECIAL-USE attribute) - throwing here
-			// routes to it the same way any other JMAP-side gap already does (handleJmapError()).
-			throw new JmapUserError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
+			// resolveSharedSpecialUseFolder(), by real IMAP SPECIAL-USE attribute) - MUST be
+			// JmapUnsupportedOperationError, not JmapUserError: handleJmapError() (mail/js/app.ts)
+			// re-throws a JmapUserError as a user-facing message instead of falling back - found
+			// live 2026-12-04, ralf (my.egroupware.org, local-shim account): got this very message
+			// shown directly instead of the classic fallback ever running at all.
+			throw new JmapUnsupportedOperationError(this.egw.lang('No valid %1 folder configured!', this.egw.lang(which)));
 		}
 		const folder = which === 'trash' ? token.trashFolder : token.junkFolder;
 		if (!folder)
