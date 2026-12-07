@@ -160,7 +160,7 @@ step_test() {
 	# as the invoking user, so test-results/ is not left owned by root
 	"${COMPOSE[@]}" --profile e2e run --rm --no-deps \
 		--user "$(id -u):$(id -g)" -e HOME=/tmp \
-		-e E2E_USER_PREFIX -e E2E_PASSWORD -e E2E_MAIL_USER -e E2E_MAIL_PASSWORD -e E2E_DEPTH \
+		-e E2E_USER_PREFIX -e E2E_PASSWORD -e E2E_MAIL_USER -e E2E_MAIL_PASSWORD -e E2E_DEPTH -e E2E_GLOBAL_TIMEOUT \
 		playwright npx playwright test -c mail/tests/e2e/playwright.config.ts "$@"
 }
 

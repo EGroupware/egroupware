@@ -20,6 +20,9 @@ export default defineConfig({
 	fullyParallel: true,
 	retries: process.env.CI ? 1 : 0,
 	timeout: 60_000,
+	// the whole run, in ms (0: no limit): the workflow sets it to what its job has left, so a run that
+	// would be cancelled stops by itself first and still writes its reports
+	globalTimeout: Number(process.env.E2E_GLOBAL_TIMEOUT) || 0,
 	expect: {timeout: 15_000},
 	reporter: process.env.CI ?
 		[['list'], ['github'], ['html', {outputFolder: '../../../test-results/mail-e2e-report', open: 'never'}],
