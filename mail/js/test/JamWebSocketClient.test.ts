@@ -304,6 +304,35 @@ describe("JamWebSocketClient", () =>
 			clock.restore();
 		}
 	});
+
+	/**
+	 * Ticket #128931 (found live 2026-12-07, TEGW/eurogymnasium.egroupware.de): close() used to only
+	 * ever set #closedByUs and tear down #socket/#heartbeatTimer/#reconnectTimer - it never checked
+	 * whether a handshake was still in flight. A client superseded (eg. by MailJmap.createClient()
+	 * rebuilding one for the same profile, see that method's own docblock) right as its own
+	 * WebSocket was mid-handshake went on to open a real connection anyway - one nothing references
+	 * or ever closes again. Found live producing several extra, permanently-open, unused Stalwart
+	 * connections on a single cold page load with just 2 mail accounts configured.
+	 */
+	it("discards (rather than adopts) a handshake that completes after close() already ran", async() =>
+	{
+		(globalThis as any).WebSocket = FakeWebSocket;
+		fetchStub = stubFetch(fakeSession(true));
+
+		const client = new JamWebSocketClient({sessionUrl : "https://example.com/session", bearerToken : "tok"});
+		await client.session;
+		await flush();
+
+		const socket = FakeWebSocket.instances[0];
+		assert.equal(socket.readyState, FakeWebSocket.CONNECTING, "the handshake must still be in flight at this point");
+
+		client.close();
+		// the handshake the (now superseded) client started earlier finally completes
+		socket.simulateOpen();
+
+		assert.equal(client.transport, "http", "a socket that opens after close() must never be adopted as the live transport");
+		assert.equal(socket.readyState, FakeWebSocket.CLOSED, "it must be closed again immediately rather than left open and unused");
+	});
 });
 
 describe("JamWebSocketClient.requestMany()", () =>
@@ -1001,6 +1030,95 @@ describe("JamWebSocketClient heartbeat", () =>
 
 			await clock.tickAsync(60000);
 			assert.equal(socket.sent.length, 0, "no probe should ever be sent when heartbeating is disabled");
+		}
+		finally
+		{
+			clock.restore();
+		}
+	});
+
+	/**
+	 * Ticket #128931 (found live 2026-12-07, TEGW/eurogymnasium.egroupware.de): a browser can fully
+	 * freeze a backgrounded tab's own setInterval ticks (Chrome's Page Lifecycle tab-freezing in
+	 * particular) for as long as the tab stays hidden, so the heartbeat interval above never gets a
+	 * chance to probe/force-close a connection a proxy/NAT silently dropped during that time - a
+	 * zombied connection then looks "OPEN" forever and every later request against it hangs
+	 * indefinitely. window.setInterval is stubbed to a no-op here to simulate that freeze (the fake
+	 * clock below still advances Date.now() normally, exactly like real wall-clock time keeps moving
+	 * even while a frozen tab's own JS timers don't) - the visibilitychange listener must notice and
+	 * probe immediately once the tab is looked at again, without waiting for that (frozen) interval.
+	 */
+	it("probes immediately on visibilitychange, even if the heartbeat interval itself never fired", async() =>
+	{
+		(globalThis as any).WebSocket = FakeWebSocket;
+		fetchStub = stubFetch(fakeSession(true));
+		const clock = sinon.useFakeTimers();
+		const setIntervalStub = sinon.stub(window, "setInterval").returns(0 as any);
+
+		try
+		{
+			const client = new JamWebSocketClient({
+				sessionUrl : "https://example.com/session", bearerToken : "tok",
+				heartbeatIntervalMs : 1000, heartbeatTimeoutMs : 500
+			});
+			await client.session;
+			await clock.tickAsync(0);
+			const socket = FakeWebSocket.instances[0];
+			socket.simulateOpen();
+
+			await clock.tickAsync(5000);
+			assert.equal(socket.sent.length, 0, "the frozen setInterval must never have sent a probe on its own");
+
+			Object.defineProperty(document, "visibilityState", {configurable : true, get : () => "visible"});
+			try
+			{
+				document.dispatchEvent(new Event("visibilitychange"));
+			}
+			finally
+			{
+				delete (document as any).visibilityState;
+			}
+
+			assert.equal(socket.sent.length, 1,
+				"becoming visible again must probe immediately rather than waiting for the (frozen) interval");
+		}
+		finally
+		{
+			setIntervalStub.restore();
+			clock.restore();
+		}
+	});
+
+	it("does not probe on visibilitychange when heartbeating is disabled (heartbeatIntervalMs: 0)", async() =>
+	{
+		(globalThis as any).WebSocket = FakeWebSocket;
+		fetchStub = stubFetch(fakeSession(true));
+		const clock = sinon.useFakeTimers();
+
+		try
+		{
+			const client = new JamWebSocketClient({
+				sessionUrl : "https://example.com/session", bearerToken : "tok",
+				heartbeatIntervalMs : 0
+			});
+			await client.session;
+			await clock.tickAsync(0);
+			const socket = FakeWebSocket.instances[0];
+			socket.simulateOpen();
+
+			await clock.tickAsync(60000);
+
+			Object.defineProperty(document, "visibilityState", {configurable : true, get : () => "visible"});
+			try
+			{
+				document.dispatchEvent(new Event("visibilitychange"));
+			}
+			finally
+			{
+				delete (document as any).visibilityState;
+			}
+
+			assert.equal(socket.sent.length, 0, "visibilitychange must not probe when heartbeating was explicitly disabled");
 		}
 		finally
 		{

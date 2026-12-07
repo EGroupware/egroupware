@@ -83,4 +83,37 @@ describe("MailJmap.ensureToken() - recovers a client whose own session fetch alr
 		assert.isOk(rebuiltClient, "ensureToken() must rebuild the client using the still-cached token");
 		assert.notStrictEqual(rebuiltClient, brokenClient, "must be a genuinely new client instance, not the same dead one");
 	});
+
+	/**
+	 * Ticket #128931 (found live 2026-12-07, TEGW/eurogymnasium.egroupware.de): createClient()'s own
+	 * rejection handler used to only ever `delete this.clients[profileID]` - it never actually
+	 * close()'d the now-abandoned client. If that client's own #attemptConnect() happened to still
+	 * be mid-handshake when its session rejected (eg. the real session fetch eventually resolved
+	 * past the HTTP_TIMEOUT_MS race this test's rejection stands in for), it opened a real
+	 * WebSocket to Stalwart anyway - referenced by nothing, never closed again. A cold page load's
+	 * slow first contact with Stalwart, with several independent bootstrap-time callers each
+	 * rebuilding their own client once the previous one dropped out, turned this into several extra,
+	 * permanently-open, unused connections for the same two mail accounts.
+	 */
+	it("also close()s the now-abandoned client, not just drops the reference", async() =>
+	{
+		delete (globalThis as any).WebSocket;
+		const app = createFakeApp();
+		const jmap = new MailJmap(app);
+		const profileID = "p1";
+
+		fetchStub = sinon.stub(globalThis, "fetch").rejects(new TypeError("Failed to fetch"));
+
+		await (jmap as any).ensureToken(profileID);
+		const brokenClient = (jmap as any).clients[profileID];
+		const closeSpy = sinon.spy(brokenClient, "close");
+
+		await brokenClient.session.catch(() => {});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		assert.isTrue(closeSpy.calledOnce,
+			"an abandoned client (dropped because its own session rejected) must be close()'d too, not " +
+			"just dereferenced - otherwise any in-flight WebSocket handshake it already started keeps " +
+			"running and opens a real, unused connection nothing ever closes");
+	});
 });
