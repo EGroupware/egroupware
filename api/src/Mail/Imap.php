@@ -597,10 +597,55 @@ class Imap extends Horde_Imap_Client_Socket implements Imap\PushIface
 		return JmapImap::hordeMailbox($this, $mailbox);
 	}
 
-	/** @inheritdoc JMAP-CANONICAL-PATH-FIX, see realMailboxName() */
+	/**
+	 * @inheritdoc JMAP-CANONICAL-PATH-FIX, see realMailboxName()
+	 *
+	 * A shared/other-user's bare owner directory ("user/<name>", or Stalwart-IMAP's own
+	 * "user/<name>@<domain>") is often \Noselect-only on the real server - a pure navigation
+	 * container, that owner's real Inbox being the separate "<owner>/INBOX" mailbox one level
+	 * further down (JmapShim::isBareSharedOwnerPath()'s own docblock) - but NOT every server
+	 * follows that convention (this install's own classic Dovecot shared-namespace setup exposes
+	 * the bare owner path itself as directly selectable, equal to that user's own Inbox already).
+	 * Found live 2026-12-07 (ralf, a Stalwart-via-IMAP account), via TWO independent call chains
+	 * hitting the exact same NONEXISTENT - the folder tree's own Email/query (clicking that
+	 * account's bare row) AND, separately, AttachmentHandler::resolveAttachmentsBlock() ->
+	 * Api\Mail::getMessageAttachments() -> getStructure() -> fetch() - confirming this needs to
+	 * live HERE, the one choke point every classic-path caller (search/fetch/store/...) already
+	 * funnels through, not duplicated per call site. Reactive only: this never rewrites $mailbox
+	 * pre-emptively, only retries once after an actual NONEXISTENT from THIS specific server - so
+	 * a server whose bare owner path genuinely IS that user's own Inbox never even reaches the
+	 * catch block, let alone the retry.
+	 */
 	public function openMailbox($mailbox, $mode = Horde_Imap_Client::OPEN_AUTO)
 	{
-		return parent::openMailbox($this->realMailboxName($mailbox), $mode);
+		try
+		{
+			return $this->parentOpenMailbox($this->realMailboxName($mailbox), $mode);
+		}
+		catch (\Horde_Imap_Client_Exception_ServerResponse $e)
+		{
+			if ($e->getCode() !== \Horde_Imap_Client_Exception::NONEXISTENT || !is_string($mailbox))
+			{
+				throw $e;
+			}
+			$canonical = JmapImap::canonicalPath($this, $mailbox);
+			if (!JmapImap::isBareSharedOwnerPath($this, $canonical))
+			{
+				throw $e;
+			}
+			return $this->parentOpenMailbox($this->realMailboxName($canonical.'/INBOX'), $mode);
+		}
+	}
+
+	/**
+	 * Thin wrapper around parent::openMailbox(), extracted purely so openMailbox()'s own
+	 * NONEXISTENT-retry logic above can be unit-tested without a real IMAP connection (PHPUnit
+	 * can mock this method while leaving openMailbox() itself real - same pattern
+	 * ImapListSubscribedMailboxesCyrusWorkaroundTest uses for listMailboxes()/getMailboxes()).
+	 */
+	protected function parentOpenMailbox($mailbox, $mode)
+	{
+		return parent::openMailbox($mailbox, $mode);
 	}
 
 	/** @inheritdoc JMAP-CANONICAL-PATH-FIX, see realMailboxName() */
