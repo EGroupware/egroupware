@@ -1,5 +1,5 @@
 import {assert} from "@open-wc/testing";
-import {describeSetError, JmapUserError, MailJmap} from "../jmap";
+import {describeSetError, JmapUnsupportedOperationError, JmapUserError, MailJmap} from "../jmap";
 import type {MailApp} from "../app";
 
 /**
@@ -674,7 +674,7 @@ describe("MailJmap.purgeFolder() - shared account (ticket #128801)", () =>
 		assert.isTrue(threw);
 	});
 
-	it("throws for a local-shim (classic IMAP) account's plain 'user/<name>/...' branch, instead of silently purging the viewer's own already-resolvable trashFolder", async() =>
+	it("throws JmapUnsupportedOperationError (NOT JmapUserError) for a local-shim (classic IMAP) account's plain 'user/<name>/...' branch, instead of silently purging the viewer's own already-resolvable trashFolder", async() =>
 	{
 		const jmap = new MailJmap(createFakeApp());
 		const {client, captured} = createFakeClient({emailQuery : () => ({ids : ["a"], total : 1})});
@@ -691,7 +691,14 @@ describe("MailJmap.purgeFolder() - shared account (ticket #128801)", () =>
 		catch (e)
 		{
 			threw = true;
-			assert.instanceOf(e, JmapUserError);
+			// found live 2026-12-04 (ralf, my.egroupware.org): this was first written as
+			// JmapUserError, which MailApp.handleJmapError() (mail/js/app.ts) deliberately
+			// RE-THROWS as a user-facing message instead of falling back - the user saw this exact
+			// message directly instead of the classic ajax_emptyTrash()/emptySpam() fallback ever
+			// running. JmapUnsupportedOperationError is the established "fall back silently, this
+			// is an expected fast-path limitation" signal (already used for cross-account move/copy).
+			assert.instanceOf(e, JmapUnsupportedOperationError);
+			assert.notInstanceOf(e, JmapUserError);
 		}
 		assert.isTrue(threw, "must never silently purge the viewer's own trash for a local-shim shared branch - " +
 			"there is no JMAP-side equivalent of findMailboxIdByRole() for the shim, this must fall back to PHP");

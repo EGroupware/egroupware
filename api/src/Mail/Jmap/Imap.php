@@ -809,14 +809,22 @@ class Imap extends Jmap\Base
 	 * @param \Horde_Imap_Client_Socket $imap
 	 * @param string $mailboxName real IMAP mailbox name
 	 * @param string[] $attributes lower-cased LIST attributes for this mailbox
+	 * @param string $leafName canonical (`/`-joined) path's own last segment - same as
+	 *  $mailboxName for the viewer's own top-level INBOX (no namespace prefix), but NOT for a
+	 *  shared/other-user's own Inbox reached via eg. "user/otherperson/INBOX" (or Stalwart-IMAP's
+	 *  "user/otherperson@example.com/INBOX") - $mailboxName there is the full raw, namespace-
+	 *  prefixed name, never literally "INBOX". Found live 2026-12-07 (ralf): a nested owner's own
+	 *  Inbox got no role at all, so the client fell back to showing its raw, UNTRANSLATED name
+	 *  ("INBOX") instead of the usual localized label - RFC 3501's "INBOX is special" rule applies
+	 *  per-namespace (each user's own subtree), not only to the directly-connected account's.
 	 * @return string|null one of inbox/trash/sent/drafts/junk/archive (real RFC 8621 MailboxRole
 	 *  values) plus the EGroupware-specific extensions templates/outbox (classic mail_tree.inc.php's
 	 *  own $definedFolders concept - no IMAP SPECIAL-USE or JMAP role exists for either, only the
 	 *  account's own acc_folder_template/acc_folder_outbox config), or null
 	 */
-	public static function roleFor(\Horde_Imap_Client_Socket $imap, string $mailboxName, array $attributes) : ?string
+	public static function roleFor(\Horde_Imap_Client_Socket $imap, string $mailboxName, array $attributes, string $leafName) : ?string
 	{
-		if (strtoupper($mailboxName) === 'INBOX')
+		if (strtoupper($leafName) === 'INBOX')
 		{
 			return 'inbox';
 		}
@@ -1143,7 +1151,7 @@ class Imap extends Jmap\Base
 			'isSubscribed' => $isSubscribed,
 			'totalEmails' => $counts['messages'],
 			'unreadEmails' => $counts['unseen'],
-			'role' => self::roleFor($imap, $mailboxName, $attributes),
+			'role' => self::roleFor($imap, $mailboxName, $attributes, $leafName),
 			'hasChildren' => $hasChildren,
 			...($hasSubscribedChildren !== null ? ['hasSubscribedChildren' => $hasSubscribedChildren] : []),
 			// RFC 8621's Mailbox object has no such property - real JMAP (Stalwart) has no
@@ -1693,6 +1701,41 @@ class Imap extends Jmap\Base
 	}
 
 	/**
+	 * Whether $path IS, exactly, a shared/other-user's own bare owner directory ("user/<name>",
+	 * or Stalwart-IMAP's "user/<name>@<domain>") - one level IN from isBareNamespaceRoot()'s own
+	 * bare "user"/"shared" root itself. The standard IMAP shared-namespace convention
+	 * (`namespace { type=shared; prefix=user/%u/; }`) makes this prefix itself \Noselect-only too
+	 * - a pure navigation container, the owner's real Inbox being the separate "<owner>/INBOX"
+	 * mailbox one level further down - but NOT every server follows that convention (this
+	 * install's own classic Dovecot shared-namespace setup apparently exposes the bare owner path
+	 * itself as directly selectable, equal to that user's own Inbox). Consulted by
+	 * Api\Mail\Imap::openMailbox()'s own NONEXISTENT-retry fallback - see its docblock for why
+	 * this is only ever consulted REACTIVELY, after a real NONEXISTENT from the server, never to
+	 * pre-emptively rewrite a path that might have worked fine as-is (a server whose bare owner
+	 * path genuinely IS that user's own Inbox must keep working completely untouched).
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @param string $path canonical ("/"-joined) path
+	 * @return bool
+	 */
+	public static function isBareSharedOwnerPath(\Horde_Imap_Client_Socket $imap, string $path) : bool
+	{
+		$parts = explode('/', $path);
+		if (count($parts) !== 2 || $parts[1] === '')
+		{
+			return false;
+		}
+		foreach (self::namespaceRootNames($imap) as $name)
+		{
+			if (strcasecmp($parts[0], $name) === 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Get (and cache, per request/connection) one of $imap's namespace delimiters
 	 *
 	 * Many real servers (plenty of Cyrus installs included) never advertise a distinct "Other
@@ -1860,20 +1903,43 @@ class Imap extends Jmap\Base
 		$query->flag(\Horde_Imap_Client::FLAG_DELETED, false);
 
 		$sortSpec = (array)($args['sort'] ?? []);
-		if (($hasKeywordSort = self::extractHasKeywordSort($sortSpec)) !== null)
+		try
 		{
-			[$ids, $total] = self::searchHasKeywordBucketed($imap, $mailbox, $query, $hasKeywordSort, $sortSpec);
+			if (($hasKeywordSort = self::extractHasKeywordSort($sortSpec)) !== null)
+			{
+				[$ids, $total] = self::searchHasKeywordBucketed($imap, $mailbox, $query, $hasKeywordSort, $sortSpec);
+			}
+			else
+			{
+				$sorted = $imap->search($mailbox, $query, [
+					'sort' => self::buildSort($sortSpec),
+				]);
+				$ids = array_values($sorted['match']->ids ?? []);
+				$total = (int)($sorted['count'] ?? count($ids));
+			}
 		}
-		else
+		catch (\Horde_Imap_Client_Exception_ServerResponse $e)
 		{
-			$sorted = $imap->search($mailbox, $query, [
-				'sort' => self::buildSort($sortSpec),
-			]);
-			$ids = array_values($sorted['match']->ids ?? []);
-			$total = (int)($sorted['count'] ?? count($ids));
+			// Api\Mail\Imap::openMailbox()'s own NONEXISTENT-retry already tried this owner's
+			// INBOX once (isBareSharedOwnerPath()) - if THAT also came back NONEXISTENT, the
+			// owner simply never shared their Inbox with us at all (eg. only a specific subfolder
+			// like Trash, found live 2026-12-07, ralf: "gerhard" shares only Trash) - a missing
+			// right, not a real error. A raw "could not be deleted because it does not exist" red
+			// toast on nothing more than clicking that merged row (sortTopLevel()'s/buildNode()'s
+			// own isBareOwnerPath() exemption keeps it clickable exactly so this case can even be
+			// reached) is actively worse than just showing it empty - the real shared subfolder(s)
+			// still show up as normal, selectable tree children regardless.
+			if ($e->getCode() !== \Horde_Imap_Client_Exception::NONEXISTENT || !self::isBareSharedOwnerPath($imap, $folder))
+			{
+				throw $e;
+			}
+			$ids = [];
+			$total = 0;
 		}
 
-		if (!empty($args['collapseThreads']))
+		// isset($sorted): never true after the catch block above (nothing to collapse against an
+		// owner's INBOX that was never shared with us in the first place)
+		if (!empty($args['collapseThreads']) && isset($sorted))
 		{
 			$map = self::threadMap($imap, $mailbox, $context, $accountId);
 			$seenThreads = $ids = [];
