@@ -281,4 +281,23 @@ describe('egw_tooltip.js (tooltip)', () =>
 		await wait(env, 400);
 		assert.isFalse(tooltipExists(env), 'listeners were removed by pagehide cleanup');
 	});
+
+	it('"pagehide" still unbinds an element that was unbound and bound again, among many others', async() =>
+	{
+		// Bound elements are only held weakly: tooltipUnbind() has to find an element's entry again,
+		// and enough bindings to trigger a sweep of collected ones must not drop live ones
+		const instance = env.egw('testapp', env.window);
+		const others = Array.from({length: 300}, () => env.window.document.body.appendChild(env.window.document.createElement('span')));
+		instance.tooltipBind(elem, 'Hello tooltip');
+		others.forEach(other => instance.tooltipBind(other, 'other'));
+		instance.tooltipUnbind(elem);
+		instance.tooltipBind(elem, 'Hello again');
+
+		env.window.dispatchEvent(new (env.window as any).Event('pagehide'));
+
+		fireMouse(env, elem, 'mouseenter');
+		fireMouse(env, others[0], 'mouseenter');
+		await wait(env, 400);
+		assert.isFalse(tooltipExists(env), 'every still-bound element must be unbound by pagehide cleanup');
+	});
 });

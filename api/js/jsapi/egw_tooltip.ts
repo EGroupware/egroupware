@@ -66,7 +66,18 @@ declare global
 
 class Tooltip implements TooltipModule
 {
-	#tooltipped = new Set<Node>();
+	/**
+	 * Every element with a bound tooltip, so pagehide can unbind them all.
+	 *
+	 * Held weakly: this list exists only for that cleanup, and holding the elements strongly kept
+	 * every element ever bound without a matching tooltipUnbind() - removed widgets, replaced rows
+	 * or calendar cells - alive for as long as the window lived. #tooltippedRefs finds an element's
+	 * WeakRef again for tooltipUnbind(); refs of collected elements are swept out in tooltipBind().
+	 */
+	#tooltipped = new Set<WeakRef<Node>>();
+	#tooltippedRefs = new WeakMap<Node, WeakRef<Node>>();
+	/** Size of #tooltipped at which tooltipBind() next sweeps out refs of collected elements */
+	#tooltippedSweepAt = 256;
 	#tooltipData = new WeakMap<Node, {html : string | Node, isHtml : boolean, options : Required<TooltipOptions>}>();
 	#tooltip_div : HTMLElement = null;
 	#current_elem : Node = null;
@@ -94,9 +105,13 @@ class Tooltip implements TooltipModule
 
 		_wnd.addEventListener("pagehide", () =>
 		{
-			[...this.#tooltipped].forEach(node =>
+			[...this.#tooltipped].forEach(ref =>
 			{
-				egw.tooltipUnbind(<HTMLElement>node);
+				const node = ref.deref();
+				if (node)
+				{
+					egw.tooltipUnbind(<HTMLElement>node);
+				}
 			});
 			this.#tooltipped.clear();
 
@@ -396,7 +411,7 @@ class Tooltip implements TooltipModule
 	{
 		const options = {...this.#optionsDefault, ...(_options || {})};
 		const elem = this.getActualNode(_elem);
-		this.#tooltipped.add(elem);
+		this.#addTooltipped(elem);
 
 		this.unbindEvents(elem);
 
@@ -427,7 +442,37 @@ class Tooltip implements TooltipModule
 
 		// Unbind all "tooltip" events from the given element
 		this.unbindEvents(elem);
-		this.#tooltipped.delete(elem);
+		const ref = this.#tooltippedRefs.get(elem);
+		if (ref)
+		{
+			this.#tooltipped.delete(ref);
+			this.#tooltippedRefs.delete(elem);
+		}
+	}
+
+	/**
+	 * Remember a bound element - weakly, see #tooltipped
+	 */
+	#addTooltipped(elem : Node) : void
+	{
+		if (this.#tooltippedRefs.has(elem))
+		{
+			return;
+		}
+		const ref = new WeakRef(elem);
+		this.#tooltippedRefs.set(elem, ref);
+		this.#tooltipped.add(ref);
+		if (this.#tooltipped.size >= this.#tooltippedSweepAt)
+		{
+			for (const tooltipped of this.#tooltipped)
+			{
+				if (!tooltipped.deref())
+				{
+					this.#tooltipped.delete(tooltipped);
+				}
+			}
+			this.#tooltippedSweepAt = Math.max(256, this.#tooltipped.size * 2);
+		}
 	}
 
 	tooltipDestroy = () : void =>
