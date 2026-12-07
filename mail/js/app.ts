@@ -8006,34 +8006,42 @@ export class MailApp extends EgwApp
 	addFolder(_action,_senders) {
 		//action.id == 'add'
 		//_senders.iface.id == target leaf / leaf to edit
+		this.promptAddFolder(_senders[0].id);
+	}
+
+	/**
+	 * Ask for the name of a new folder below the given one, and create it
+	 *
+	 * A name the mail server can not use as it is (see MailJmap.folderNameError()) is refused
+	 * with the reason, and the prompt comes back with what the user typed, to correct it.
+	 *
+	 * @param parentTreeId tree id of the folder (or account) to add the new folder to
+	 * @param value name to prefill the prompt with
+	 */
+	private promptAddFolder(parentTreeId : string, value : string = '')
+	{
 		const ftree = this.et2.getWidgetById(this.nm_index+'[foldertree]');
-		const OldFolderName = ftree.getLabel(_senders[0].id).replace(this._unseen_regexp,'');
+		const OldFolderName = ftree.getLabel(parentTreeId).replace(this._unseen_regexp,'');
 		const buttons = [
 			{label: this.egw.lang("Add"), id: "add", image:'plus', "class": "ui-priority-primary", "default": true},
 			{label: this.egw.lang("Cancel"), id: "cancel", image:'cancelDialog'}
 		];
 		Et2Dialog.show_prompt((_button_id, _value) =>
 			{
-				let NewFolderName = null;
-				if (_value.length > 0)
+				if (_button_id !== "add" || !_value || !_value.length) return;
+
+				const nameError = this.jmap.folderNameError(parentTreeId.split('::')[0], _value);
+				if (nameError)
 				{
-					NewFolderName = _value;
+					this.egw.message(nameError, 'error');
+					this.promptAddFolder(parentTreeId, _value);
+					return;
 				}
-				//alert(NewFolderName);
-				if (NewFolderName && NewFolderName.length > 0)
-				{
-					switch (_button_id)
-					{
-						case "add":
-							this.jmapAddFolder(_senders[0].id, NewFolderName);
-							return;
-					case "cancel":
-				}
-			}
-		},
+				this.jmapAddFolder(parentTreeId, _value);
+			},
 		this.egw.lang("Enter the name for the new Folder:"),
 		this.egw.lang("Add a new Folder to %1:",OldFolderName),
-		'', buttons);
+		value, buttons);
 	}
 
 	/**
@@ -8068,34 +8076,42 @@ export class MailApp extends EgwApp
 	renameFolder(_action,_senders) {
 		//action.id == 'rename'
 		//_senders.iface.id == target leaf / leaf to edit
+		this.promptRenameFolder(_senders[0].id);
+	}
+
+	/**
+	 * Ask for the new name of the given folder, and rename it
+	 *
+	 * A name the mail server can not use as it is (see MailJmap.folderNameError()) is refused
+	 * with the reason, and the prompt comes back with what the user typed, to correct it.
+	 *
+	 * @param treeId tree id of the folder to rename
+	 * @param value name to prefill the prompt with, default the folder's current name
+	 */
+	private promptRenameFolder(treeId : string, value? : string)
+	{
 		const ftree = this.et2.getWidgetById(this.nm_index+'[foldertree]');
-		const OldFolderName = ftree.getLabel(_senders[0].id).replace(this._unseen_regexp,'');
+		const OldFolderName = ftree.getLabel(treeId).replace(this._unseen_regexp,'');
 		const buttons = [
 			{label: this.egw.lang("Rename"), id: "rename", "class": "ui-priority-primary", image: 'edit', "default": true},
 			{label: this.egw.lang("Cancel"), id: "cancel", image:'cancelDialog'}
 		];
 		Et2Dialog.show_prompt((_button_id, _value) =>
 			{
-				let NewFolderName = null;
-				if (_value.length > 0)
+				if (_button_id !== "rename" || !_value || !_value.length) return;
+
+				const nameError = this.jmap.folderNameError(treeId.split('::')[0], _value);
+				if (nameError)
 				{
-					NewFolderName = _value;
+					this.egw.message(nameError, 'error');
+					this.promptRenameFolder(treeId, _value);
+					return;
 				}
-				//alert(NewFolderName);
-				if (NewFolderName && NewFolderName.length > 0)
-				{
-					switch (_button_id)
-					{
-						case "rename":
-							this.jmapRenameFolder(_senders[0].id, NewFolderName);
-							return;
-					case "cancel":
-				}
-			}
-		},
+				this.jmapRenameFolder(treeId, _value);
+			},
 		this.egw.lang("Rename Folder %1 to:",OldFolderName),
 		this.egw.lang("Rename Folder %1 ?",OldFolderName),
-		OldFolderName, buttons);
+		value ?? OldFolderName, buttons);
 	}
 
 	/**

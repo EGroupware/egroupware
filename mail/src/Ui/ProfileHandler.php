@@ -144,6 +144,10 @@ class ProfileHandler
 				// role-based fallback whatsoever for a real JMAP server (Stalwart), so the
 				// client (folderTree.ts's buildNode()) needs the account's own configured name
 				// to identify these two by name instead
+				// hierarchy delimiter of the mail server, so the client can refuse a folder name
+				// containing it with an understandable reason, instead of silently creating a
+				// subfolder (MailJmap.folderNameError())
+				$bootstrap['folderDelimiter'] = $local ? Mail\Jmap\Imap::folderDelimiter($imapServer) : '/';
 				$bootstrap['templatesFolder'] = $imapServer->acc_folder_template ?: 'Templates';
 				$bootstrap['outboxFolder'] = $imapServer->acc_folder_outbox ?: 'Outbox';
 				// doc/ai/projects/mail-compose-jmap-migration.md, Step 10 (Phase 2a) - whether any

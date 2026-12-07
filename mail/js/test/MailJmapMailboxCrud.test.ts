@@ -159,6 +159,62 @@ describe("MailJmap.createMailbox()", () =>
 	});
 });
 
+describe("MailJmap.folderNameError()", () =>
+{
+	it("accepts a plain name, and one with a '.' when the server's delimiter is '/'", () =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		primeToken(jmap, "1", createFakeClient().client, {folderDelimiter : "/"});
+
+		assert.isNull(jmap.folderNameError("1", "Birgit Becker"));
+		assert.isNull(jmap.folderNameError("1", "Birgit.Becker"));
+	});
+
+	it("refuses the server's own delimiter, naming it in the message", () =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		primeToken(jmap, "1", createFakeClient().client, {folderDelimiter : "."});
+
+		assert.include(jmap.folderNameError("1", "Birgit.Becker"), '"."');
+	});
+
+	it("always refuses '/', whatever the server's delimiter, and without a loaded token", () =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		primeToken(jmap, "1", createFakeClient().client, {folderDelimiter : "."});
+
+		assert.include(jmap.folderNameError("1", "Birgit/Becker"), '"/"');
+		assert.include(jmap.folderNameError("2", "Birgit/Becker"), '"/"');
+	});
+
+	it("makes createMailbox() and renameMailbox() fail without ever asking the server", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const {client, captured} = createFakeClient();
+		primeToken(jmap, "1", client, {folderDelimiter : "."});
+		seedMailboxId(jmap, "1", "Old", "mbx-old");
+
+		for (const attempt of [
+			() => jmap.createMailbox("1", "", "Birgit.Becker"),
+			() => jmap.renameMailbox("1", "Old", "Birgit/Becker"),
+		])
+		{
+			let error : any = null;
+			try
+			{
+				await attempt();
+			}
+			catch (e)
+			{
+				error = e;
+			}
+			assert.instanceOf(error, JmapUserError);
+			assert.include(error.message, "must not contain");
+		}
+		assert.lengthOf(captured.mailboxSet, 0);
+	});
+});
+
 describe("MailJmap.renameMailbox()", () =>
 {
 	it("sends the new name and invalidates the old path's cache on success", async() =>

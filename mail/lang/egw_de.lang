@@ -14,6 +14,7 @@
 (leave empty for no quota)	mail	de	(Leer lassen, um einen die Begrenzung zu deaktivieren)
 (no subject)	mail	de	(Kein Betreff)
 (not connected)	mail	de	(nicht verbunden)
+a folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.	mail	de	Ein Ordnername darf kein "%1" enthalten, da der Mailserver dieses Zeichen verwendet, um Ordner von ihren Unterordnern zu trennen.
 a pasted, dropped or inserted image above a certain file-size gets scaled down to this width (keeping aspect ratio), to avoid bloating the mail. leave empty for the default of 800px.	mail	de	Ein eingefügtes (Paste/Drag&Drop oder Datei einfügen) Bild wird ab einer bestimmten Dateigröße auf diese Breite herunterskaliert (Seitenverhältnis bleibt erhalten), um die Mail nicht unnötig zu vergrößern. Leer lassen für den Standardwert von 800px.
 account	mail	de	Konto
 account editable by user	mail	de	Benutzer kann dieses Konto bearbeiten

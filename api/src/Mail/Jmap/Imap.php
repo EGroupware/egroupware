@@ -1424,6 +1424,7 @@ class Imap extends Jmap\Base
 		}
 		$parentPath = !empty($props['parentId']) ? self::folderPath((string)$props['parentId']) : '';
 		$parentPath = self::resolveEffectiveParentPath($imap, $parentPath);
+		self::assertValidFolderName($imap, $name, $parentPath);
 		$path = $parentPath !== '' ? $parentPath.'/'.$name : $name;
 		$mailbox = self::hordeMailbox($imap, $path, $calledFor);
 
@@ -1458,6 +1459,10 @@ class Imap extends Jmap\Base
 			? ($patch['parentId'] !== null ? self::folderPath((string)$patch['parentId']) : self::resolveEffectiveParentPath($imap, ''))
 			: $parentPath;
 		$newLeafName = array_key_exists('name', $patch) ? (string)$patch['name'] : $leafName;
+		if ($newLeafName !== $leafName)
+		{
+			self::assertValidFolderName($imap, $newLeafName, $newParentPath);
+		}
 		$newPath = $newParentPath !== '' ? $newParentPath.'/'.$newLeafName : $newLeafName;
 
 		if ($newPath !== $path)
