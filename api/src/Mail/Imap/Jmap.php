@@ -1031,7 +1031,7 @@ class Jmap extends Mail\Imap
 		$allMailboxes = [];
 		foreach ((new JmapMailbox($this->jmapClient()))->listAll() as $path => $mailbox)
 		{
-			if (empty($mailbox['parentId']))
+			if (($mailbox['parentId'] ?? '') === '')
 			{
 				$allMailboxes = array_merge($allMailboxes, parent::getMailBoxesRecursive($path, $delimiter, $prefix, 1));
 			}
