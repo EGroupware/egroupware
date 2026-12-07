@@ -43,7 +43,9 @@ class admin_config
 			// or it becomes an arbitrary-file-read via traversal
 			$tmp_name = basename($tmp_file[0]);
 			$destination = $path.'/'.Api\Vfs::basename($file[$tmp_file[0]]['name']);
-			$success = rename($GLOBALS['egw_info']['server']['temp_dir'].'/'.$tmp_name,$destination);
+			// only files uploaded in this session
+			$success = Api\Etemplate\Widget\File::check_upload($tmp_name, __METHOD__) &&
+				rename($GLOBALS['egw_info']['server']['temp_dir'].'/'.$tmp_name,$destination);
 		}
 		if ($success)
 		{

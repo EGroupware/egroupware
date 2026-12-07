@@ -248,6 +248,12 @@ class Link extends Etemplate\Widget
 				// $link['id'] is only ever a temp-file basename (see Etemplate\Widget\File) - never
 				// trust it as a path component, or it becomes an arbitrary-file-read via traversal
 				$tmp_name = basename((string)$link['id']);
+				// only files uploaded in this session
+				if (!File::check_upload($tmp_name, __METHOD__))
+				{
+					unset($links[$key]);
+					continue;
+				}
 				if (is_dir($GLOBALS['egw_info']['server']['temp_dir']) && is_writable($GLOBALS['egw_info']['server']['temp_dir']))
 				{
 					$path = $GLOBALS['egw_info']['server']['temp_dir'] . '/' . $tmp_name;
@@ -618,6 +624,8 @@ class Link extends Etemplate\Widget
 				}
 				foreach($files as $name => $attrs)
 				{
+					// only files uploaded in this session
+					if (!File::check_upload((string)$name, __METHOD__)) continue;
 					if(!is_array($value['to_id'])) $value['to_id'] = array();
 					$value['to_id'][] = array(
 						'app'	=> Api\Link::VFS_APPNAME,

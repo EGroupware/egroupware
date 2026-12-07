@@ -61,6 +61,8 @@ class FileValidateTraversalTest extends LoggedInTest
 	public function testTraversalKeyIsConfinedToTempDirBasename()
 	{
 		$payload = '../../../etc/passwd';
+		// only uploaded files are taken: register the name the traversal guard reduces the key to
+		File::remember_upload('passwd');
 		$content = [
 			'file_widget' => [0 => [
 				$payload => ['name' => 'evil.txt', 'type' => 'text/plain'],
