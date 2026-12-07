@@ -2195,7 +2195,18 @@ class Account implements \ArrayAccess
 					if (!$user_context || isset($GLOBALS['egw_info']['flags']['async-service']) ||
 						empty($GLOBALS['egw_info']['user']['account_id']))	// happens during login when notifying about blocked accounts
 					{
-						if ($params['acc_smtp_auth_session']) continue;
+						// a session-only SMTP auth is still usable without one, if impersonation via an
+						// admin credential is actually available - Mail\Jmap\Transport::jmapClient()
+						// already knows how to impersonate in that case, see its docblock. A bare
+						// acc_imap_admin_password is not enough: a managementserver_stalwart account can
+						// always impersonate with one (real password or tenant API key alike, resolved via
+						// the MServer), but for every other account type an API key secret (Api\Jmap::
+						// isApiKey()) can NOT impersonate (see Mail\Imap\Jmap::adminConnection()'s "no
+						// impersonation" exception) - only a genuine admin password can there.
+						$canImpersonate = !empty($params['acc_imap_admin_password']) &&
+							(is_a($params['acc_imap_type'] ?? '', 'managementserver_stalwart', true) ||
+								!Api\Jmap::isApiKey($params['acc_imap_admin_password']));
+						if ($params['acc_smtp_auth_session'] && !$canImpersonate) continue;
 						// may fail because of smtp only profile, or no session password, etc
 						try
 						{
