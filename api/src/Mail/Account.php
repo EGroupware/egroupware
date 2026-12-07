@@ -2217,7 +2217,16 @@ class Account implements \ArrayAccess
 							unset($x);
 							continue;
 						}
-						if (Credentials::isUser($account->acc_smtp_pw_enc)) continue;
+						// same session-only check as above, now against the credential actually read
+						// (Account::__construct()) rather than just the acc_smtp_auth_session config
+						// flag - still must not skip when impersonation covers for it: a session-auth
+						// account's stored credential is ALWAYS cred_pw_enc===USER/USER_AES, so this
+						// check alone defeated the fix above entirely, leaving get_default() back to
+						// finding nothing and every async notification failing again (ticket #128261,
+						// confirmed still broken live 2026-12-07 by Birgit - no working fallback to
+						// the hosting farm's managementserver_stalwart account unless explicitly
+						// configured)
+						if (Credentials::isUser($account->acc_smtp_pw_enc) && !$canImpersonate) continue;
 					}
 				}
 				else
