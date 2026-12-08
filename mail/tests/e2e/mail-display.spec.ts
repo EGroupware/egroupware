@@ -86,41 +86,25 @@ async function searchList(page : Page, text : string)
 }
 
 /**
- * select a message in the list, the way a user finds it
+ * select a message in the list, the way a user finds it: search for it
  *
- * A mail a test sent carries a unique tag in its subject ("[e2e 9eaea0]"): search for the tag, so
- * the list holds just that mail, however many are in the INBOX, and search again until it arrived.
- * Any other message is one of the samples, which all fit into the list: clear the search, click the
- * Inbox to reload, and scroll down from the top until it shows up (the list only renders the rows
- * in view, and a reload keeps the scroll position).
+ * The list holds every mail the tests sent too, which pushes the samples, the oldest mails, ever
+ * further down: search, so the list holds just that mail and the few others that match, however
+ * many are in the INBOX. A mail a test sent carries a unique tag in its subject ("[e2e 9eaea0]"):
+ * search for the tag, and search again until it arrived. A sample is found by its subject, which
+ * no other sample has, searched as a phrase.
  */
 async function selectMessage(page : Page, subject : string)
 {
 	const row = messageRow(page, subject);
-	const list = page.locator('et2-datagrid').first();
-	const tag = subject.match(/\[e2e ([0-9a-f]+)\]/)?.[1];
+	// quoted, the subject is searched as a phrase: its words alone ("E2E", "with") match most mails
+	const search = subject.match(/\[e2e ([0-9a-f]+)\]/)?.[1] ?? `"${subject}"`;
 	await expect.poll(async() =>
 	{
 		if (await row.isVisible()) return true;
-		if (tag)
-		{
-			// a search for the same text again does not reload: clear it first
-			await searchList(page, '');
-			await searchList(page, tag);
-			return row.isVisible();
-		}
+		// a search for the same text again does not reload: clear it first
 		await searchList(page, '');
-		await page.getByText('Inbox', {exact: true}).first().click();
-		await page.waitForTimeout(1_500);
-		await list.hover();
-		await page.mouse.wheel(0, -100_000);
-		await page.waitForTimeout(500);
-		for (let i = 0; i < 15 && !await row.isVisible(); i++)
-		{
-			await list.hover();
-			await page.mouse.wheel(0, 600);
-			await page.waitForTimeout(300);
-		}
+		await searchList(page, search);
 		return row.isVisible();
 	}, {message: `message "${subject}" in the list`, timeout: 60_000, intervals: [1_000]}).toBe(true);
 	await row.click();
@@ -265,8 +249,7 @@ async function checkAttachments(page : Page, area : Locator, mail : MailExpect, 
 	// without its list hover() would wait for the whole test's timeout, and the retry again
 	await expect.soft(area, 'attachment list shown').toBeVisible();
 	if (!await area.isVisible()) return;
-	// the full list opens on hover
-	await area.hover({timeout: 15_000});
+	await openAttachmentList(page, area);
 	await expect.soft(rows, 'number of attachments').toHaveCount(mail.attachments.length);
 	const listed = await rows.locator('et2-description-expose').evaluateAll(els => els.map(e => ({name: (e as any).value as string, type: (e as any).mime as string})));
 	for (const l of listed)
@@ -291,17 +274,34 @@ async function checkAttachments(page : Page, area : Locator, mail : MailExpect, 
 		if (attachment.message)
 		{
 			// open the attached message by clicking its name, like a user does
-			await area.hover({timeout: 15_000});
+			await openAttachmentList(page, area);
 			const [popup] = await Promise.all([
 				page.context().waitForEvent('page', {timeout: 30_000}).catch(() =>
 				{
 					throw new Error(`clicking the attached message "${attachment.name}" did not open it within 30s`);
 				}),
-				row.locator('et2-description-expose').click({force: true})]);
+				userClick(row.locator('et2-description-expose a'), `name of the attached message "${attachment.name}"`, strictClick)]);
 			await test.step(`attached message "${attachment.name}"`, () => checkPopupPage(popup, attachment.message!, strictClick, depth + 1));
 			await popup.close({runBeforeUnload: false});
 		}
 	}
+}
+
+/**
+ * open the attachment list, which opens on hover, and wait until it has finished opening
+ *
+ * The list opens on mouseover and closes on any mouseout that leaves it, eg. when a menu of it
+ * closes. hover() does not move a mouse that is already where it hovers, so there would be no
+ * mouseover to open a list that closed under the mouse: moving away first makes one. Until its
+ * opening animation is finished, the rows are not yet on top of what the list covers.
+ */
+async function openAttachmentList(page : Page, area : Locator)
+{
+	await page.mouse.move(0, 0);
+	await area.hover({timeout: 15_000});
+	await expect(area, 'attachment list opens on hover').toHaveAttribute('open', {timeout: 5_000});
+	await area.evaluate((el : Element) => Promise.all([...el.getAnimations({subtree: true}),
+		...el.shadowRoot?.getAnimations() ?? []].map(animation => animation.finished)));
 }
 
 /**
@@ -332,7 +332,7 @@ async function userClick(target : Locator, what : string, report : boolean)
 async function checkDownload(page : Page, area : Locator, row : Locator, name : string,
 	expected : {filename? : string, sha256? : string}, strictClick : boolean)
 {
-	await area.hover({timeout: 15_000});
+	await openAttachmentList(page, area);
 	const actions = row.locator('et2-dropdown-button');
 	await userClick(actions.locator('sl-button[part=trigger]'), `action menu of "${name}"`, strictClick);
 	const downloading = anyDownload(page.context());
