@@ -545,24 +545,31 @@ export function isTooLargeProblem(problem : any) : boolean
 /**
  * True if `problem` is/contains Stalwart's "a blobId this Email/set create referenced no longer
  * exists" SetError - found live 2026-11-23/24 (tickets #128171 and others, multiple Stalwart-
- * migrated instances): a plain `invalidProperties` SetError with no dedicated JMAP-spec type of
- * its own (unlike "forbidden"/"tooLarge" above), description text "One or more blobIds do not
- * exist on this server." Root cause: resolveOutgoingInlineImages()'s own `inlineImageUploads`
- * cache (see its docblock) is keyed by the body's literal `src` string and lives for as long as
- * this MailJmap instance does (effectively the whole browser tab, not one compose session) - an
- * HTML signature with an embedded (`data:`/`blob:`) logo image re-inserts the SAME src on every
- * brand-new compose, so after the FIRST send/autosave ever uploads it, every later one just
- * replays that same cached blobId, with no freshness check - eventually Stalwart's own blob-store
- * GC reclaims it (RFC 8620 S6 gives Upload no guaranteed indefinite lifetime once not freshly
- * referenced) and every subsequent send fails, until the compose is switched to plain text
- * (bypassing resolveOutgoingInlineImages() entirely) or the tab is reloaded (dropping the cache).
- * Matched on description text, not `.type`, since Stalwart doesn't give this its own type.
+ * migrated instances), description text "One or more blobIds do not exist on this server." Root
+ * cause: resolveOutgoingInlineImages()'s own `inlineImageUploads` cache (see its docblock) is
+ * keyed by the body's literal `src` string and lives for as long as this MailJmap instance does
+ * (effectively the whole browser tab, not one compose session) - an HTML signature with an
+ * embedded (`data:`/`blob:`) logo image re-inserts the SAME src on every brand-new compose, so
+ * after the FIRST send/autosave ever uploads it, every later one just replays that same cached
+ * blobId, with no freshness check - eventually Stalwart's own blob-store GC reclaims it (RFC 8620
+ * S6 gives Upload no guaranteed indefinite lifetime once not freshly referenced) and every
+ * subsequent send fails, until the compose is switched to plain text (bypassing
+ * resolveOutgoingInlineImages() entirely) or the tab is reloaded (dropping the cache).
+ *
+ * Originally (and still, as a fallback below) matched on description text with a plain
+ * `invalidProperties` type, since that's what live testing showed 2026-11-23/24. Ticket #128931,
+ * 2026-12-08: still reproduced with that exact wording, yet self-heal never even attempted a
+ * retry - Stalwart's own source (crates/jmap/src/email/set.rs) gives this a dedicated SetError
+ * type, `blobNotFound`, not `invalidProperties`; the `invalidProperties` match below is kept only
+ * for whatever server version/configuration actually produced the original live finding (or any
+ * other JMAP server that reuses this exact wording under `invalidProperties`).
  */
 function isBlobNotFoundProblem(problem : any) : boolean
 {
 	if (Array.isArray(problem)) return problem.some(isBlobNotFoundProblem);
 	if (problem instanceof Error && (problem as any).cause) return isBlobNotFoundProblem((problem as any).cause);
 	if (!problem || typeof problem !== 'object') return false;
+	if (problem.type === 'blobNotFound') return true;
 	const text = (problem.description || problem.detail || '').toString();
 	return problem.type === 'invalidProperties' && /\bblobid/i.test(text) && /\bexist/i.test(text);
 }
