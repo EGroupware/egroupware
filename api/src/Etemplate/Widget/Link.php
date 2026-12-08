@@ -224,6 +224,21 @@ class Link extends Etemplate\Widget
 	}
 
 	/**
+	 * Check if a link target is one the user can see: false = no permission, null = does not exist
+	 *
+	 * Files (temp uploads) and apps without a title hook are not checked here.
+	 *
+	 * @param array $link with values for keys "app" and "id"
+	 * @return bool
+	 */
+	private static function isReadableTarget(array $link) : bool
+	{
+		return empty($link['app']) || $link['app'] == Api\Link::VFS_APPNAME ||
+			!Api\Link::get_registry($link['app'], 'title') ||
+			!in_array(Api\Link::title($link['app'], $link['id'] ?? null), [false, null], true);
+	}
+
+	/**
 	 * Create links
 	 *
 	 * @param string $app
@@ -244,10 +259,21 @@ class Link extends Etemplate\Widget
 		}
 		// Files need to know full path in tmp directory
 		foreach($links as $key => $link) {
+			// an entry can only be linked to entries the user can see
+			if (is_array($link) && !self::isReadableTarget($link))
+			{
+				throw new Api\Exception\NoPermission();
+			}
 			if($link['app'] == Api\Link::VFS_APPNAME) {
 				// $link['id'] is only ever a temp-file basename (see Etemplate\Widget\File) - never
 				// trust it as a path component, or it becomes an arbitrary-file-read via traversal
 				$tmp_name = basename((string)$link['id']);
+				// only files uploaded in this session
+				if (!File::check_upload($tmp_name, __METHOD__))
+				{
+					unset($links[$key]);
+					continue;
+				}
 				if (is_dir($GLOBALS['egw_info']['server']['temp_dir']) && is_writable($GLOBALS['egw_info']['server']['temp_dir']))
 				{
 					$path = $GLOBALS['egw_info']['server']['temp_dir'] . '/' . $tmp_name;
@@ -264,6 +290,49 @@ class Link extends Etemplate\Widget
 
 		$response = Api\Json\Response::get();
 		$response->data(is_array($id) ? $id : $result !== false);
+	}
+
+	/**
+	 * Confine the file of a pending file link (of a not yet saved entry) to what the user may attach
+	 *
+	 * The file is copied into the entry once it is saved, and its path comes back from the client, either as
+	 * $link['id']['tmp_name'] or as $link['id'] itself. A plain path in temp_dir is only taken, if it was uploaded
+	 * (or created for the user, see File::remember_upload()) in this session. Any other path or URL is read through
+	 * the VFS, as vfs://default plus its path without query or fragment, so the user's VFS rights apply and the
+	 * client can not choose a stream wrapper or its options (eg. the mount options in a filesystem:// URL, which
+	 * Vfs::resolve_url() would take from a query). The host of a vfs:// URL is no choice: Vfs::resolve_url() uses
+	 * the user's own domain, account and session.
+	 *
+	 * @param array $link pending link with keys "app" (Api\Link::VFS_APPNAME) and "id"
+	 * @return array|null the link, its path changed to a vfs:// URL if necessary, or null if the file is not taken
+	 */
+	private static function confinePendingFile(array $link) : ?array
+	{
+		$path = is_array($link['id'] ?? null) ? ($link['id']['tmp_name'] ?? null) : ($link['id'] ?? null);
+		if (!is_string($path) || $path === '')
+		{
+			return null;
+		}
+		if (!($scheme = parse_url($path, PHP_URL_SCHEME)) &&
+			dirname($path) === rtrim($GLOBALS['egw_info']['server']['temp_dir'], '/'))
+		{
+			return File::check_upload($path, __METHOD__) ? $link : null;
+		}
+		// path only: Vfs::resolve_url() appends a query to the mount's URL (eg. mount options of filesystem://)
+		$vfs_path = Api\Vfs::parse_url($path, PHP_URL_PATH);
+		if (!is_string($vfs_path) || $vfs_path === '' || $vfs_path[0] !== '/')
+		{
+			return null;
+		}
+		if (is_array($link['id']))
+		{
+			$link['id']['tmp_name'] = Api\Vfs::PREFIX.$vfs_path;
+		}
+		else
+		{
+			$link['id'] = Api\Vfs::PREFIX.$vfs_path;
+		}
+		return $link;
 	}
 
 	/**
@@ -600,7 +669,8 @@ class Link extends Etemplate\Widget
 			}
 			// Automatically do link if user selected entry but didn't click 'Link' button
 			$link = self::get_array($content, self::form_name($cname, $this->id . '_link_entry'));
-			if($this->type == 'link-to' && is_array($link) && $link['app'] && $link['id'])
+			// an entry the user can not see is quietly not linked
+			if($this->type == 'link-to' && is_array($link) && $link['app'] && $link['id'] && self::isReadableTarget($link))
 			{
 				// Do we have enough information to link automatically?
 				if(is_array($value) && $value['to_id'])
@@ -613,6 +683,29 @@ class Link extends Etemplate\Widget
 					if(!is_array($value['to_id'])) $value['to_id'] = array();
 					$value['to_id'][] = $link;
 				}
+			}
+
+			// links collected for a not yet saved entry come back from the client: quietly drop the ones the user can not see
+			if (is_array($value) && is_array($value['to_id'] ?? null))
+			{
+				$value['to_id'] = array_filter($value['to_id'], static function($pending)
+				{
+					return !is_array($pending) || self::isReadableTarget($pending);
+				});
+			}
+
+			// files of pending links come back from the client: only own uploads, or read through the VFS
+			if (is_array($value) && is_array($value['to_id'] ?? null))
+			{
+				foreach($value['to_id'] as $key => &$pending)
+				{
+					if (is_array($pending) && ($pending['app'] ?? null) === Api\Link::VFS_APPNAME &&
+						!($pending = self::confinePendingFile($pending)))
+					{
+						unset($value['to_id'][$key]);
+					}
+				}
+				unset($pending);
 			}
 
 			// Look for files - normally handled by ajax
@@ -630,6 +723,8 @@ class Link extends Etemplate\Widget
 				}
 				foreach($files as $name => $attrs)
 				{
+					// only files uploaded in this session
+					if (!File::check_upload((string)$name, __METHOD__)) continue;
 					if(!is_array($value['to_id'])) $value['to_id'] = array();
 					$value['to_id'][] = array(
 						'app'	=> Api\Link::VFS_APPNAME,

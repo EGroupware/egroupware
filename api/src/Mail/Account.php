@@ -2206,7 +2206,18 @@ class Account implements \ArrayAccess
 						$canImpersonate = !empty($params['acc_imap_admin_password']) &&
 							(is_a($params['acc_imap_type'] ?? '', 'managementserver_stalwart', true) ||
 								!Api\Jmap::isApiKey($params['acc_imap_admin_password']));
-						if ($params['acc_smtp_auth_session'] && !$canImpersonate) continue;
+						if ($params['acc_smtp_auth_session'] && !$canImpersonate)
+						{
+							// DIAGNOSTIC (ticket #128261): pinpoint which account/reason get_default()
+							// rejected in async context, so a recurrence on any farm instance is visible
+							// in its error_log without needing a live reproduction - remove once the
+							// managementserver_stalwart autodetection has stayed solid for a while
+							if ($log_no_default) error_log(__METHOD__."() acc_id=$acc_id skipped: ".
+								"acc_smtp_auth_session set and not impersonatable (acc_imap_type=".
+								($params['acc_imap_type'] ?? '?').", acc_imap_admin_password=".
+								(empty($params['acc_imap_admin_password']) ? 'unset' : 'set').')');
+							continue;
+						}
 						// may fail because of smtp only profile, or no session password, etc
 						try
 						{
@@ -2214,6 +2225,8 @@ class Account implements \ArrayAccess
 						}
 						catch (\Exception $x)
 						{
+							if ($log_no_default) error_log(__METHOD__."() acc_id=$acc_id skipped: ".
+								'Account construction failed: '.$x->getMessage());
 							unset($x);
 							continue;
 						}
@@ -2226,7 +2239,17 @@ class Account implements \ArrayAccess
 						// confirmed still broken live 2026-12-07 by Birgit - no working fallback to
 						// the hosting farm's managementserver_stalwart account unless explicitly
 						// configured)
-						if (Credentials::isUser($account->acc_smtp_pw_enc) && !$canImpersonate) continue;
+						if (Credentials::isUser($account->acc_smtp_pw_enc) && !$canImpersonate)
+						{
+							// DIAGNOSTIC (ticket #128261): see above - remove once confirmed solid
+							if ($log_no_default) error_log(__METHOD__."() acc_id=$acc_id skipped: ".
+								'session-encrypted credential (cred_pw_enc='.$account->acc_smtp_pw_enc.
+								') and not impersonatable');
+							continue;
+						}
+						// DIAGNOSTIC (ticket #128261): confirm which account async context actually
+						// picked, without needing a live reproduction - remove once confirmed solid
+						if ($log_no_default) error_log(__METHOD__."() acc_id=$acc_id selected as default SMTP account (async context)");
 					}
 				}
 				else
@@ -2238,6 +2261,13 @@ class Account implements \ArrayAccess
 				}
 				return $return_id ? $acc_id : (isset($account) && $account->acc_id == $acc_id ?
 					$account : new Account($params, is_bool($current_user) ? null : $current_user));
+			}
+			// DIAGNOSTIC (ticket #128261): the loop above found nothing at all (not an exception) -
+			// exactly this bug's silent failure mode - remove once confirmed solid
+			if ($log_no_default && $smtp && (!$user_context || isset($GLOBALS['egw_info']['flags']['async-service']) ||
+				empty($GLOBALS['egw_info']['user']['account_id'])))
+			{
+				error_log(__METHOD__.'() no usable SMTP account found in async context');
 			}
 		}
 		catch (\Exception $e)

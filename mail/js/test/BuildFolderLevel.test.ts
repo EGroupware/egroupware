@@ -487,6 +487,111 @@ describe("buildFolderLevel() id construction", () =>
 	});
 });
 
+/**
+ * ticket: a shared/other-user's own bare owner directory ("user/<name>", or Stalwart-IMAP's
+ * "user/<name>@<domain>") must behave as ONE merged, directly-clickable row showing that user's
+ * Inbox - same UX as case 1/2 (Dovecot-shim, real JMAP) - not a dead-end \Noselect container with
+ * a separate, redundant "Inbox" child the user has to expand into first (found live 2026-12-07,
+ * ralf: "while case 1.+2. is as expected, 3. is NOT" / "the unnecessary/extra Inbox node").
+ */
+describe("buildFolderLevel() shared-owner bare-path merge (ticket, 2026-12-07)", () =>
+{
+	it("does not mark a bare owner path noSelect even when isSelectable is false", () =>
+	{
+		const [owner] = buildFolderLevel(
+			[mailbox({name: "userA@example.com", role: null, isSelectable: false})],
+			"42", "user", {isTopLevel: false}, egw);
+
+		assert.isUndefined(owner.data?.noSelect);
+	});
+
+	it("still marks an ordinary (non-owner) isSelectable:false mailbox noSelect", () =>
+	{
+		const [node] = buildFolderLevel(
+			[mailbox({name: "SomeContainer", role: null, isSelectable: false})],
+			"42", "INBOX", {isTopLevel: false}, egw);
+
+		assert.isTrue(node.data?.noSelect);
+	});
+
+	it("hides the redundant Inbox child when listing a bare owner path's own children", () =>
+	{
+		const children = buildFolderLevel(
+			[
+				mailbox({name: "INBOX", role: "inbox"}),
+				mailbox({name: "otherFolder", role: null}),
+			],
+			"42", "user/userA@example.com", {isTopLevel: false}, egw);
+
+		assert.deepEqual(children.map((n) => n.label), ["otherFolder"]);
+	});
+
+	it("keeps a role:'inbox' child visible at any other (non-bare-owner) level", () =>
+	{
+		const children = buildFolderLevel(
+			[
+				mailbox({name: "INBOX", role: "inbox"}),
+				mailbox({name: "otherFolder", role: null}),
+			],
+			"42", "user/userA@example.com/Archive", {isTopLevel: false}, egw);
+
+		assert.sameMembers(children.map((n) => n.label), ["translated(INBOX)", "otherFolder"]);
+	});
+});
+
+/**
+ * ticket: a shared/other-user's own bare owner row's label shouldn't carry "@<domain>" clutter
+ * (Stalwart-IMAP's own naming convention includes it) when every sibling owner at this level has
+ * a distinct local part - same display convention the real-JMAP shared-accounts section already
+ * uses (MailJmap.sharedAccountEntries(), mail/js/jmap.ts) - found live 2026-12-07, ralf: "still
+ * carries the domain-part of the account". The underlying path/id stays the full, untouched real
+ * name regardless (ralf's own point: "the ID really reflects the whole state/path", independent
+ * of the label) - only buildNode()'s own `label` is ever affected.
+ */
+describe("buildFolderLevel() shared-owner domain-stripped label (ticket, 2026-12-07)", () =>
+{
+	it("strips the domain from a bare owner row's label, keeping the full name as its id/tooltip", () =>
+	{
+		const [owner] = buildFolderLevel(
+			[mailbox({name: "userA@example.com", role: null})],
+			"42", "user", {isTopLevel: false}, egw);
+
+		assert.equal(owner.label, "userA");
+		assert.equal(owner.value, "42::user/userA@example.com", "id/path keeps the full, untouched real name");
+		assert.equal(owner.title, "userA@example.com", "tooltip shows the full address");
+	});
+
+	it("keeps both full when two owners' local parts collide", () =>
+	{
+		const children = buildFolderLevel(
+			[
+				mailbox({name: "userA@example.com", role: null}),
+				mailbox({name: "userA@other.example.com", role: null}),
+			],
+			"42", "user", {isTopLevel: false}, egw);
+
+		assert.sameMembers(children.map((n) => n.label), ["userA@example.com", "userA@other.example.com"]);
+	});
+
+	it("does not strip a subfolder's own name one level deeper", () =>
+	{
+		const [child] = buildFolderLevel(
+			[mailbox({name: "otherFolder", role: null})],
+			"42", "user/userA@example.com", {isTopLevel: false}, egw);
+
+		assert.equal(child.label, "otherFolder");
+	});
+
+	it("does not strip a name with no '@' at all (case 1/2's bare username)", () =>
+	{
+		const [owner] = buildFolderLevel(
+			[mailbox({name: "userA", role: null})],
+			"42", "user", {isTopLevel: false}, egw);
+
+		assert.equal(owner.label, "userA");
+	});
+});
+
 describe("buildErrorNode()", () =>
 {
 	it("puts the error message into both label and title", () =>

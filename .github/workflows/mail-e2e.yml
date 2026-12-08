@@ -27,20 +27,38 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
 
+# the nightly run has its own group: a push to master in the morning must not cancel it
 concurrency:
-  group: mail-e2e-${{ github.ref }}
+  group: mail-e2e-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 jobs:
   mail-e2e:
+    # one job per protocol and part, each with its own runner, EGroupware and Stalwart: all samples
+    # over both protocols take longer than one job's time limit. Part "1" is everything of depth 1
+    # (preview, popup, source and the single actions), the nightly run adds one part per first
+    # action of the depth 2 paths ("reply" runs "reply > reply", "reply > reply_all", ...).
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: [ jmap, imap ]
+        part: ${{ fromJSON(github.event_name == 'schedule' && '["1","reply","reply_all","forwardinline","forwardasattach"]' || '["1"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # the nightly run's parts take 1 1/2 to 2 hours with about 40 samples, half of the tests failing and
+    # retried: 4 hours leave room for more samples (the job env is not available here: keep both in
+    # step). The Playwright step stops 5 minutes before, to leave time for the report.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 240 || 60 }}
     env:
+      E2E_JOB_MINUTES: ${{ github.event_name == 'schedule' && 240 || 60 }}
       COMPOSE_PROJECT_NAME: egwci
       E2E_DEPTH: ${{ github.event_name == 'schedule' && '2' || '1' }}
       EGW_CI_ROOT: ${{ github.workspace }}/sources
       EGW_CI_DOCKER_DIR: ${{ github.workspace }}/sources/doc/docker
     steps:
+      # for the Playwright step, which stops in time to leave the report steps time to run
+      - name: Note the job's start
+        run: echo "E2E_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           submodules: true
@@ -108,19 +126,33 @@ jobs:
       - name: Run Playwright
         id: test
         continue-on-error: true
-        run: sources/mail/tests/e2e/ci.sh test
+        run: |
+          # an action path's title is "reply > forwardinline": its first action follows the describe
+          # title (the sample's name), not a " > "
+          if [ "${{ matrix.part }}" = 1 ]; then
+            filter=(--grep-invert ' > ')
+          else
+            filter=(--grep '[^>] ${{ matrix.part }} > ')
+          fi
+          # a job that times out is cancelled with Playwright killed, before it writes any report:
+          # let Playwright stop itself (globalTimeout) while there is time left for the report steps
+          E2E_GLOBAL_TIMEOUT=$(( (E2E_JOB_START + (E2E_JOB_MINUTES - 5) * 60 - $(date +%s)) * 1000 ))
+          (( E2E_GLOBAL_TIMEOUT >= 60000 )) || E2E_GLOBAL_TIMEOUT=60000
+          echo "Playwright gets $(( E2E_GLOBAL_TIMEOUT / 60000 )) minutes"
+          export E2E_GLOBAL_TIMEOUT
+          sources/mail/tests/e2e/ci.sh test --project=${{ matrix.protocol }} "${filter[@]}"
 
       - name: Container logs
-        if: failure() || steps.test.outcome == 'failure'
+        if: always() && steps.test.outcome != 'success'
         run: sources/mail/tests/e2e/ci.sh logs
 
       # the HTML report holds the traces and screenshots of the failed tests itself
       - name: Upload report, traces and screenshots
         id: report
-        if: failure() || steps.test.outcome == 'failure'
+        if: always() && steps.test.outcome != 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: mail-e2e-report
+          name: mail-e2e-report-${{ matrix.protocol }}-${{ matrix.part }}
           path: sources/test-results/mail-e2e-report
           retention-days: 7
 

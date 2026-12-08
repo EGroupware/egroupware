@@ -733,6 +733,8 @@ class Compose
 					$attachment['name'] ?? 'attachment', $attachment['type'] ?? 'application/octet-stream');
 				if ($bytes === null) continue;	// gone/expired - best-effort, skip
 				$file = tempnam($GLOBALS['egw_info']['server']['temp_dir'], 'mail_link_');
+				// may be linked to an entry: register it like an upload of this session
+				Etemplate\Widget\File::remember_upload($file);
 				file_put_contents($file, $bytes);
 				$attachment['file'] = $file;
 			}
@@ -757,9 +759,14 @@ class Compose
 					Vfs::load_wrapper('vfs');
 					$file = $attachment['tmp_name'];
 				}
-				else
+				// only files uploaded in this session
+				elseif (Etemplate\Widget\File::check_upload((string)$attachment['tmp_name'], __METHOD__))
 				{
 					$file = $GLOBALS['egw_info']['server']['temp_dir'].'/'.basename($attachment['tmp_name']);
+				}
+				else
+				{
+					continue;
 				}
 				if (!file_exists($file)) continue;	// gone/expired - best-effort, skip
 				$attachment['file'] = $file;
@@ -912,6 +919,8 @@ class Compose
 		$attachments = $this->resolveJmapAttachmentsToFiles((array)($params['attachments'] ?? []), $profileID);
 
 		$eml = tempnam($GLOBALS['egw_info']['server']['temp_dir'], 'mail_integrate_');
+		// may be linked to an entry: register it like an upload of this session
+		Etemplate\Widget\File::remember_upload($eml);
 		// base64, not a raw string param: JSON/UTF-8 transport of an arbitrary byte string is
 		// inherently lossy for anything that isn't already valid UTF-8 (a genuinely 8-bit signed
 		// S/MIME/PGP body is under no obligation to be) - see MailJmap.fetchRawSourceBytesBase64()'s

@@ -14,14 +14,21 @@ import type {MailApp} from "../app";
  * signature started failing (plain-text compose skips resolveOutgoingInlineImages() entirely,
  * matching the reported workaround).
  *
- * Covers the fix: createDraftEmail() now detects this specific SetError (isBlobNotFoundProblem(),
- * matched on description text since Stalwart gives it no dedicated JMAP-spec type), evicts the
- * stale cache entry by forcing a fresh re-upload, and retries the Email/set create exactly once -
- * same "detect, self-heal, retry once" shape as sendNewEmail()'s own overQuota handling.
+ * Covers the fix: createDraftEmail() now detects this specific SetError (isBlobNotFoundProblem()),
+ * evicts the stale cache entry by forcing a fresh re-upload, and retries the Email/set create
+ * exactly once - same "detect, self-heal, retry once" shape as sendNewEmail()'s own overQuota
+ * handling.
+ *
+ * Ticket #128931, 2026-12-08: the exact same wording reproduced live, yet the retry never fired -
+ * Stalwart's own source gives this SetError a dedicated type, `blobNotFound`, not
+ * `invalidProperties` as originally found 2026-11-23/24 (see isBlobNotFoundProblem()'s own
+ * docblock). BLOB_NOT_FOUND_TYPED below is that real shape; BLOB_NOT_FOUND is kept as a back-compat
+ * fallback case.
  */
 
 const IDENTITY = {id : '15', email : 'me@example.org', name : 'Me'};
 const BLOB_NOT_FOUND = {type : 'invalidProperties', description : 'One or more blobIds do not exist on this server.'};
+const BLOB_NOT_FOUND_TYPED = {type : 'blobNotFound', description : 'One or more blobIds do not exist on this server.'};
 
 function createFakeApp() : MailApp
 {
@@ -109,6 +116,42 @@ describe("MailJmap.createDraftEmail()'s blobId-not-found self-heal", () =>
 
 		assert.strictEqual((jmap as any).inlineImageUploads.get('blob:signature-logo').blobId, 'fresh-blob-id',
 			"the cache itself must be updated, so the NEXT send in this tab doesn't hit the same stale id again");
+	});
+
+	it("also self-heals for Stalwart's real `blobNotFound`-typed SetError (ticket #128931)", async() =>
+	{
+		const jmap = createJmap();
+		(jmap as any).inlineImageBlobs.set('blob:signature-logo', new Blob(['logo bytes'], {type : 'image/png'}));
+		(jmap as any).inlineImageUploads.set('blob:signature-logo',
+			{blobId : 'stale-blob-id', type : 'image/png', name : 'inline-image-1.png', size : 10, cid : 'old@host'});
+
+		const uploadBlobCalls : any[] = [];
+		const client : any = {
+			uploadBlob : async(accountId : string, blob : Blob) =>
+			{
+				uploadBlobCalls.push({accountId, blob});
+				return {blobId : 'fresh-blob-id', size : 10};
+			},
+		};
+		let setCall = 0;
+		client.requestMany = async(buildFn : (t : any) => any) =>
+		{
+			setCall++;
+			return [buildFn({
+				Email : {
+					set : () => setCall === 1 ?
+						{created : {}, notCreated : {s1 : BLOB_NOT_FOUND_TYPED}} :
+						{created : {s1 : {id : 'draft-id'}}, notCreated : {}},
+				},
+			})];
+		};
+
+		const token = {accountId : 'acc1'};
+		const result = await (jmap as any).createDraftEmail(token, client, IDENTITY, 'drafts-id', emailWithInlineImage());
+
+		assert.strictEqual(result, 'draft-id', "must self-heal and succeed even when the type is `blobNotFound`, not `invalidProperties`");
+		assert.strictEqual(setCall, 2, "the retry must have fired");
+		assert.strictEqual(uploadBlobCalls.length, 1, "exactly one forced re-upload");
 	});
 
 	it("gives up after exactly one retry and throws when the blobId-not-found error persists", async() =>

@@ -85,6 +85,9 @@ interface JmapToken
 	// for a real JMAP server; see ProfileHandler::jmapBootstrap()'s docblock
 	templatesFolder? : string;
 	outboxFolder? : string;
+	// hierarchy delimiter of the account's mail server (eg. "." or "/"), which therefore can not
+	// be part of a folder name - see MailJmap.folderNameError(). Missing means "/".
+	folderDelimiter? : string;
 	// doc/ai/projects/mail-compose-jmap-migration.md, Step 10 (Phase 2a) - whether any app
 	// registered for the mail_compose_prepare hook (installation-wide, not per-account, but this
 	// bootstrap already runs once per account per window - ralf, 2026-09-07: "send that
@@ -542,24 +545,31 @@ export function isTooLargeProblem(problem : any) : boolean
 /**
  * True if `problem` is/contains Stalwart's "a blobId this Email/set create referenced no longer
  * exists" SetError - found live 2026-11-23/24 (tickets #128171 and others, multiple Stalwart-
- * migrated instances): a plain `invalidProperties` SetError with no dedicated JMAP-spec type of
- * its own (unlike "forbidden"/"tooLarge" above), description text "One or more blobIds do not
- * exist on this server." Root cause: resolveOutgoingInlineImages()'s own `inlineImageUploads`
- * cache (see its docblock) is keyed by the body's literal `src` string and lives for as long as
- * this MailJmap instance does (effectively the whole browser tab, not one compose session) - an
- * HTML signature with an embedded (`data:`/`blob:`) logo image re-inserts the SAME src on every
- * brand-new compose, so after the FIRST send/autosave ever uploads it, every later one just
- * replays that same cached blobId, with no freshness check - eventually Stalwart's own blob-store
- * GC reclaims it (RFC 8620 S6 gives Upload no guaranteed indefinite lifetime once not freshly
- * referenced) and every subsequent send fails, until the compose is switched to plain text
- * (bypassing resolveOutgoingInlineImages() entirely) or the tab is reloaded (dropping the cache).
- * Matched on description text, not `.type`, since Stalwart doesn't give this its own type.
+ * migrated instances), description text "One or more blobIds do not exist on this server." Root
+ * cause: resolveOutgoingInlineImages()'s own `inlineImageUploads` cache (see its docblock) is
+ * keyed by the body's literal `src` string and lives for as long as this MailJmap instance does
+ * (effectively the whole browser tab, not one compose session) - an HTML signature with an
+ * embedded (`data:`/`blob:`) logo image re-inserts the SAME src on every brand-new compose, so
+ * after the FIRST send/autosave ever uploads it, every later one just replays that same cached
+ * blobId, with no freshness check - eventually Stalwart's own blob-store GC reclaims it (RFC 8620
+ * S6 gives Upload no guaranteed indefinite lifetime once not freshly referenced) and every
+ * subsequent send fails, until the compose is switched to plain text (bypassing
+ * resolveOutgoingInlineImages() entirely) or the tab is reloaded (dropping the cache).
+ *
+ * Originally (and still, as a fallback below) matched on description text with a plain
+ * `invalidProperties` type, since that's what live testing showed 2026-11-23/24. Ticket #128931,
+ * 2026-12-08: still reproduced with that exact wording, yet self-heal never even attempted a
+ * retry - Stalwart's own source (crates/jmap/src/email/set.rs) gives this a dedicated SetError
+ * type, `blobNotFound`, not `invalidProperties`; the `invalidProperties` match below is kept only
+ * for whatever server version/configuration actually produced the original live finding (or any
+ * other JMAP server that reuses this exact wording under `invalidProperties`).
  */
 function isBlobNotFoundProblem(problem : any) : boolean
 {
 	if (Array.isArray(problem)) return problem.some(isBlobNotFoundProblem);
 	if (problem instanceof Error && (problem as any).cause) return isBlobNotFoundProblem((problem as any).cause);
 	if (!problem || typeof problem !== 'object') return false;
+	if (problem.type === 'blobNotFound') return true;
 	const text = (problem.description || problem.detail || '').toString();
 	return problem.type === 'invalidProperties' && /\bblobid/i.test(text) && /\bexist/i.test(text);
 }
@@ -2861,6 +2871,31 @@ export class MailJmap
 	}
 
 	/**
+	 * Check a new (leaf) folder name for characters separating a folder from its subfolders
+	 *
+	 * "/" always does, as folder paths are "/"-joined everywhere on the client. The account's
+	 * mail server can additionally use its own hierarchy delimiter (eg. "."): a name containing
+	 * it would not create a folder of that name, but a subfolder below another folder.
+	 *
+	 * Synchronous on purpose, so a prompt can check while the user is still in it: uses the
+	 * account's already loaded token, and only checks for "/" when there is none yet.
+	 *
+	 * @param profileID
+	 * @param name folder name the user entered
+	 * @returns translated message to show the user, or null if the name is fine
+	 */
+	folderNameError(profileID : string, name : string) : string | null
+	{
+		const delimiters = ['/'];
+		const delimiter = this.tokens[profileID]?.folderDelimiter;
+		if (delimiter && delimiter !== '/') delimiters.unshift(delimiter);
+
+		const found = delimiters.find((d) => name.includes(d));
+		return found === undefined ? null : this.egw.lang(
+			'A folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.', found);
+	}
+
+	/**
 	 * Create a new mailbox - the JMAP path for addFolder() (mail/js/app.ts).
 	 *
 	 * @param profileID
@@ -2877,6 +2912,8 @@ export class MailJmap
 		{
 			token = await this.ensureToken(profileID);
 			if (!token) throw this.unreachableError();
+			const nameError = this.folderNameError(profileID, name);
+			if (nameError) throw new JmapUserError(nameError);
 			const client = this.clients[profileID];
 			owner = await this.resolveMailboxOwner(token, profileID, parentPath);
 			const parentId = await this.mailboxIdOrNull(client, owner.accountId, owner.cacheProfileID, owner.folder);
@@ -2916,6 +2953,8 @@ export class MailJmap
 		{
 			token = await this.ensureToken(profileID);
 			if (!token) throw this.unreachableError();
+			const nameError = this.folderNameError(profileID, newName);
+			if (nameError) throw new JmapUserError(nameError);
 			const client = this.clients[profileID];
 			owner = await this.resolveMailboxOwner(token, profileID, path);
 			const id = await this.mailboxId(client, owner.accountId, owner.cacheProfileID, owner.folder);
@@ -7340,6 +7379,7 @@ export class MailJmap
 						sentFolder: data.sentFolder,
 						templatesFolder: data.templatesFolder,
 						outboxFolder: data.outboxFolder,
+						folderDelimiter: data.folderDelimiter,
 						enableWsPush: !!data.enableWsPush,
 						pushAvailable: !!data.pushAvailable,
 						hasComposePrepareHook: !!data.hasComposePrepareHook,

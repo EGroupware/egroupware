@@ -153,7 +153,7 @@ class Stalwart extends Sql
 		$account_id = !empty($data['account_id']) ? $data['account_id'] :
 			$this->accounts->name2id($data['account_lid'], 'account_lid', 'u');
 
-		if (($userData = $this->getUserData($account_id)) && !empty($userData['stalwart']['id']))
+		if (($userData = $this->getUserData($account_id)) && ($userData['stalwart']['id'] ?? '') !== '')
 		{
 			// pass the existing aliases, forwards and quota, otherwise setUserData() removes the aliases, or fails to unset the quota
 			return $this->setUserData($account_id, $userData['mailAlternateAddress'] ?? [], $userData['mailForwardingAddress'] ?? [], null,
@@ -462,7 +462,7 @@ class Stalwart extends Sql
 					],
 				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 				// check new account created
-				if (!empty($response['methodResponses'][0][1]['created']['new1']['id']))
+				if (($response['methodResponses'][0][1]['created']['new1']['id'] ?? '') !== '')
 				{
 					$accountId = $response['methodResponses'][0][1]['created']['new1']['id'];
 					break;
@@ -582,7 +582,7 @@ class Stalwart extends Sql
 	function changePassword(array $data)
 	{
 		if (empty($data['account_id']) || !($userData = $this->getUserData($data['account_id'])) ||
-			empty($userData['stalwart']['id']))
+			($userData['stalwart']['id'] ?? '') === '')
 		{
 			return;    // no (yet existing) Stalwart account to sync the new password to
 		}
@@ -1922,9 +1922,9 @@ class Stalwart extends Sql
 			['x:Domain/set', ['create' => ['d' => $create]], 'c'],
 		], [JmapHttp::JMAP_CORE, self::USING_STALWART])['methodResponses'];
 		$id = $response[1][1]['created']['d']['id'] ?? null;
-		if (!$id || empty($response[0][1]['updated']))
+		if (($id ?? '') === '' || empty($response[0][1]['updated']))
 		{
-			if (empty($id) && !empty($response[0][1]['updated']))
+			if (($id ?? '') === '' && !empty($response[0][1]['updated']))
 			{
 				// put the alias-domain back, otherwise the domain would be gone
 				$this->jmapClient()->jmapCall([
@@ -1978,7 +1978,7 @@ class Stalwart extends Sql
 			{
 				try
 				{
-					if (($userData = $smtp->getUserData($account['account_id'])) && !empty($userData['stalwart']['id']))
+					if (($userData = $smtp->getUserData($account['account_id'])) && ($userData['stalwart']['id'] ?? '') !== '')
 					{
 						$smtp->updateAccount(['account_id' => $account['account_id']]);
 						++$count;

@@ -609,21 +609,57 @@ class JmapShimMailboxGetTest extends \PHPUnit\Framework\TestCase
 		$this->assertTrue($this->invokePrivate('isBareNamespaceRoot', [$imap, 'user']));
 	}
 
+	/**
+	 * isBareSharedOwnerPath() is one level IN from isBareNamespaceRoot() - a specific shared
+	 * owner's own bare directory ("user/<name>"), not the "user"/"shared" root itself.
+	 */
+	public function testIsBareSharedOwnerPathMatchesExactlyTwoSegmentsUnderTheNamespaceRoot()
+	{
+		$imap = $this->mockImap(['personal' => [['delimiter' => '.']]]);
+		$this->assertTrue(JmapShim::isBareSharedOwnerPath($imap, 'user/otherperson'));
+		// Stalwart-via-IMAP's own owner naming convention (full email, not bare username)
+		$this->assertTrue(JmapShim::isBareSharedOwnerPath($imap, 'user/otherperson@example.com'));
+		$this->assertTrue(JmapShim::isBareSharedOwnerPath($imap, 'Shared/somegroup'), 'case-insensitive root name');
+	}
+
+	public function testIsBareSharedOwnerPathDoesNotMatchTheBareRootItselfOrADeeperPath()
+	{
+		$imap = $this->mockImap(['personal' => [['delimiter' => '.']]]);
+		$this->assertFalse(JmapShim::isBareSharedOwnerPath($imap, 'user'), 'the bare root itself - isBareNamespaceRoot()\'s own case');
+		$this->assertFalse(JmapShim::isBareSharedOwnerPath($imap, 'user/otherperson/INBOX'), 'a real mailbox one level deeper');
+		$this->assertFalse(JmapShim::isBareSharedOwnerPath($imap, 'user/'), 'empty owner segment');
+		$this->assertFalse(JmapShim::isBareSharedOwnerPath($imap, 'INBOX'), 'not under the shared namespace at all');
+	}
+
 	public function testRoleForInbox()
 	{
 		$imap = $this->mockImap();
-		$this->assertSame('inbox', JmapShim::roleFor($imap, 'INBOX', []));
-		$this->assertSame('inbox', JmapShim::roleFor($imap, 'inbox', []));
+		$this->assertSame('inbox', JmapShim::roleFor($imap, 'INBOX', [], 'INBOX'));
+		$this->assertSame('inbox', JmapShim::roleFor($imap, 'inbox', [], 'inbox'));
+	}
+
+	/**
+	 * Found live 2026-12-07 (ralf): a shared/other-user's own Inbox, reached via eg.
+	 * "user/otherperson/INBOX" (raw IMAP name, eg. Stalwart-IMAP's own "user.otherperson@example.
+	 * com.INBOX"), got no role at all - $mailboxName there is never literally "INBOX", only the
+	 * canonical path's own last segment ($leafName) is. The client then fell back to showing the
+	 * raw, untranslated name instead of the usual localized "Inbox" label.
+	 */
+	public function testRoleForNestedOwnersInboxViaLeafName()
+	{
+		$imap = $this->mockImap();
+		$this->assertSame('inbox', JmapShim::roleFor($imap, 'user.otherperson@example.com.INBOX', [], 'INBOX'));
+		$this->assertNull(JmapShim::roleFor($imap, 'user.otherperson@example.com.otherFolder', [], 'otherFolder'));
 	}
 
 	public function testRoleForSpecialUseAttribute()
 	{
 		$imap = $this->mockImap();
-		$this->assertSame('trash', JmapShim::roleFor($imap, 'Trash', ['\\trash']));
-		$this->assertSame('sent', JmapShim::roleFor($imap, 'Sent', ['\\sent']));
-		$this->assertSame('drafts', JmapShim::roleFor($imap, 'Drafts', ['\\drafts']));
-		$this->assertSame('junk', JmapShim::roleFor($imap, 'Junk', ['\\junk']));
-		$this->assertSame('archive', JmapShim::roleFor($imap, 'Archive', ['\\archive']));
+		$this->assertSame('trash', JmapShim::roleFor($imap, 'Trash', ['\\trash'], 'Trash'));
+		$this->assertSame('sent', JmapShim::roleFor($imap, 'Sent', ['\\sent'], 'Sent'));
+		$this->assertSame('drafts', JmapShim::roleFor($imap, 'Drafts', ['\\drafts'], 'Drafts'));
+		$this->assertSame('junk', JmapShim::roleFor($imap, 'Junk', ['\\junk'], 'Junk'));
+		$this->assertSame('archive', JmapShim::roleFor($imap, 'Archive', ['\\archive'], 'Archive'));
 	}
 
 	/**
@@ -642,9 +678,9 @@ class JmapShimMailboxGetTest extends \PHPUnit\Framework\TestCase
 			'acc_folder_sent' => 'Gesendet',
 		][$name] ?? null);
 
-		$this->assertSame('trash', JmapShim::roleFor($imap, 'Papierkorb', []));
-		$this->assertSame('sent', JmapShim::roleFor($imap, 'Gesendet', []));
-		$this->assertNull(JmapShim::roleFor($imap, 'SomeOtherFolder', []));
+		$this->assertSame('trash', JmapShim::roleFor($imap, 'Papierkorb', [], 'Papierkorb'));
+		$this->assertSame('sent', JmapShim::roleFor($imap, 'Gesendet', [], 'Gesendet'));
+		$this->assertNull(JmapShim::roleFor($imap, 'SomeOtherFolder', [], 'SomeOtherFolder'));
 	}
 
 	/**
@@ -668,8 +704,8 @@ class JmapShimMailboxGetTest extends \PHPUnit\Framework\TestCase
 			'acc_folder_draft' => 'INBOX/Drafts',
 		][$name] ?? null);
 
-		$this->assertSame('drafts', JmapShim::roleFor($imap, 'INBOX/Drafts', []));
-		$this->assertNull(JmapShim::roleFor($imap, 'INBOX/drafts', []));
+		$this->assertSame('drafts', JmapShim::roleFor($imap, 'INBOX/Drafts', [], 'Drafts'));
+		$this->assertNull(JmapShim::roleFor($imap, 'INBOX/drafts', [], 'drafts'));
 	}
 
 	/**
@@ -689,8 +725,8 @@ class JmapShimMailboxGetTest extends \PHPUnit\Framework\TestCase
 			'acc_folder_outbox' => 'Postausgang',
 		][$name] ?? null);
 
-		$this->assertSame('templates', JmapShim::roleFor($imap, 'Vorlagen', []));
-		$this->assertSame('outbox', JmapShim::roleFor($imap, 'Postausgang', []));
+		$this->assertSame('templates', JmapShim::roleFor($imap, 'Vorlagen', [], 'Vorlagen'));
+		$this->assertSame('outbox', JmapShim::roleFor($imap, 'Postausgang', [], 'Postausgang'));
 	}
 
 	/**

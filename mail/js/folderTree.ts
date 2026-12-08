@@ -67,6 +67,15 @@ export interface JmapMailboxNode
 	 * (falsy) for every ordinary mailbox.
 	 */
 	noSelect? : boolean;
+	/**
+	 * Real IMAP \Noselect LIST attribute (JmapShim::mailboxNode()) - false for a container that
+	 * isn't itself a real mailbox (eg. a Stalwart-IMAP shared account's bare "user/<name>@<domain>"
+	 * owner node, whose actual Inbox is the separate "INBOX" child beneath it) even though it's
+	 * NOT the synthetic namespace root itself (isNamespaceRootMailbox() is false for it - only the
+	 * literal "user"/"shared" root matches that). Undefined (trust it selectable) for every real-
+	 * JMAP/Stalwart mailbox, which has no such concept at all.
+	 */
+	isSelectable? : boolean;
 }
 
 export interface BuildFolderLevelOptions
@@ -222,6 +231,24 @@ export function isNamespaceRootMailbox(mailbox : JmapMailboxNode) : boolean
 }
 
 /**
+ * Whether `path` IS, exactly, a shared/other-user's own bare owner directory ("user/<name>", or
+ * Stalwart-IMAP's "user/<name>@<domain>") - one level IN from the bare "user"/"shared" namespace
+ * root itself (isNamespaceRootName()). PHP counterpart: JmapShim::isBareSharedOwnerPath() (see its
+ * own docblock on why a server whose bare owner path IS directly selectable, eg. this install's
+ * classic Dovecot shared-namespace setup, must be completely unaffected by anything gated on
+ * this) - used here purely for DISPLAY: exempting this node from the ordinary `isSelectable`-
+ * driven noSelect marking (clicking it must still work, since the server transparently falls back
+ * to that owner's own INBOX - see withSharedOwnerInboxFallback()), and folding its own INBOX
+ * child into this single row instead of showing both (found live 2026-12-07, ralf: "while case
+ * 1.+2. is as expected, 3. is NOT" - a merged single clickable row, same UX as every other case).
+ */
+export function isBareOwnerPath(path : string) : boolean
+{
+	const parts = (path || '').split('/');
+	return parts.length === 2 && parts[1] !== '' && isNamespaceRootName(parts[0]);
+}
+
+/**
  * Sort a level's sibling JMAP Mailbox nodes into TOP_LEVEL_SORT_ORDER's fixed sequence:
  * INBOX/Drafts/Templates/Sent/Trash/Junk/Outbox in that exact order, then every other folder
  * alphabetically by name, then the shared/other-users namespace root ("user" on Dovecot/JmapShim's
@@ -261,7 +288,8 @@ export function sortTopLevel(list : JmapMailboxNode[]) : void
  *  should auto-expand, not every shared/other-user mailbox's own INBOX nested somewhere in the
  *  tree) - label/icon treatment uses mailbox.role unconditionally regardless of depth (see below).
  */
-function buildNode(mailbox : JmapMailboxNode, profileID : string, path : string, egw : Egw, isTopLevel : boolean) : FolderTreeNode
+function buildNode(mailbox : JmapMailboxNode, profileID : string, path : string, egw : Egw, isTopLevel : boolean,
+	ownerLabel? : string) : FolderTreeNode
 {
 	// A mailbox nested inside a shared/other-user's own namespace (eg. "Shared Folders/name@
 	// example.com/INBOX") still has its own genuine special-folder set - the server (real JMAP or
@@ -278,13 +306,16 @@ function buildNode(mailbox : JmapMailboxNode, profileID : string, path : string,
 	// role-identifiable special folder, discarding whatever the account's own real IMAP/JMAP
 	// name was - not just a preference, a guarantee that eg. Trash reads the same across every
 	// account regardless of what that account's server happens to literally call it
-	const label = roleLabelKey ? egw.lang(roleLabelKey) : mailbox.name;
+	const label = roleLabelKey ? egw.lang(roleLabelKey) : (ownerLabel ?? mailbox.name);
 	// classic mail_tree.inc.php's own tooltip for a role-identifiable folder was the untranslated
 	// canonical key (eg. "Trash", not "Papierkorb") - a fixed, language-independent reference to
 	// what this folder actually is, regardless of the UI's current language. Only shown when it
 	// actually differs from the (possibly translated) label - an identical tooltip is a pointless
 	// duplicate, and Et2Tree's own _optionTemplate() already treats an empty string as "no
-	// tooltip" (`title=${selectOption.tooltip || selectOption.title || nothing}`).
+	// tooltip" (`title=${selectOption.tooltip || selectOption.title || nothing}`). Unaffected by
+	// ownerLabel: tooltipCandidate still falls back to the untouched mailbox.name, which already
+	// differs from a domain-stripped label - showing the full address as the tooltip, same
+	// reasoning as every other "shortened label, full tooltip" case here.
 	const tooltipCandidate = roleLabelKey ?? mailbox.name;
 	const tooltip = tooltipCandidate !== label ? tooltipCandidate : '';
 	const isNamespaceRoot = isNamespaceRootMailbox(mailbox);
@@ -313,7 +344,12 @@ function buildNode(mailbox : JmapMailboxNode, profileID : string, path : string,
 		// top-level INBOX, gated on isTopLevel same as `open` above (a shared/other-user
 		// mailbox's own nested INBOX is never what aclEnabled() looks up)
 		...(role === 'inbox' && isTopLevel ? {data: {acl: !!mailbox.aclCapable}} : {}),
-		...(isNamespaceRoot || mailbox.noSelect ? {data: {noSelect: true}} : {}),
+		// a bare shared-owner path (isBareOwnerPath()) is deliberately exempted even when the real
+		// server reports it \Noselect (isSelectable:false) - the server transparently falls back
+		// to that owner's own INBOX when this row is actually opened (JmapShim::
+		// withSharedOwnerInboxFallback()), so it must stay clickable, not blocked here
+		...(isNamespaceRoot || mailbox.noSelect || (mailbox.isSelectable === false && !isBareOwnerPath(path)) ?
+			{data: {noSelect: true}} : {}),
 		...icons(role, isNamespaceRoot, egw),
 	};
 }
@@ -406,7 +442,15 @@ export function buildFolderLevel(mailboxes : JmapMailboxNode[], profileID : stri
 	// special-case in this file (the `open`/`data` handling above), since that's the only depth a
 	// real INBOX can ever appear at.
 	const isAlwaysVisibleInbox = (mailbox : JmapMailboxNode) => options.isTopLevel && mailbox.role === 'inbox';
+	// A shared/other-user's bare owner row (isBareOwnerPath()) IS that user's own Inbox already
+	// (buildNode()'s isBareOwnerPath() exemption keeps it directly clickable) - its own real
+	// "INBOX" child would otherwise show as a redundant, separately-clickable duplicate of the
+	// very row the user just expanded (found live 2026-12-07, ralf: "the unnecessary/extra Inbox
+	// node"). Every OTHER real child (eg. a genuinely different shared folder) still shows
+	// normally - this only ever drops the exact role==='inbox' entry at this one level.
+	const parentIsBareOwner = isBareOwnerPath(parentPath);
 	const filtered = (mailboxes || [])
+		.filter((mailbox) => !(parentIsBareOwner && mailbox.role === 'inbox'))
 		.filter((mailbox) => isNamespaceRootMailbox(mailbox) ? isVisibleNamespaceRoot(mailbox) :
 			(isAlwaysVisibleInbox(mailbox) || !options.subscribedOnly || mailbox.isSubscribed ||
 				isVisiblePassthrough(mailbox)));
@@ -421,8 +465,43 @@ export function buildFolderLevel(mailboxes : JmapMailboxNode[], profileID : stri
 	// already alphabetizes correctly even when NO sibling has a role (every mailbox gets the same
 	// priority bucket in that case, see its own comparator), so the gate was never actually needed.
 	sortTopLevel(filtered);
+	// A shared/other-user's own bare owner row ("user/<name>@<domain>") shows its real IMAP/JMAP
+	// name untouched by default - Stalwart-IMAP's naming convention includes the domain ("name@
+	// example.com"), unlike the real-JMAP shared-accounts section's own
+	// MailJmap.sharedAccountEntries() (mail/js/jmap.ts), which strips it for exactly this reason
+	// ("every shared account here is already on the same mail server/domain in practice, so the
+	// full address is just noise in the tree" - ralf, 2026-10-29) - same display convention,
+	// applied here too (found live 2026-12-07, ralf: "still carries the domain-part of the
+	// account"). Only ever computed at the level directly under the namespace root (where owner
+	// rows themselves live, not their own subfolders, which keep their real names) - a collision
+	// (two owners sharing the same local part before '@') keeps BOTH full, same tie-break as
+	// sharedAccountEntries()'s own duplicate handling.
+	const ownerLabels = new Map<JmapMailboxNode, string>();
+	if (isNamespaceRootName(parentPath))
+	{
+		const shortNames = new Map<JmapMailboxNode, string>();
+		const counts : Record<string, number> = {};
+		for (const mailbox of filtered)
+		{
+			if (isNamespaceRootMailbox(mailbox))
+			{
+				continue;
+			}
+			const at = mailbox.name.indexOf('@');
+			const short = at > 0 ? mailbox.name.slice(0, at) : mailbox.name;
+			shortNames.set(mailbox, short);
+			counts[short] = (counts[short] || 0) + 1;
+		}
+		shortNames.forEach((short, mailbox) =>
+		{
+			if (counts[short] === 1)
+			{
+				ownerLabels.set(mailbox, short);
+			}
+		});
+	}
 	return filtered.map((mailbox) => buildNode(mailbox, profileID, parentPath ? parentPath + '/' + pathSegment(mailbox) : pathSegment(mailbox), egw,
-		!!options.isTopLevel));
+		!!options.isTopLevel, ownerLabels.get(mailbox)));
 }
 
 /**

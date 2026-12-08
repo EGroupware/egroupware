@@ -65,7 +65,7 @@ class JsCalendar extends JsBase
 			'participants' => self::Participants($event),
 			'alerts' => self::Alerts($event['alarm']),
 			'status' => empty($event['deleted']) ? 'confirmed' : 'cancelled',   // we have no "tentative" event-status (only participants)!
-			'priority' => self::Priority($event['priority']),
+			'priority' => self::Priority((int)($event['priority'] ?? 0)),	// not set eg. for a private event without PRIVAT rights
 			'categories' => self::categories($event['category']),
 			'privacy' => $event['public'] ? 'public' : 'private',
 			'egroupware.org:customfields' => self::customfields($event, null, $event['tzid']),

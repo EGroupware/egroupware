@@ -317,23 +317,27 @@ class File extends Etemplate\Widget
 	 * @throws Api\Exception
 	 */
 	/**
-	 * Session key of the temp names uploaded in this session, see remember_upload() / was_uploaded()
+	 * How long an upload is remembered, see remember_upload() / was_uploaded()
 	 */
-	const UPLOADS_SESSION_KEY = 'uploaded_temp_names';
+	const UPLOADS_EXPIRES = 86400;
 
 	/**
-	 * Remember a temp file name uploaded in this session (the last 200 are kept)
+	 * Remember a temp file name uploaded in this session
 	 *
 	 * Endpoints that take a temp name from the client check it with was_uploaded(), so they can not be
 	 * used to import other files from temp_dir.
+	 *
+	 * Each upload is its own instance-cache entry, keyed by session and name: files uploaded at the same time
+	 * run in concurrent requests, which would overwrite each other's names in a list kept in the session.
 	 *
 	 * @param string $temp_name basename of the file in temp_dir
 	 */
 	public static function remember_upload(string $temp_name)
 	{
-		$uploads = (array)Api\Cache::getSession(__CLASS__, self::UPLOADS_SESSION_KEY);
-		$uploads[$temp_name] = time();
-		Api\Cache::setSession(__CLASS__, self::UPLOADS_SESSION_KEY, array_slice($uploads, -200, null, true));
+		if (($key = self::upload_key($temp_name)))
+		{
+			Api\Cache::setInstance(__CLASS__, $key, time(), self::UPLOADS_EXPIRES);
+		}
 	}
 
 	/**
@@ -344,7 +348,41 @@ class File extends Etemplate\Widget
 	 */
 	public static function was_uploaded(string $temp_name) : bool
 	{
-		return isset(((array)Api\Cache::getSession(__CLASS__, self::UPLOADS_SESSION_KEY))[basename($temp_name)]);
+		return ($key = self::upload_key($temp_name)) && Api\Cache::getInstance(__CLASS__, $key) !== null;
+	}
+
+	/**
+	 * Cache key of an upload of this session
+	 *
+	 * @param string $temp_name
+	 * @return ?string null without a session
+	 */
+	private static function upload_key(string $temp_name) : ?string
+	{
+		if (empty($sessionid = $GLOBALS['egw']->session->sessionid ?? null) || ($name = basename($temp_name)) === '')
+		{
+			return null;
+		}
+		return 'upload-'.md5($sessionid.'/'.$name);
+	}
+
+	/**
+	 * Check a temp file name sent by the client was uploaded in this session, logging it if not
+	 *
+	 * For endpoints that take only uploaded files: a name that was not uploaded is ignored by the caller.
+	 *
+	 * @param string $temp_name temp file name from the client
+	 * @param string $consumer where the name is used, for the log
+	 * @return bool true if it was uploaded in this session
+	 */
+	public static function check_upload(string $temp_name, string $consumer) : bool
+	{
+		if (self::was_uploaded($temp_name))
+		{
+			return true;
+		}
+		error_log($consumer.": ignored temp file '".basename($temp_name)."', it was not uploaded in this session");
+		return false;
 	}
 
 	protected static function process_uploaded_file($field, array &$file, $mime, array &$file_data)
@@ -703,6 +741,8 @@ class File extends Etemplate\Widget
 				// or it becomes an arbitrary-file-read via traversal for callers who consume
 				// the resulting tmp_name without an is_uploaded_file() check
 				$tmp = basename((string)$tmp);
+				// only files uploaded in this session
+				if (!self::check_upload($tmp, __METHOD__)) continue;
 				if (is_dir($GLOBALS['egw_info']['server']['temp_dir']) && is_writable($GLOBALS['egw_info']['server']['temp_dir']))
 				{
 					$path = $GLOBALS['egw_info']['server']['temp_dir'].'/'.$tmp;

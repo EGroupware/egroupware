@@ -21,6 +21,19 @@ use EGroupware\Api\Mail;
  * private, so the fake defines its own trivial constructor) - _getNameSpaces() itself is stubbed
  * directly (not exercised here, it has its own real-IMAP dependencies unrelated to what this
  * method actually tests), and a fake $icServer stands in for getMailboxes().
+ *
+ * Found live 2026-12-07 (ralf, ticket #128801 follow-up): a PREVIOUS version of this method
+ * special-cased `$this->icServer instanceof Mail\Imap\Jmap` ("Stalwart/JMAP" - a real IMAP
+ * connection for everything except push/sieve, see that class's own docblock) to return null
+ * unconditionally, on the (wrong, for this exact real-world account shape) assumption that such an
+ * account's role-resolution was always already handled via real JMAP on the client side - that
+ * class has no special-case overrides of _getNameSpaces()/getMailboxes() at all, so there was
+ * never a technical reason to skip the real IMAP namespace resolution below for it. Not
+ * regression-tested by instantiating the real Mail\Imap\Jmap class here (a bare
+ * newInstanceWithoutConstructor() of it crashes the PHP process outright - it ultimately extends
+ * Horde_Imap_Client_Socket, whose uninitialized internal state isn't safe to touch at all, even
+ * indirectly) - verified instead by reading the method's own source (the instanceof check is
+ * simply gone) and live on my.egroupware.org.
  */
 class ResolveSharedSpecialUseFolderTest extends \PHPUnit\Framework\TestCase
 {
@@ -153,6 +166,31 @@ class ResolveSharedSpecialUseFolderTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('user.othername.Trash', $result);
 	}
 
+	/**
+	 * Found live 2026-12-07/08 (ralf, a real Stalwart-via-IMAP account, my.egroupware.org): this
+	 * server's real NAMESPACE response reports the "others" prefix as the bare "user" - NO
+	 * trailing delimiter at all - unlike Dovecot's "user."/"user/" convention every other test
+	 * here uses. The delimiter-mismatch fix above only normalized a trailing delimiter when the
+	 * real delimiter WASN'T '/' - when it was (as here), the prefix was used verbatim, silently
+	 * assuming a trailing '/' that wasn't there: $rest then started with a stray leading '/',
+	 * $owner resolved to an empty string, and the whole thing fell through to "not a shared folder
+	 * at all" - the exact same "falls through to the viewer's own trash/junk" symptom as the
+	 * original bug, just one prefix shape the earlier fix didn't cover.
+	 */
+	public function testResolvesCorrectlyWhenTheNamespacePrefixHasNoTrailingDelimiterAtAll()
+	{
+		$mail = $this->fakeMail([['prefix' => 'user', 'delimiter' => '/', 'type' => 'others']], [
+			'user/othername/' => [
+				'user/othername/INBOX' => ['attributes' => []],
+				'user/othername/Junk' => ['attributes' => ['\\Junk']],
+			],
+		]);
+
+		$result = $mail->resolveSharedSpecialUseFolder('user/othername/Junk', '\\Junk');
+
+		$this->assertSame('user/othername/Junk', $result);
+	}
+
 	public function testReturnsNullForTheLoggedInUsersOwnPersonalFolder()
 	{
 		$mail = $this->fakeMail([
@@ -169,25 +207,5 @@ class ResolveSharedSpecialUseFolderTest extends \PHPUnit\Framework\TestCase
 		$mail = $this->fakeMail([$this->otherUsersNamespace()], []);
 
 		$this->assertNull($mail->resolveSharedSpecialUseFolder('SomeOtherTopLevelFolder', '\\Trash'));
-	}
-
-	public function testReturnsNullForAJmapStalwartAccountWithoutEvenTryingIcServer()
-	{
-		$mail = new class extends Mail
-		{
-			public function __construct()
-			{
-				// a bare instance of the real JMAP icServer class is enough for the instanceof
-				// check - no further setup needed, since the method must return before touching
-				// it for anything else
-				$this->icServer = (new \ReflectionClass(Mail\Imap\Jmap::class))->newInstanceWithoutConstructor();
-			}
-			function _getNameSpaces()
-			{
-				throw new \Exception('must never be called for a JMAP/Stalwart account');
-			}
-		};
-
-		$this->assertNull($mail->resolveSharedSpecialUseFolder('user/othername/INBOX', '\\Trash'));
 	}
 }

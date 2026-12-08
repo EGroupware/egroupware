@@ -825,11 +825,17 @@ describe("Et2Datagrid row rendering", () =>
 			(el as any)._sparseVirtualizerLayoutActive = true;
 			el.requestUpdate();
 			await el.updateComplete;
-			await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 			const body = el.shadowRoot!.querySelector("#rows") as HTMLElement;
+			// Moving to the sparse layout builds a new virtualizer, and only once the first one has
+			// finished loading its own layout - some tasks after the update completes, with no fixed
+			// relation to the next animation frame.  Wait for the swap itself.
+			for(let i = 0; i < 100 && (body as any)[virtualizerRef]?._layout?.constructor.name !== "Et2DatagridSparseFlowLayout"; i++)
+			{
+				await new Promise<void>((resolve) => setTimeout(resolve, 10));
+			}
 			const virtualizer = (body as any)[virtualizerRef];
 			const layout = virtualizer._layout;
-			assert.strictEqual(layout.constructor.name, "Et2DatagridSparseFlowLayout", "precondition: the grid should be on its sparse layout");
+			assert.strictEqual(layout?.constructor.name, "Et2DatagridSparseFlowLayout", "precondition: the grid should be on its sparse layout");
 
 			await el.setPrintRows(["print-0"]);
 			assert.strictEqual((body as any)[virtualizerRef], virtualizer, "printing must not replace the virtualizer");

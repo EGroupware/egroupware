@@ -1003,9 +1003,38 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 		}
 		if(tooltip)
 		{
+			this._releaseReplacedDayTooltips();
 			this.egw().tooltipBind(element, tooltip);
 			this._boundTooltipElements.push(element);
 		}
+	}
+
+	/**
+	 * Unbind the holiday tooltips of day cells flatpickr has replaced.
+	 *
+	 * flatpickr builds a new set of day cells every time it redraws its days (changing month or
+	 * year, re-opening), while the widget stays connected. _boundTooltipElements is otherwise only
+	 * emptied on disconnect, so a date widget that stays on the page (eg. a nextmatch date filter in
+	 * a main window open for days) would keep every holiday cell it ever showed. A cell is still
+	 * current while it is inside the calendar's days container; without a calendar nothing is
+	 * released.
+	 */
+	private _releaseReplacedDayTooltips() : void
+	{
+		const daysContainer : HTMLElement | undefined = this._instance?.daysContainer;
+		if(!daysContainer)
+		{
+			return;
+		}
+		this._boundTooltipElements = this._boundTooltipElements.filter(day =>
+		{
+			if(daysContainer.contains(day))
+			{
+				return true;
+			}
+			this.egw().tooltipUnbind(day);
+			return false;
+		});
 	}
 
 	/**

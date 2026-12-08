@@ -187,14 +187,11 @@ class resources_bo
 
 		if ($query['filter'])
 		{
-			if (($children = $this->acl->get_cats(Acl::READ,$query['filter'])))
+			// the category itself only if readable, its children are the readable ones only
+			$filter['cat_id'] = array_keys($this->acl->get_cats(Acl::READ,$query['filter']) ?: []);
+			if ($this->acl->is_permitted($query['filter'], Acl::READ))
 			{
-				$filter['cat_id'] = array_keys($children);
 				$filter['cat_id'][] = $query['filter'];
-			}
-			else
-			{
-				$filter['cat_id'] = $query['filter'];
 			}
 		}
 		elseif (($readcats = $this->acl->get_cats(Acl::READ)))

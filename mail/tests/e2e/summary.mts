@@ -5,9 +5,10 @@
  *     mail/tests/e2e/summary.mts test-results/mail-e2e.json >> "$GITHUB_STEP_SUMMARY"
  *
  * Reads Playwright's JSON report (playwright.config.ts writes it on CI) and lists the counts, then
- * the failed and flaky tests by sample: each distinct error once, with every protocol and test it
+ * how many tests did not run when the run stopped early (globalTimeout), and the failed and flaky
+ * tests by sample: each distinct error once, with every protocol and test it
  * occurred in, so a sample that fails the same way across the whole matrix is one entry. Timeouts -
- * a test that ran out of time, or an action / wait that never finished - are marked with ⏱; an
+ * a test that ran out of time, or an action / wait that never finished - are marked "timeout:"; an
  * assertion that timed out with a wrong value is a wrong value, not a timeout.
  *
  * The workflow passes E2E_REPORT_URL (the uploaded HTML report) and E2E_LOG_URL (the job log) to
@@ -31,6 +32,8 @@ interface Row
 	test : string;
 	project : string;
 	status : Test['status'];
+	/** skipped as the run stopped before it (globalTimeout) or during it: "interrupted" */
+	notRun : boolean;
 	timedOut : boolean;
 	errors : string[];
 }
@@ -40,7 +43,7 @@ const asText = args.includes('--text');
 const file = args.find(a => a !== '--text');
 if (!file || !existsSync(file))
 {
-	console.log('### Mail end-to-end functional testing\n\nNo test results: the run stopped before the tests, see the log.');
+	console.log('### Mail end-to-end functional testing\n\nNo test results: the run stopped before Playwright wrote its report, see the log.');
 	process.exit(0);
 }
 const report = JSON.parse(readFileSync(file, 'utf-8'));
@@ -53,7 +56,7 @@ function normalise(message : string) : string
 {
 	return plain(message).split('\n')
 		.filter(l => l.trim() && !/^\s+at /.test(l) && !/^\s*>?\s*\d+ \|/.test(l) && !/^\s*\|/.test(l))
-		.slice(0, 6).join('\n')
+		.slice(0, 12).join('\n')
 		// the tag each test adds to the subject of what it sends
 		.replace(/\[e2e [0-9a-f]+\]/g, '[e2e …]')
 		.slice(0, 1500);
@@ -74,7 +77,8 @@ const walk = (suite : Suite, path : string[]) =>
 			// once a test ran out of time, "page closed" is only the consequence
 			if (timedOut) errors = errors.filter(e => !/has been closed/.test(e));
 			rows.push({sample: path[0] ?? spec.title, test: path.length ? [...path.slice(1), spec.title].join(' › ') : '',
-				project: test.projectName, status: test.status, timedOut: timedOut || errors.some(isTimeout), errors});
+				project: test.projectName, status: test.status,
+				notRun: test.status === 'skipped' && test.results.every(r => r.status === 'interrupted'), timedOut: timedOut || errors.some(isTimeout), errors});
 		}
 	}
 	(suite.suites ?? []).forEach(s => walk(s, [...path, s.title].filter(t => t && !t.endsWith('.spec.ts'))));
@@ -83,15 +87,21 @@ const walk = (suite : Suite, path : string[]) =>
 
 const count = (status : string) => rows.filter(r => r.status === status).length;
 const timedOut = rows.filter(r => r.status === 'unexpected' && r.timedOut).length;
+const notRun = rows.filter(r => r.notRun).length;
 /** one line per failed or flaky sample, for the end of the text version */
 const overview : string[] = [];
 const lines = [
 	'### Mail end-to-end functional testing',
 	'',
-	`**${count('expected')} passed**, **${count('unexpected')} failed**${timedOut ? ` (⏱ ${timedOut} timed out)` : ''}, ` +
-		`${count('flaky')} flaky, ${count('skipped')} skipped (known failures listed in a sample's "knownFailures" count as passed)`,
+	`**${count('expected')} passed**, **${count('unexpected')} failed**${timedOut ? ` (${timedOut} timed out)` : ''}, ` +
+		`${count('flaky')} flaky, ${count('skipped') - notRun} skipped${notRun ? `, **${notRun} not run**` : ''}` +
+		` (known failures listed in a sample's "knownFailures" count as passed)`,
 	'',
 ];
+if (notRun)
+{
+	lines.push(`**The run stopped before its end**: it ran out of the time the job had left (or was interrupted), ${notRun} tests did not run.`, '');
+}
 // errors outside any test: a broken config, a crashed worker, "No tests found"
 if (report.errors?.length)
 {
@@ -124,15 +134,15 @@ for (const [status, heading] of [['unexpected', 'Failed'], ['flaky', 'Flaky (pas
 			}
 		}
 		const sampleTimeouts = tests.filter(r => r.timedOut).length;
-		overview.push(`  ${sample}: ${tests.length} test${tests.length > 1 ? 's' : ''}${sampleTimeouts ? ` (⏱ ${sampleTimeouts} timed out)` : ''}` +
+		overview.push(`  ${sample}: ${tests.length} test${tests.length > 1 ? 's' : ''}${sampleTimeouts ? ` (${sampleTimeouts} timed out)` : ''}` +
 			`, ${byError.size} error${byError.size > 1 ? 's' : ''} - ${cells(tests)}`);
 		lines.push(`<details><summary><b>${escape(sample)}</b>: ${tests.length} test${tests.length > 1 ? 's' : ''}` +
-			`${sampleTimeouts ? ` (⏱ ${sampleTimeouts} timed out)` : ''}, ${byError.size} different error${byError.size > 1 ? 's' : ''}` +
+			`${sampleTimeouts ? ` (${sampleTimeouts} timed out)` : ''}, ${byError.size} different error${byError.size > 1 ? 's' : ''}` +
 			` - ${escape(cells(tests))}</summary>`, '');
 		for (const [error, where] of byError)
 		{
 			const [first, ...rest] = error.split('\n');
-			lines.push(`${isTimeout(error) ? '⏱ ' : ''}**${escape(first.replace(/^(\w*Error): /, ''))}** - ${escape(cells(where))}`, '');
+			lines.push(`${isTimeout(error) ? 'timeout: ' : ''}**${escape(first.replace(/^(\w*Error): /, ''))}** - ${escape(cells(where))}`, '');
 			if (rest.length) lines.push('```', ...rest, '```', '');
 		}
 		lines.push('</details>', '');
@@ -140,11 +150,11 @@ for (const [status, heading] of [['unexpected', 'Failed'], ['flaky', 'Flaky (pas
 }
 // links the workflow passes in: the uploaded report (only uploaded when something failed) and the log
 const reportUrl = process.env.E2E_REPORT_URL, logUrl = process.env.E2E_LOG_URL;
-if (count('unexpected') || count('flaky') || report.errors?.length)
+if (count('unexpected') || count('flaky') || notRun || report.errors?.length)
 {
 	lines.push(reportUrl ?
 		`**[Download the report](${reportUrl})** with screenshots and a trace per failed test: unzip it, then \`npx playwright show-report <folder>\`.` :
-		'Screenshots and traces: the `mail-e2e-report` artifact of this run (unzip, then `npx playwright show-report <folder>`).');
+		'Screenshots and traces: the `mail-e2e-report-…` artifact of this job (unzip, then `npx playwright show-report <folder>`).');
 }
 if (logUrl && !asText) lines.push('', `[Job log](${logUrl}), with the PHP errors of the run under "Container logs".`);
 console.log(asText ? toText(lines) + overviewText() : lines.join('\n'));
@@ -155,8 +165,9 @@ console.log(asText ? toText(lines) + overviewText() : lines.join('\n'));
  */
 function overviewText() : string
 {
-	if (!overview.length && !report.errors?.length) return '';
-	return ['', '', '=== Overview (details above) ===', lines[2].replace(/\*\*/g, ''), ...overview,
+	if (!overview.length && !notRun && !report.errors?.length) return '';
+	return ['', '', '=== Overview (details above) ===', lines[2].replace(/\*\*/g, ''),
+		...(notRun ? [lines[4].replace(/\*\*/g, '')] : []), ...overview,
 		...(report.errors?.length ? ['Errors outside the tests: see above'] : []),
 		...(process.env.E2E_RUN_URL ? [`Rendered summary: ${process.env.E2E_RUN_URL}`] : []),
 		...(reportUrl ? [`Report with screenshots and traces: ${reportUrl}`] : []),

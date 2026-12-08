@@ -39,21 +39,23 @@ function prefixed(prefix : string, subject : string) : string
 export function composeExpect(action : Action, mail : MailExpect) : ComposeExpect
 {
 	const fromSelf = (mail.from ?? []).every(from => address(from) === MAILBOX);
+	// a reply goes to Reply-To instead of From, if the mail has one (RFC 5322 3.6.3)
+	const replyTo = mail.replyTo?.length ? mail.replyTo : mail.from ?? [];
 	switch (action)
 	{
 		case 'reply':
 			return {
 				subject: prefixed('Re: ', mail.subject),
 				// a reply to one's own mail: which address it goes to is not checked
-				recipients: fromSelf ? undefined : (mail.from ?? []).map(address),
+				recipients: fromSelf && !mail.replyTo?.length ? undefined : replyTo.map(address),
 				attachments: [],
 				bodyContains: mail.body.contains ?? [],
 			};
 		case 'reply_all':
 			return {
 				subject: prefixed('Re: ', mail.subject),
-				// everyone the mail went to and came from, except the test mailbox itself
-				recipients: [...new Set([...mail.from ?? [], ...mail.to ?? [], ...mail.cc ?? []].map(address))]
+				// everyone the mail went to, and where replies go, except the test mailbox itself
+				recipients: [...new Set([...replyTo, ...mail.to ?? [], ...mail.cc ?? []].map(address))]
 					.filter(a => a !== MAILBOX),
 				attachments: [],
 				bodyContains: mail.body.contains ?? [],

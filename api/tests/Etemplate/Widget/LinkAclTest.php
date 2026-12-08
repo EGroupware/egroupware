@@ -387,7 +387,20 @@ class LinkAclTest extends LoggedInTest
 		$id2 = $this->makeInfolog();
 
 		$this->makeUser();
+		// the link target has to be readable by the user linking to it (READ only: no EDIT on the source $id1)
+		$this->grantInfologRead();
 		$this->switchUser($this->account['account_lid'], $this->account['account_passwd']);
+
+		// the READ grant alone does not allow it: without the whitelisted exec_id the same call is refused
+		try
+		{
+			Link::ajax_link('infolog', $id1, [['app' => 'infolog', 'id' => $id2]]);
+			$this->fail('ajax_link() without the exec_id should have thrown Api\Exception\NoPermission');
+		}
+		catch (Api\Exception\NoPermission $e)
+		{
+			// expected
+		}
 
 		$exec_id = $this->whitelistExecId('infolog', $id1);
 
@@ -395,6 +408,34 @@ class LinkAclTest extends LoggedInTest
 
 		$this->switchUser($GLOBALS['EGW_USER'], $GLOBALS['EGW_PASSWORD']);
 		$this->assertNotEmpty(Api\Link::get_links('infolog', $id1, 'infolog'), 'Link was NOT created despite whitelisted exec_id');
+	}
+
+	/**
+	 * An entry can only be linked to entries the user can read: linking to an unreadable one is refused,
+	 * also for a not yet saved entry, and no link is written
+	 */
+	public function testAjaxLinkRefusesUnreadableTarget()
+	{
+		$id2 = $this->makeInfolog();
+
+		$this->makeUser();
+		$this->switchUser($this->account['account_lid'], $this->account['account_passwd']);
+
+		foreach ([null, []] as $id1)
+		{
+			try
+			{
+				Link::ajax_link('infolog', $id1, [['app' => 'infolog', 'id' => $id2]]);
+				$this->fail('ajax_link() to an unreadable entry should have thrown Api\Exception\NoPermission');
+			}
+			catch (Api\Exception\NoPermission $e)
+			{
+				// expected
+			}
+		}
+
+		$this->switchUser($GLOBALS['EGW_USER'], $GLOBALS['EGW_PASSWORD']);
+		$this->assertEmpty(Api\Link::get_links('infolog', $id2, 'infolog'), 'Link to an unreadable entry got created');
 	}
 
 	/**
@@ -414,9 +455,11 @@ class LinkAclTest extends LoggedInTest
 		$id2 = $this->makeInfolog();
 
 		$this->makeUser();
+		// the link target has to be readable by the user linking to it
+		$this->grantInfologRead();
 		$this->switchUser($this->account['account_lid'], $this->account['account_passwd']);
 
-		// No exec_id, no grant at all - must still be allowed for every "not yet saved" shape
+		// No exec_id, no right on the (not yet saved) source - must still be allowed for every "not yet saved" shape
 		foreach ([null, '', 0, []] as $id1)
 		{
 			Link::ajax_link('infolog', $id1, [['app' => 'infolog', 'id' => $id2]]);

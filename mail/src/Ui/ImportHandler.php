@@ -109,7 +109,7 @@ class ImportHandler
 				{
 					$jmap = $icServer->jmapClient();
 					$mailboxId = $jmap->mailbox->getMailboxId($_folder);
-					if (!$mailboxId)
+					if (($mailboxId ?? '') === '')
 					{
 						throw new Api\Exception\WrongUserinput(lang("Import of message %1 failed. Destination Folder %2 does not exist.", $_formData['name'], $_folder));
 					}

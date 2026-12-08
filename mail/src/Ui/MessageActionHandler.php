@@ -69,7 +69,9 @@ class MessageActionHandler
 		}
 
 		$hA = Mail::splitRowID($rowID);
-		$uid = $hA['msgUID'];
+		// a JMAP row is fetched by its JMAP Email id: reading 'msgUID' would search IMAP for the
+		// real UID, which on a JMAP-only account first waits out the IMAP timeout on the JMAP port
+		$uid = $hA['is_jmap'] ? $hA['emailID'] : $hA['msgUID'];
 		$mailbox = $hA['folder'];
 		$icServerID = $hA['profileID'];
 		$rememberServerID = $this->ui->mail_bo->profileID;
@@ -80,7 +82,7 @@ class MessageActionHandler
 
 		$this->ui->mail_bo->reopen($mailbox);
 
-		$message = $this->ui->mail_bo->getMessageRawBody($uid, $partID, $mailbox);
+		$message = $this->ui->mail_bo->getMessageRawBody($uid, $partID, $mailbox, false, $hA['accountId'] ?? null);
 
 		$this->ui->mail_bo->closeConnection();
 		if ($rememberServerID != $this->ui->mail_bo->profileID)

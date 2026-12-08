@@ -221,9 +221,13 @@ async function checkHeaders(page : Page, mail : MailExpect)
 async function checkBody(body : FrameLocator, mail : MailExpect)
 {
 	const text = body.locator('body');
+	// only the first text waits for the body to load: once it has, a missing text is not going to
+	// show up, and waiting the full timeout for each one runs a broken mail into the test's timeout
+	let timeout : number | undefined;
 	for (const expected of mail.body.contains ?? [])
 	{
-		await expect.soft(text, 'body text').toContainText(expected);
+		await expect.soft(text, 'body text').toContainText(expected, {timeout});
+		timeout = 2_000;
 	}
 	for (const unexpected of mail.body.notContains ?? [])
 	{
@@ -258,8 +262,11 @@ async function checkAttachments(page : Page, area : Locator, mail : MailExpect, 
 		await expect.soft(area, 'no attachments').toBeHidden();
 		return;
 	}
+	// without its list hover() would wait for the whole test's timeout, and the retry again
+	await expect.soft(area, 'attachment list shown').toBeVisible();
+	if (!await area.isVisible()) return;
 	// the full list opens on hover
-	await area.hover();
+	await area.hover({timeout: 15_000});
 	await expect.soft(rows, 'number of attachments').toHaveCount(mail.attachments.length);
 	const listed = await rows.locator('et2-description-expose').evaluateAll(els => els.map(e => ({name: (e as any).value as string, type: (e as any).mime as string})));
 	for (const l of listed)
@@ -284,7 +291,7 @@ async function checkAttachments(page : Page, area : Locator, mail : MailExpect, 
 		if (attachment.message)
 		{
 			// open the attached message by clicking its name, like a user does
-			await area.hover();
+			await area.hover({timeout: 15_000});
 			const [popup] = await Promise.all([
 				page.context().waitForEvent('page', {timeout: 30_000}).catch(() =>
 				{
@@ -325,7 +332,7 @@ async function userClick(target : Locator, what : string, report : boolean)
 async function checkDownload(page : Page, area : Locator, row : Locator, name : string,
 	expected : {filename? : string, sha256? : string}, strictClick : boolean)
 {
-	await area.hover();
+	await area.hover({timeout: 15_000});
 	const actions = row.locator('et2-dropdown-button');
 	await userClick(actions.locator('sl-button[part=trigger]'), `action menu of "${name}"`, strictClick);
 	const downloading = anyDownload(page.context());
@@ -683,9 +690,15 @@ async function checkCompose(compose : Page, expected : ComposeExpect)
 			expect.soft(isTnef(name, ''), `compose attachment "${name}" is an undecoded winmail.dat`).toBe(false);
 		}
 		expect.soft(attachments.sort(), 'compose attachments').toEqual([...expected.attachments].sort());
+		// spaces collapsed, as the displayed body's text is: a plain-text mail's column alignment
+		// ("Liste:    testliste@...") is kept in the compose editor, but not in a sample's expectations
+		const collapse = (text : string) => text.replace(/[ \t\u00a0]+/g, ' ');
+		// only the first text waits for the editor to fill, see checkBody()
+		let timeout : number | undefined;
 		for (const text of expected.bodyContains)
 		{
-			await soft.poll(() => composeBodyText(compose), {message: 'compose body'}).toContain(text);
+			await soft.poll(async() => collapse(await composeBodyText(compose)), {message: 'compose body', timeout}).toContain(collapse(text));
+			timeout = 2_000;
 		}
 	});
 }

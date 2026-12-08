@@ -32,6 +32,22 @@ export EGW_DB_ROOT_PW="${EGW_DB_ROOT_PW:-ciroot}"
 EGW_SRC_DIR=/var/www
 STATE="$EGW_CI_DOCKER_DIR/mail-e2e.env"
 
+# The install step makes $EGW_CI_ROOT/header.inc.php a symlink to /var/lib/egroupware/header.inc.php (resolved in
+# the container, so to the e2e install's own header). A checkout another EGroupware runs from, eg. a development
+# install, has its own header.inc.php there: replacing it takes that install down. Refuse before starting anything,
+# unless it is the symlink a previous run made.
+for step in "$@"; do
+	case "$step" in all|up|install)
+		header="$EGW_CI_ROOT/header.inc.php"
+		if [ -e "$header" -o -L "$header" ] && [ "$(readlink "$header" || true)" != /var/lib/egroupware/header.inc.php ]; then
+			echo "::error::$header belongs to another install, the install step would replace it." \
+				"Run the e2e tests from a git worktree or another checkout (see mail/tests/e2e/README.md)." >&2
+			exit 1
+		fi
+		break;;
+	esac
+done
+
 # docker-compose.yml binds a few things relative to $PWD (push-config, ...): keep them out of the checkout
 mkdir -p "$EGW_CI_DOCKER_DIR/data" "$EGW_CI_DOCKER_DIR/sessions"
 cd "$EGW_CI_DOCKER_DIR"
@@ -160,7 +176,7 @@ step_test() {
 	# as the invoking user, so test-results/ is not left owned by root
 	"${COMPOSE[@]}" --profile e2e run --rm --no-deps \
 		--user "$(id -u):$(id -g)" -e HOME=/tmp \
-		-e E2E_USER_PREFIX -e E2E_PASSWORD -e E2E_MAIL_USER -e E2E_MAIL_PASSWORD -e E2E_DEPTH \
+		-e E2E_USER_PREFIX -e E2E_PASSWORD -e E2E_MAIL_USER -e E2E_MAIL_PASSWORD -e E2E_DEPTH -e E2E_GLOBAL_TIMEOUT \
 		playwright npx playwright test -c mail/tests/e2e/playwright.config.ts "$@"
 }
 

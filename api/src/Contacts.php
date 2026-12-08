@@ -888,8 +888,9 @@ class Contacts extends Contacts\Storage
 					$delete = $old;
 					$delete['tid'] = self::DELETED_TYPE;
 					if ($check_etag) $delete['etag'] = $check_etag;
-					// the DELETE right was checked above, unless the caller asked not to check permissions
-					if (($ok = $this->save($delete, $no_permission_check))) $ok = true;	// we have to return true or false
+					// the DELETE right was checked above (or the caller asked not to check permissions), and marking
+					// the stored contact deleted changes nothing else: no EDIT right needed
+					if (($ok = $this->save($delete, true))) $ok = true;	// we have to return true or false
 					Link::unlink(0,'addressbook',$id,'','','',true);
 				}
 				elseif (($ok = parent::delete($id,$check_etag)))

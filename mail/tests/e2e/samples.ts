@@ -31,6 +31,8 @@ export interface MailExpect
 	to? : string[];
 	cc? : string[];
 	bcc? : string[];
+	/** the Reply-To header: where a reply goes instead of From */
+	replyTo? : string[];
 	/** the Date header, as ISO 8601 */
 	date? : string;
 	/** for a mail sent by the test itself: sent no earlier than this (ms since epoch) */

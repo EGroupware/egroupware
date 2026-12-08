@@ -14,6 +14,7 @@
 (leave empty for no quota)	mail	en	(Leave empty for no quota)
 (no subject)	mail	en	(no subject)
 (not connected)	mail	en	(not connected)
+a folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.	mail	en	A folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.
 a pasted, dropped or inserted image above a certain file-size gets scaled down to this width (keeping aspect ratio), to avoid bloating the mail. leave empty for the default of 800px.	mail	en	A pasted, dropped or inserted image above a certain file-size gets scaled down to this width (keeping aspect ratio), to avoid bloating the mail. Leave empty for the default of 800px.
 account	mail	en	Account
 account editable by user	mail	en	Account editable by user

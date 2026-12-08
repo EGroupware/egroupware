@@ -2293,7 +2293,8 @@ class calendar_boupdate extends calendar_bo
 				Link::unlink(0,'calendar',$cal_id,'','','',true);
 
 				$event['deleted'] = new DateTime('now', DateTime::$server_timezone);
-				$this->save($event, $ignore_acl);
+				// the DELETE right was checked above: marking the stored event deleted needs no EDIT right
+				$this->save($event, true);
 				// Actually delete alarms
 				$this->so->delete_alarm($cal_id);
 			}
@@ -2366,7 +2367,7 @@ class calendar_boupdate extends calendar_bo
 			$event = $this->read($cal_id);
 			//if (isset($alarmbuffer)) $event['alarm'] = $alarmbuffer;
 			$event['recur_exception'][] = $recur_date;
-			$this->save($event);// updates the content-history
+			$this->save($event, true);	// updates the content-history; DELETE was checked above, no EDIT needed
 
 			// for "real" push, need to push delete of recurrence
 			if (!Api\Json\Push::onlyFallback() && $skip_notification !== "NOPUSH")
