@@ -37,9 +37,15 @@ export default defineConfig({
 		trace: {mode: 'retain-on-first-failure', screenshots: false, snapshots: true, sources: true},
 		screenshot: 'only-on-failure',
 		acceptDownloads: true,
+		// EGroupware runs on https, the test stack on plain http: browsers offer some APIs only to a
+		// secure origin (eg. crypto.randomUUID() for an inline image's Content-ID), so that the tests
+		// run the same code as users do, treat the test stack as one. Only the full Chromium honours
+		// this switch, not Playwright's default headless shell: see the projects' channel.
+		launchOptions: {args: [`--unsafely-treat-insecure-origin-as-secure=${new URL(baseURL).origin}`]},
 	},
 	projects: ['jmap', 'imap'].map(protocol => ({
 		name: protocol,
-		use: {...devices['Desktop Chrome'], viewport: {width: 1400, height: 900}, protocol},
+		// full Chromium in headless mode, see launchOptions
+		use: {...devices['Desktop Chrome'], channel: 'chromium', viewport: {width: 1400, height: 900}, protocol},
 	})),
 });
