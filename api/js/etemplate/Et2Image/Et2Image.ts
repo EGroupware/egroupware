@@ -8,7 +8,7 @@
  * @author Nathan Gray
  */
 
-import {css, html, LitElement} from "lit";
+import {css, html, LitElement, nothing} from "lit";
 import {Et2Widget} from "../Et2Widget/Et2Widget";
 import {et2_IDetachedDOM} from "../et2_core_interfaces";
 import {property} from "lit/decorators/property.js";
@@ -257,9 +257,12 @@ export class Et2Image extends Et2Widget(LitElement) implements et2_IDetachedDOM
 		const ourSvg = new URL(url,window.location.origin).origin === window.location.origin;
         if (ourSvg && url.match(/\/bi-.*\.svg/))
         {
+            // A fetch that fails (network error, or the window going away while it is pending)
+            // leaves the image empty instead of rejecting unhandled
             const svg = fetch(url)
                 .then(res => res.text()
-                    .then(text => unsafeSVG(text)));
+                    .then(text => unsafeSVG(text)))
+                .catch(() => nothing);
             return html`
                 ${until(svg, html`<span>...</span>`)}
             `
@@ -278,7 +281,8 @@ export class Et2Image extends Et2Widget(LitElement) implements et2_IDetachedDOM
 							return svg
 						}
 					)
-				);
+				)
+				.catch(() => nothing);
 			return html`
                 ${until(svg, html`<span>...</span>`)}
                 </div>
