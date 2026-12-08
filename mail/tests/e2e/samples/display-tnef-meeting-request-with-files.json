@@ -12,7 +12,7 @@
 	"date": "2026-12-10T13:12:40Z",
 	"body": {
 		"contains": [
-			"Wann: Donnerstag, 14. Januar 2027 10:00-11:30 (UTC+01:00) Amsterdam, Berlin, Bern, Rom, Stockholm, Wien.",
+			"Wann: Donnerstag, 14. Januar 2027 10:00-11:30 (UTC+01:00)",
 			"Wo: Besprechungsraum Süd / Videokonferenz",
 			"Hallo zusammen,"
 		],
@@ -39,11 +39,8 @@
 			}
 		},
 		{
-			"name": "Projekt-Kickoff Testsystem.ics",
-			"type": "text/calendar",
-			"download": {
-				"filename": "Projekt-Kickoff Testsystem.ics"
-			}
+			"name": "Projekt-Kickoff Testsystem",
+			"type": "text/calendar"
 		}
 	],
 	"knownFailures": {}

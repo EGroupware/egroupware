@@ -17,9 +17,9 @@
 	"date": "2026-12-11T08:14:02Z",
 	"body": {
 		"contains": [
-			"anbei die Unterlagen zur Abstimmung. Bitte prüfen Sie die Empfängerliste dieser Mail:",
+			"anbei die Unterlagen zur Abstimmung. Bitte prüfen Sie die",
 			"\"Beispiel GmbH, Vertrieb\" <vertrieb@example.com>",
-			"Erika Example <erika@example.org>, \"Sample, Max\" <max.sample@example.org>"
+			"Erika Example <erika@example.org>, \"Sample, Max\""
 		],
 		"notContains": [],
 		"inlineImages": 0

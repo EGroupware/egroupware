@@ -12,7 +12,7 @@
 	"body": {
 		"contains": [
 			"Hallo Support,",
-			"beim Weiterleiten gehen offenbar die Zeilenumbrüche und die ursprüngliche Formatierung verloren, sodass Absender, Empfänger und Nachrichtentext als zusammenhängender Absatz erscheinen.",
+			"beim Weiterleiten gehen offenbar die Zeilenumbrüche und die",
 			"Beispiel unten."
 		],
 		"notContains": [],

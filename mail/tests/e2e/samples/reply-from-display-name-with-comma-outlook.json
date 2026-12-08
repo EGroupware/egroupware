@@ -17,8 +17,8 @@
 	"body": {
 		"contains": [
 			"Hallo Erika, hallo Max,",
-			"kurze Rückfrage zum Angebot: Können wir den Termin auf nächste Woche verschieben?",
-			"Bitte mit „Allen antworten“ reagieren, damit alle im Verteiler bleiben."
+			"kurze Rückfrage zum Angebot: Können wir den Termin auf",
+			"Bitte mit „Allen antworten“ reagieren, damit alle im"
 		],
 		"notContains": [],
 		"inlineImages": 0

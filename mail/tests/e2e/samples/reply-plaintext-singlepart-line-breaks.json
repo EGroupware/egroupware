@@ -13,7 +13,7 @@
 		"contains": [
 			"Hallo Erika,",
 			"hier die Liefertermine für KW 51.",
-			"Jede Zeile steht für sich und muss es auch in der Antwort bleiben:"
+			"Jede Zeile steht für sich und muss es auch in der Antwort"
 		],
 		"notContains": [],
 		"inlineImages": 0

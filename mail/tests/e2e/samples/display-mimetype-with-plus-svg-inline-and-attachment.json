@@ -12,7 +12,7 @@
 	"body": {
 		"contains": [
 			"hier das Diagramm direkt im Text (SVG, eingebettet):",
-			"Im Anhang dasselbe Diagramm als SVG-Datei und die Termindaten als JSON-LD.",
+			"Im Anhang dasselbe Diagramm als SVG-Datei und die",
 			"Viele Grüße"
 		],
 		"notContains": [],

@@ -19,6 +19,15 @@
 	},
 	"attachments": [
 		{
+			"name": "image001.png",
+			"type": "image/png",
+			"size": 10851,
+			"download": {
+				"filename": "image001.png",
+				"sha256": "3ed3acd590871123e82774f9ceef15ca6a000896cdd853a1d5ed1fc836100a95"
+			}
+		},
+		{
 			"name": "Angebot-Test.txt",
 			"type": "text/plain",
 			"size": 38,

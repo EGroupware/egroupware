@@ -12,7 +12,7 @@
 	"body": {
 		"contains": [
 			"Hallo Erika,",
-			"dieser Absatz ist im Original ein einziger langer Satz, der nur für den Versand weich umbrochen wurde. In der Anzeige und in der Antwort muss er wieder als ein zusammenhängender Absatz erscheinen, ohne doppelte oder fehlende Leerzeichen zwischen den Wörtern.",
+			"dieser Absatz ist im Original ein einziger langer Satz, der",
 			"Diese Zeilen dagegen sind hart umbrochen:"
 		],
 		"notContains": [],

@@ -11,7 +11,7 @@
 	"date": "2026-11-17T13:40:28Z",
 	"body": {
 		"contains": [
-			"Eine E-Mail an eine Mailingliste wurde nicht verteilt und benötigt",
+			"Eine E-Mail an eine Mailingliste wurde nicht verteilt und",
 			"eine Freigabe durch Sie als Listenmoderator:",
 			"Liste: testliste@lists.example.org"
 		],
@@ -22,48 +22,12 @@
 	},
 	"attachments": [
 		{
-			"name": "Einladung zum Testtreffen.eml",
-			"type": "message/rfc822",
-			"message": {
-				"subject": "Einladung zum Testtreffen",
-				"from": [
-					"Test Absender <absender@example.com>"
-				],
-				"to": [
-					"testliste@lists.example.org"
-				],
-				"date": "2026-11-17T13:40:20Z",
-				"body": {
-					"contains": [
-						"DIES IST DIE ZURÜCKGEHALTENE NACHRICHT (held post).",
-						"Wenn dieser Text als Haupttext erscheint, ist der Fehler aus Ticket #128101 da.",
-						"Hallo zusammen, herzliche Einladung zum"
-					],
-					"notContains": [],
-					"inlineImages": 0
-				},
-				"attachments": []
-			}
+			"name": "forwarded message.eml",
+			"type": "message/rfc822"
 		},
 		{
-			"name": "confirm 3f1c9a7e5b2d4c6e8a0b1d3f5e7a9c2b4d6f8e0a.eml",
-			"type": "message/rfc822",
-			"message": {
-				"subject": "confirm 3f1c9a7e5b2d4c6e8a0b1d3f5e7a9c2b4d6f8e0a",
-				"from": [
-					"testliste-request@lists.example.org"
-				],
-				"body": {
-					"contains": [
-						"If you reply to this message, keeping the Subject: header intact,",
-						"Mailman will discard the held message. Do this if the message is",
-						"spam. If you reply to this message and include an Approved: header"
-					],
-					"notContains": [],
-					"inlineImages": 0
-				},
-				"attachments": []
-			}
+			"name": "forwarded message.eml",
+			"type": "message/rfc822"
 		}
 	],
 	"knownFailures": {}

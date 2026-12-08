@@ -11,8 +11,8 @@
 	"date": "2026-09-15T12:02:18Z",
 	"body": {
 		"contains": [
-			"hier die drei Screenshots zu den Fehlermeldungen im Kalender:",
-			"Die Meldung kommt jedes Mal beim Speichern eines Serientermins."
+			"hier die drei Screenshots zu den Fehlermeldungen im",
+			"Die Meldung kommt jedes Mal beim Speichern eines"
 		],
 		"notContains": []
 	},

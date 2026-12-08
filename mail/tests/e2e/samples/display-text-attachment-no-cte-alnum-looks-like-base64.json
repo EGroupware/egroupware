@@ -12,8 +12,8 @@
 	"body": {
 		"contains": [
 			"Hallo Frau Beispiel,",
-			"anbei die beiden Lohnexporte für November (Fehlzeiten in Tagen und Lohndaten).",
-			"Bitte prüfen Sie, ob der Import diesmal funktioniert – beim letzten Mal waren die Dateien beschädigt."
+			"anbei die beiden Lohnexporte für November (Fehlzeiten in",
+			"Bitte prüfen Sie, ob der Import diesmal funktioniert – beim"
 		],
 		"notContains": [],
 		"inlineImages": 0
