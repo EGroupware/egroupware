@@ -2203,6 +2203,12 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	private static readonly FORCE_FRESH_KNOWN_UIDS_IDLE_MS = 1500;
 
 	/**
+	 * Removes the datagrid listeners and pending idle timer of the currently armed
+	 * fresh-known-uids override - see _armForceFreshKnownUids(). Null while nothing is armed.
+	 */
+	private _forceFreshKnownUidsCleanup : (() => void) | null = null;
+
+	/**
 	 * Turn on Et2NextmatchDataProvider.setForceFreshKnownUids() for a hard reload and keep
 	 * it on for as many rounds of page-discovery as the reload's viewport-fill needs, not
 	 * just its first fetch.
@@ -2212,21 +2218,39 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	 * datagrid has re-measured and decided it still needs page N+1 to fill the viewport.
 	 * Debouncing the actual turn-off (any `et2-loading-start` cancels a pending one) lets
 	 * the override survive that gap instead of leaving the next page to fall back to the
-	 * stale cache again.
+	 * stale cache again. The override is turned off FORCE_FRESH_KNOWN_UIDS_IDLE_MS after the
+	 * datagrid last went idle (`et2-loading-done` or `et2-loading-error`).
+	 *
+	 * At most one set of these listeners is attached at a time: arming again while a previous
+	 * arm is still active (eg. another hard reload inside the idle window) first removes that
+	 * arm's listeners and pending timer, then keeps the override on and starts watching anew.
+	 * The listeners are removed again together with turning the override off.
 	 */
 	private _armForceFreshKnownUids() : void
 	{
+		this._forceFreshKnownUidsCleanup?.();
 		this._dataProvider?.setForceFreshKnownUids?.(true);
 		if(this._forceFreshKnownUidsIdleTimer !== null)
 		{
 			window.clearTimeout(this._forceFreshKnownUidsIdleTimer);
 			this._forceFreshKnownUidsIdleTimer = null;
 		}
+		// Remember the grid the listeners go on, so they are removed from that same element
+		const grid = this._datagrid;
 		const cleanup = () =>
 		{
-			this._datagrid?.removeEventListener("et2-loading-done", scheduleOff);
-			this._datagrid?.removeEventListener("et2-loading-error", scheduleOff);
-			this._datagrid?.removeEventListener("et2-loading-start", cancelOff);
+			grid?.removeEventListener("et2-loading-done", scheduleOff);
+			grid?.removeEventListener("et2-loading-error", scheduleOff);
+			grid?.removeEventListener("et2-loading-start", cancelOff);
+			if(this._forceFreshKnownUidsIdleTimer !== null)
+			{
+				window.clearTimeout(this._forceFreshKnownUidsIdleTimer);
+				this._forceFreshKnownUidsIdleTimer = null;
+			}
+			if(this._forceFreshKnownUidsCleanup === cleanup)
+			{
+				this._forceFreshKnownUidsCleanup = null;
+			}
 		};
 		const scheduleOff = () =>
 		{
@@ -2249,9 +2273,10 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 				this._forceFreshKnownUidsIdleTimer = null;
 			}
 		};
-		this._datagrid?.addEventListener("et2-loading-done", scheduleOff);
-		this._datagrid?.addEventListener("et2-loading-error", scheduleOff);
-		this._datagrid?.addEventListener("et2-loading-start", cancelOff);
+		grid?.addEventListener("et2-loading-done", scheduleOff);
+		grid?.addEventListener("et2-loading-error", scheduleOff);
+		grid?.addEventListener("et2-loading-start", cancelOff);
+		this._forceFreshKnownUidsCleanup = cleanup;
 	}
 
 	/**
