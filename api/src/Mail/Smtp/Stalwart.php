@@ -306,6 +306,8 @@ class Stalwart extends Sql
 		if (empty($_mailLocalAddress)) return;
 
 		$account_lid = $this->accounts->id2name($_uidnumber) ?? throw new \Exception("Invalid user #$_uidnumber!");
+		// an alias may be stored as "jsa gruppe <jsa@example.org>": use the plain address, else its domain is "example.org>" (found at kurve-org.de, 2026-12-08)
+		$_mailAlternateAddress = self::plainAddresses($_mailAlternateAddress);
 		// a primary email, which is the address of a mailing-list, can not be an alias: the list has it and includes the mailbox, see archiveMailbox()
 		if (self::name2stalwart($_mailLocalAddress) !== self::name2stalwart($account_lid.'@'.$this->defaultDomain) &&
 			!$this->isMailingListAddress($_mailLocalAddress))
@@ -1686,6 +1688,27 @@ class Stalwart extends Sql
 			$emails[] = strtolower($mailbox);
 		}
 		return array_values(array_unique($emails));
+	}
+
+	/**
+	 * Plain email addresses from addresses possibly written as "Name <user@domain>"
+	 *
+	 * @param string[] $addresses
+	 * @return string[] without empty entries and duplicates
+	 */
+	protected static function plainAddresses(array $addresses) : array
+	{
+		$plain = [];
+		foreach($addresses as $address)
+		{
+			$address = trim((string)$address);
+			if (preg_match('/<([^<>]+)>\s*$/', $address, $matches))
+			{
+				$address = trim($matches[1]);
+			}
+			if ($address !== '') $plain[] = $address;
+		}
+		return array_values(array_unique($plain));
 	}
 
 	/**
