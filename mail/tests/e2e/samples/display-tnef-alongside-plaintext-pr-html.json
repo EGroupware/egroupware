@@ -1,6 +1,6 @@
 {
 	"description": "winmail.dat with PR_HTML and a different RTF body: the PR_HTML version is shown, never the RTF one (#129011, 6dc6b4e299)",
-	"original": "sha256:77b9d8a821d29c1f4f2028c1629bdf4a02f09d28cbbd254b48fbaee993748121",
+	"original": "sha256:26cb8108624f7cd4e314356b94b2ec7e9bea0a802d6a89cc1e7d35e709e8be1d",
 	"subject": "Price list",
 	"from": [
 		"Test Sales <sales@example.com>"
@@ -20,15 +20,6 @@
 		"inlineImages": 1
 	},
 	"attachments": [
-		{
-			"name": "image001.png",
-			"type": "image/png",
-			"size": 10851,
-			"download": {
-				"filename": "image001.png",
-				"sha256": "3ed3acd590871123e82774f9ceef15ca6a000896cdd853a1d5ed1fc836100a95"
-			}
-		},
 		{
 			"name": "Price-List-Test.txt",
 			"type": "text/plain",

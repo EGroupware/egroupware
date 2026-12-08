@@ -39,8 +39,11 @@
 			}
 		},
 		{
-			"name": "Projekt-Kickoff Testsystem",
-			"type": "text/calendar"
+			"name": "Projekt-Kickoff Testsystem.ics",
+			"type": "text/calendar",
+			"download": {
+				"filename": "Projekt-Kickoff Testsystem.ics"
+			}
 		}
 	],
 	"knownFailures": {}

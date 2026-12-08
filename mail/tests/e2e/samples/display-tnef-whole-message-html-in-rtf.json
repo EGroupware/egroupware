@@ -1,6 +1,6 @@
 {
 	"description": "Whole message is application/ms-tnef: the HTML from the RTF is the body, logo inline, PDF listed, no Untitled.rtf (#129011, 0fbcb8c52e)",
-	"original": "sha256:0484188b410bd3beab3f00ac135fd3276b0544e27d2d6ee97ece8821a5b49295",
+	"original": "sha256:2ff9cfe4d35667506f3811090a6a7139ff249a63ea37a00706cd81160623c55c",
 	"subject": "Quarterly report Q4 2026",
 	"from": [
 		"Jörg Testmann <j.testmann@example.com>"
@@ -20,15 +20,6 @@
 		"inlineImages": 1
 	},
 	"attachments": [
-		{
-			"name": "image001.png",
-			"type": "image/png",
-			"size": 10851,
-			"download": {
-				"filename": "image001.png",
-				"sha256": "3ed3acd590871123e82774f9ceef15ca6a000896cdd853a1d5ed1fc836100a95"
-			}
-		},
 		{
 			"name": "Report-Q4-Test.pdf",
 			"type": "application/pdf",
