@@ -2634,8 +2634,9 @@ export class CalendarApp extends EgwApp
 			}
 		}
 
-		// Don't store date or first and last
+		// Don't store date or first and last, nor the year of the date the sidebox was loaded with
 		delete state.date;
+		delete state.year;
 		delete state.first;
 		delete state.last;
 		delete state.startdate;
@@ -2643,6 +2644,27 @@ export class CalendarApp extends EgwApp
 		delete state.start_date;
 		delete state.end_date;
 
+		return state;
+	}
+
+	/**
+	 * Make a saved state comparable with getState()
+	 *
+	 * Favorites used to store the year of the date the sidebox was loaded with.  It is not a filter and getState()
+	 * leaves it out, so a favorite from another year would never match.  The favorite itself is not changed.
+	 *
+	 * @param {{name: string, state: object}|string} state Object (or JSON string) for a state.
+	 * @return {{name: string, state: object}} state Object for a state.
+	 */
+	fixState(state) : { name : string, state : object, group : number | false }
+	{
+		state = super.fixState(state);
+		if(state?.state && typeof state.state.year !== "undefined")
+		{
+			const fixed = {...state.state};
+			delete fixed.year;
+			state = {...state, state: fixed};
+		}
 		return state;
 	}
 
