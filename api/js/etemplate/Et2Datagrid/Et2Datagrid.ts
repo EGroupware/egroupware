@@ -982,6 +982,7 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 		this._syncTemplateRowHeightHint();
 		this._syncTemplateHandlerListeners();
 		this.addEventListener("et2-embedded-height", this._handleEmbeddedHeightEvent as EventListener);
+		this.shadowRoot?.addEventListener("scroll", this._dropStaleVirtualizerAnchor, {capture: true, passive: true});
 		this._reconnectStuckVirtualizer();
 	}
 
@@ -1030,6 +1031,51 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 			}
 		});
 	}
+
+	/**
+	 * Forget the row the virtualizer's layout is still arranging around when the body is scrolled.
+	 *
+	 * A flow layout keeps its anchor row from one layout pass to the next for as long as the
+	 * rendered range keeps changing, so the rows stay put while their sizes settle. A scroll
+	 * that arrives meanwhile makes that anchor wrong: the layout still arranges the rows around
+	 * it, finds them outside the new viewport, moves its own scroll position back towards the
+	 * anchor and asks the virtualizer to scroll there. That request never reaches the body: the
+	 * virtualizer is connected while the rendered template is still a detached fragment, takes
+	 * the <table> for its scroller, and the table does not scroll. The layout is then left with
+	 * another scroll position than the body has. After a jump to the end of a long list that
+	 * means the last rows are neither rendered nor requested, the bottom of the list stays
+	 * empty, and nothing triggers another pass because the body is already at its end.
+	 *
+	 * Without an anchor the next pass picks one inside the range that is now visible, so there
+	 * is nothing to correct. A pinned row sets its anchor again in every pass, and is not
+	 * affected.
+	 *
+	 * Listens in the capture phase on the shadow root: the virtualizer handles the body's scroll
+	 * event itself and lays out in that handler, so the anchor has to be gone before any
+	 * listener on the body runs. A scroll the virtualizer made itself to correct the position
+	 * is left alone, it belongs to the pass that owns the anchor; that only counts when the
+	 * body is the element the virtualizer scrolls.
+	 */
+	private _dropStaleVirtualizerAnchor = (event : Event) : void =>
+	{
+		if(event.target !== this._body)
+		{
+			return;
+		}
+		const virtualizer = this._virtualize as any;
+		const layout = virtualizer?._layout;
+		if(!layout || !("_anchorIdx" in layout))
+		{
+			return;
+		}
+		const scroller = virtualizer._scrollerController;
+		if(scroller?.correctingScrollError && scroller.element === this._body)
+		{
+			return;
+		}
+		layout._anchorIdx = null;
+		layout._anchorPos = null;
+	};
 
 	/**
 	 * Re-measure when the grid is scrolled into view inside somebody else's scroll container.
@@ -1310,6 +1356,7 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 		this._selection.stopPrefetch();
 		this._syncTemplateHandlerListeners(new Set());
 		this.removeEventListener("et2-embedded-height", this._handleEmbeddedHeightEvent as EventListener);
+		this.shadowRoot?.removeEventListener("scroll", this._dropStaleVirtualizerAnchor, {capture: true});
 		this._rowRenderer.dispose();
 		this._embeddedVirtualizedHeightSyncPendingAfterRowUpgrade = false;
 		if(this._scrollListenerBody && this._scrollListener)
