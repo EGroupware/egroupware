@@ -358,14 +358,16 @@ export class filemanagerAPP extends EgwApp
 		let state = super.getState();
 
 		let et2 = etemplate2.getById('filemanager-index');
-		if(et2)
+		// The favorites menu asks for the state as soon as its favorites are loaded, which can be
+		// before the template has created its widgets: without the list there is no view or path yet
+		let nm = et2?.widgetContainer?.getWidgetById('nm');
+		if(nm)
 		{
-			let nm = et2.widgetContainer.getWidgetById('nm');
 			state.view = nm.view;
 
 			// Path used to be a child of nm, but its outside the nm now
-			state.path = et2.widgetContainer.getWidgetById('path').value;
-			delete state.col_filter.dir;
+			state.path = et2.widgetContainer.getWidgetById('path')?.value;
+			delete state.col_filter?.dir;
 		}
 		return state;
 	}
