@@ -4396,6 +4396,33 @@ class Mail
 	}
 
 	/**
+	 * Translate a possibly-canonical "/"-joined folder path back to this connection's real IMAP
+	 * mailbox name, so isSentFolder()/isDraftFolder()/isTrashFolder()/isTemplateFolder()'s own
+	 * plain string comparison against the account's raw configured special-use folder name
+	 * (acc_folder_sent/_draft/_trash/_template, see _getSpecialUseFolder()) isn't fooled by a
+	 * delimiter mismatch. Idempotent/safe on an already-real name (Mail\Jmap\Imap::hordeMailbox()'s
+	 * own guarantee - a no-op whenever the real delimiter is "/" or the input has no "/" at all),
+	 * so classic callers already passing a real name (mail_zpush, Send.php, Compose.php, ...) are
+	 * unaffected.
+	 *
+	 * Found live (ticket #128991): opening a message from the Drafts folder failed to redirect to
+	 * compose on a shim (local-JMAP, classic IMAP) account whose real IMAP hierarchy delimiter is
+	 * "." - Ui::displayMessage()'s classic branch reads $hA['folder'] from the row-id, which is
+	 * ALWAYS canonical "/"-joined for a shim account (Jmap\Imap::emailFromFetch()'s own
+	 * canonicalPath() encoding, see [[project_mail_canonical_path_delimiter_fix]]) - comparing
+	 * that against the raw "INBOX.Drafts" never matched ("INBOX/Drafts" is not a substring of
+	 * "INBOX.Drafts" or vice versa). Worked by coincidence whenever the real delimiter is "/".
+	 *
+	 * @param string $_folderName
+	 * @return string
+	 */
+	private function realFolderName(string $_folderName) : string
+	{
+		return $this->icServer instanceof \Horde_Imap_Client_Socket ?
+			Mail\Jmap\Imap::hordeMailbox($this->icServer, $_folderName) : $_folderName;
+	}
+
+	/**
 	 * isSentFolder is the given folder the sent folder or at least a subfolder of it
 	 * @param string $_folderName folder to perform the check on
 	 * @param boolean $_checkexistance trigger check for existance
@@ -4408,6 +4435,7 @@ class Mail
 		if(empty($sentFolder)) {
 			return false;
 		}
+		$_folderName = $this->realFolderName($_folderName);
 		// does the folder exist???
 		if ($_checkexistance && !$this->folderExists($_folderName)) {
 			return false;
@@ -4475,6 +4503,7 @@ class Mail
 		if(empty($draftFolder)) {
 			return false;
 		}
+		$_folderName = $this->realFolderName($_folderName);
 		// does the folder exist???
 		if ($_checkexistance && !$this->folderExists($_folderName)) {
 			return false;
@@ -4509,6 +4538,7 @@ class Mail
 		if(empty($trashFolder)) {
 			return false;
 		}
+		$_folderName = $this->realFolderName($_folderName);
 		// does the folder exist???
 		if ($_checkexistance && !$this->folderExists($_folderName)) {
 			return false;
@@ -4543,6 +4573,7 @@ class Mail
 		if(empty($templateFolder)) {
 			return false;
 		}
+		$_folderName = $this->realFolderName($_folderName);
 		// does the folder exist???
 		if ($_checkexistance && !$this->folderExists($_folderName)) {
 			return false;
