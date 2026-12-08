@@ -181,6 +181,13 @@ const PUSH_UNAVAILABLE_GRACE_MS = 10000;
  * Close code of the push server (swoolepush/server.php) for "unknown session": final, no reconnect
  */
 const PUSH_CLOSE_UNKNOWN_SESSION = 4401;
+/**
+ * How long handleError() waits before reporting a request that got no HTTP response at all.
+ * A browser fails every in-flight fetch() this way (TypeError "Failed to fetch") when the page
+ * reloads or navigates away, shortly before pagehide fires. The wait runs on the request's
+ * window, so when that window goes away the timer goes with it and nothing is reported.
+ */
+const NETWORK_ERROR_GRACE_MS = 1000;
 
 /**
  * A single JSON request/response object, as returned by Json.json()/.request().
@@ -457,7 +464,8 @@ class JsonRequest
 			{
 				if (!response_ok)
 				{
-					// request was aborted via promise.abort(), or browser cancelled it (eg. navigation): ignore
+					// request was aborted via promise.abort(): ignore
+					// (a browser cancelling it on reload/navigation fails it with a TypeError instead, see handleError())
 					if (_err && _err.name === 'AbortError')
 					{
 						return;
@@ -521,9 +529,21 @@ class JsonRequest
 
 	/**
 	 * Default error callback displaying error via egw.message
+	 *
+	 * A request that got no HTTP response at all (eg. TypeError "Failed to fetch") is reported
+	 * only after NETWORK_ERROR_GRACE_MS, and not at all if its window unloads in the meantime.
+	 *
+	 * @param response fetch Response, XMLHttpRequest or, for a network-level failure, the Error
+	 * @param _err "error" for a failed request, "abort" to ignore it
+	 * @param _graced true once the network-level failure has waited NETWORK_ERROR_GRACE_MS
 	 */
-	handleError(response : any, _err? : string) : any
+	handleError(response : any, _err? : string, _graced? : boolean) : any
 	{
+		if (_err === 'error' && !_graced && typeof response?.status === 'undefined')
+		{
+			this.#json.wnd.setTimeout(() => this.handleError(response, _err, true), NETWORK_ERROR_GRACE_MS);
+			return;
+		}
 		// Don't error about an abort
 		if(_err !== 'abort')
 		{

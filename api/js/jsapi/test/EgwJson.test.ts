@@ -315,6 +315,30 @@ describe('egw_json.js (json)', () =>
 			assert.isTrue(env.stubs.message.calledOnce);
 			assert.include(env.stubs.message.firstCall.args[0], 'Bad stuff');
 		});
+
+		it('reports a request that got no HTTP response only after a grace period, so a reload or navigation shows nothing', async() =>
+		{
+			const clock = sinon.useFakeTimers(<any>{global: env.window, toFake: ['setTimeout', 'clearTimeout']});
+			try
+			{
+				const promise = env.egw().json('m', [], null, null, true).sendRequest();
+
+				// what Chrome does to every in-flight fetch() when the page reloads, before pagehide
+				env.fetchCalls[0].reject(new TypeError('Failed to fetch'));
+				await promise;
+
+				assert.isTrue(env.stubs.message.notCalled, 'not reported while the page may be unloading');
+
+				clock.tick(1000);	// NETWORK_ERROR_GRACE_MS: the page did not go away, so it is a real failure
+
+				assert.isTrue(env.stubs.message.calledOnce);
+				assert.include(env.stubs.message.firstCall.args[0], 'Failed to fetch');
+			}
+			finally
+			{
+				clock.restore();
+			}
+		});
 	});
 
 	describe('sendRequest (async, via fetch)', () =>
