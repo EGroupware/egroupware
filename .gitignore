@@ -104,4 +104,6 @@ timesheet/js/app.js
 # mail end-to-end tests (mail/tests/e2e/ci.sh): install data, run state incl. generated passwords, results
 /doc/docker/data/
 /doc/docker/mail-e2e.env
+# test instances (doc/docker/ci/instance.sh): install data and run state incl. generated passwords, per compose project
+/doc/docker/ci/run/
 /test-results/

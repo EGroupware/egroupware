@@ -1,0 +1,39 @@
+# Browser tests against a test instance: an overlay for doc/docker/ci/instance.sh (EGW_CI_OVERLAYS)
+#
+# Replaces nginx's config with one that serves the checked-out sources (not the image's baked-in
+# /usr/share/egroupware), and adds a browser container built from doc/docker/ci/browser: Playwright with its own
+# Chromium, Firefox and WebKit, plus stock Firefox.
+#
+# Everything is addressed by service name from inside the project's network: the browser container and PHP in
+# the egroupware container both see EGroupware as http://nginx/egroupware/ ($EGW_CI_URL in the browser
+# container), which is also the hostname "instance.sh install" configures, so URLs EGroupware hands out work in
+# the browser.
+#
+# The browser container is not started by "instance.sh up": "instance.sh browser <command>" runs one command in a
+# fresh container, as the invoking user with HOME=/tmp, so files it writes into the checkout are not owned by root.
+
+services:
+  nginx:
+    volumes:
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}:/var/www:ro
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/nginx-checkout.conf:/etc/nginx/conf.d/default.conf:ro
+
+  browser:
+    build: ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/browser
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-browser
+    restart: "no"
+    user: "${EGW_CI_UID:-1000}:${EGW_CI_GID:-1000}"
+    # Chromium and Firefox keep their content processes' shared memory in /dev/shm: Docker's default 64 MB makes
+    # tabs crash under load
+    shm_size: 2gb
+    # reaps the browsers' child processes, a container's PID 1 does not do that by itself
+    init: true
+    working_dir: /work
+    environment:
+      - HOME=/tmp
+      - EGW_CI_URL=http://nginx/egroupware/
+      - CI
+    volumes:
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}:/work
+      # node_modules may be a symlink in a local worktree, which would not resolve in here
+      - ${EGW_CI_NODE_MODULES:-${EGW_CI_ROOT}/node_modules}:/work/node_modules:ro

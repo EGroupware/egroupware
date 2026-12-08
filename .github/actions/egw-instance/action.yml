@@ -1,0 +1,210 @@
+name: EGroupware test instance
+description: >
+  A running, installed EGroupware for the tests of the calling job: checks EGroupware out (or uses a checkout the job
+  already made), installs its PHP dependencies, puts the caller's own apps into the tree, then builds JS and CSS, and
+  starts and installs the instance with doc/docker/ci/instance.sh. Later steps of the job run their tests against it
+  with the same script, eg. "sources/doc/docker/ci/instance.sh browser npx playwright test".
+
+# From another repository, testing its own app against EGroupware master:
+#
+#   - uses: actions/checkout@v7
+#     with: { path: myapp }
+#   - uses: EGroupware/egroupware/.github/actions/egw-instance@master
+#     with:
+#       egw-ref: master
+#       apps: myapp
+#       browser: true
+#       user: tester
+#   - run: sources/doc/docker/ci/instance.sh browser npx playwright test -c myapp/tests/e2e
+#   - if: failure()
+#     run: sources/doc/docker/ci/instance.sh logs
+#
+# "@master" selects this action's steps, "egw-ref" the EGroupware code that gets installed: pin both to test against
+# a release. The caller checks its own repository out with its own token, so a private app needs no further
+# credentials here.
+#
+# From EGroupware's own workflows: check out to "sources", leave egw-ref empty and reference the action from the
+# checkout (./sources/.github/actions/egw-instance), so it matches the commit under test.
+#
+# What later steps can rely on, all in $GITHUB_ENV: EGW_CI_ROOT (the EGroupware checkout), COMPOSE_PROJECT_NAME,
+# EGW_CI_OVERLAYS and EGW_CI_SERVICES (so every later call of instance.sh addresses the same instance), and the
+# install's credentials as instance.sh documents them (SYSOP_USER, SYSOP_PASS, EGW_CI_USER, EGW_CI_PASSWORD, ...),
+# passwords masked. From the browser container EGroupware is http://nginx/egroupware/ (EGW_CI_URL in there).
+
+inputs:
+  path:
+    description: Directory of the EGroupware checkout, relative to the workspace
+    default: sources
+  egw-repo:
+    description: EGroupware repository to check out, when egw-ref is given
+    default: EGroupware/egroupware
+  egw-ref:
+    description: >-
+      Branch, tag or commit of egw-repo to check out into "path". Empty: the job has already checked EGroupware out
+      there.
+    default: ''
+  apps:
+    description: >-
+      The caller's own apps to put into the EGroupware tree, separated by spaces or newlines: directories relative
+      to the workspace, as "directory" or "directory:app-name" when the directory is not named like the app. They
+      replace an app of the same name that composer installed, and get their own "composer install" when they have
+      a composer.json the EGroupware composer.lock does not already cover.
+    default: ''
+  browser:
+    description: >-
+      Add nginx serving the checkout and the browser container (Playwright with its browsers, and stock Firefox),
+      doc/docker/docker-compose.browser.yml
+    default: 'false'
+  overlays:
+    description: Further compose files for the instance, as instance.sh's EGW_CI_OVERLAYS
+    default: ''
+  services:
+    description: Further services of the overlays to start, as instance.sh's EGW_CI_SERVICES
+    default: ''
+  project:
+    description: Compose project name, also the prefix of the container names
+    default: egwci
+  user:
+    description: Name of a test user to create (empty for none), its password is EGW_CI_PASSWORD
+    default: ''
+  user-apps:
+    description: Apps the test user may run, separated by spaces, as instance.sh's "user" step ("default" is every installed app but admin)
+    default: default
+  node-version:
+    description: Node.js version of the image the JS and CSS build runs in
+    default: '22'
+  steps:
+    description: >-
+      instance.sh steps to run, separated by spaces. "build" builds JS and CSS: it runs here, once every app is in
+      the tree, so no run uses bundles of another state of the code.
+    default: build up install
+
+outputs:
+  root:
+    description: Absolute path of the EGroupware checkout
+    value: ${{ github.workspace }}/${{ inputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout EGroupware
+      if: inputs.egw-ref != ''
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ inputs.egw-repo }}
+        ref: ${{ inputs.egw-ref }}
+        submodules: true
+        path: ${{ inputs.path }}
+
+    # in $GITHUB_ENV, so the job's own later calls of instance.sh address the same instance
+    - name: Instance settings
+      shell: bash
+      env:
+        SRC: ${{ github.workspace }}/${{ inputs.path }}
+        PROJECT: ${{ inputs.project }}
+        BROWSER: ${{ inputs.browser }}
+        OVERLAYS: ${{ inputs.overlays }}
+        SERVICES: ${{ inputs.services }}
+      run: |
+        set -euo pipefail
+        [ -f "$SRC/doc/docker/ci/instance.sh" ] || { echo "::error::no EGroupware checkout with doc/docker/ci/instance.sh in $SRC: set egw-ref, or check it out first"; exit 1; }
+        [ "$BROWSER" != true ] || OVERLAYS="doc/docker/docker-compose.browser.yml $OVERLAYS"
+        {
+          echo "EGW_CI_ROOT=$SRC"
+          echo "COMPOSE_PROJECT_NAME=$PROJECT"
+          echo "EGW_CI_OVERLAYS=$(echo $OVERLAYS)"
+          echo "EGW_CI_SERVICES=$(echo $SERVICES)"
+        } >> "$GITHUB_ENV"
+
+    # The whole composer install result (vendor/ and the apps composer installs as top-level directories) is cached,
+    # keyed by composer.lock: restoring it is much faster than composer install, even from the download cache
+    - name: Cache Composer downloads
+      uses: actions/cache@v6
+      with:
+        path: ~/.composer/cache
+        key: composer-cache-${{ runner.os }}-${{ hashFiles(format('{0}/composer.lock', inputs.path)) }}
+        restore-keys: |
+          composer-cache-${{ runner.os }}-
+    - name: Cache composer install
+      id: composer-install-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/composer-install.tar
+        key: composer-install-${{ runner.os }}-${{ hashFiles(format('{0}/composer.lock', inputs.path)) }}
+    - name: Install PHP dependencies
+      shell: bash
+      env:
+        SRC: ${{ github.workspace }}/${{ inputs.path }}
+        CACHE_HIT: ${{ steps.composer-install-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        if [ "$CACHE_HIT" = "true" ]; then
+          tar -xf "${HOME}/composer-install.tar" -C "$SRC"
+        else
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "${HOME}/.composer/cache":/tmp/composer-cache \
+            -v "$SRC":/app -w /app \
+            -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
+            composer install --no-interaction --ignore-platform-reqs
+          APPS=$(jq -r '.packages[] | select(.type=="egroupware-app") | .name | split("/")[1]' "$SRC/composer.lock")
+          tar -cf "${HOME}/composer-install.tar" -C "$SRC" vendor $APPS
+        fi
+        # the cached apps are as old as composer.lock: bring them to their current state
+        php "$SRC/install-cli.php" --git-apps pull
+
+    # After the composer install and the pull above: an app composer provides is replaced by the caller's copy,
+    # and without its .git nothing later tries to update it
+    - name: Put the caller's apps into the tree
+      if: inputs.apps != ''
+      shell: bash
+      env:
+        SRC: ${{ github.workspace }}/${{ inputs.path }}
+        APPS: ${{ inputs.apps }}
+      run: |
+        set -euo pipefail
+        for entry in $APPS; do
+          from="${entry%%:*}" app="${entry##*:}"; app="${app##*/}"
+          [ -d "$GITHUB_WORKSPACE/$from" ] || { echo "::error::apps: no directory $from in the workspace"; exit 1; }
+          [ -f "$GITHUB_WORKSPACE/$from/setup/setup.inc.php" ] || echo "::warning::$from has no setup/setup.inc.php, it will not be installed as an app"
+          echo "::group::$from -> $app"
+          if [ -e "$SRC/$app" ]; then echo "replacing the existing $app"; rm -rf "$SRC/$app"; fi
+          cp -a "$GITHUB_WORKSPACE/$from" "$SRC/$app"
+          rm -rf "$SRC/$app/.git"
+          # An app the EGroupware composer.lock already covers has its dependencies in the root vendor/, and its
+          # composer.json is the package's definition, not something to install from
+          if [ -f "$SRC/$app/composer.json" ]; then
+            pkg="$(jq -r '.name // empty' "$SRC/$app/composer.json")"
+            if [ -n "$pkg" ] && jq -e --arg p "$pkg" '.packages[] | select(.name == $p)' "$SRC/composer.lock" >/dev/null; then
+              echo "$app is covered by the EGroupware composer.lock as $pkg"
+            else
+              docker run --rm --user "$(id -u):$(id -g)" \
+                -v "${HOME}/.composer/cache":/tmp/composer-cache \
+                -v "$SRC/$app":/app -w /app \
+                -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
+                composer install --no-interaction --ignore-platform-reqs
+            fi
+          fi
+          echo "::endgroup::"
+        done
+
+    # instance.sh's "build" step does the build, in a Node container: here only npm's download cache for it
+    - name: Cache npm downloads
+      uses: actions/cache@v6
+      with:
+        path: ~/.npm
+        key: npm-cache-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', inputs.path)) }}
+        restore-keys: |
+          npm-cache-${{ runner.os }}-
+
+    - name: Start and install EGroupware
+      shell: bash
+      env:
+        STEPS: ${{ inputs.steps }}
+        EGW_CI_NODE_IMAGE: node:${{ inputs.node-version }}
+        TEST_USER: ${{ inputs.user }}
+        USER_APPS: ${{ inputs.user-apps }}
+      run: |
+        set -euo pipefail
+        "$EGW_CI_ROOT/doc/docker/ci/instance.sh" $STEPS
+        # its own call: a step with arguments has to be the last one
+        [ -z "$TEST_USER" ] || "$EGW_CI_ROOT/doc/docker/ci/instance.sh" user "$TEST_USER" $USER_APPS
