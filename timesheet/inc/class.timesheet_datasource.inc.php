@@ -74,6 +74,13 @@ class timesheet_datasource extends datasource
 			$ds['pe_real_end'] = $data['ts_start'] + 60*$data['ts_duration'];
 			$ds['pe_used_time'] = $data['ts_duration'];
 		}
+		// Without a duration too: Projectmanager only updates the values a datasource returns,
+		// a missing used time would keep the element's previous one
+		else
+		{
+			$ds['pe_real_end'] = $data['ts_start'];
+			$ds['pe_used_time'] = 0;
+		}
 		if ($this->debug)
 		{
 			echo "datasource_timesheet($data_id) data="; _debug_array($data);
