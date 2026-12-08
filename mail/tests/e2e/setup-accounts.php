@@ -94,6 +94,9 @@ foreach ($protocols as $proto => $settings)
 	$prefs->add('mail', 'ActiveProfileID', $acc['acc_id'], 'user');
 	// no "Do you want to start your working time?" dialog over the mail UI after login
 	$prefs->add('timesheet', 'workingtime_session', 'no', 'user');
+	// the tests search the list for a mail, and wait for a sent one by searching again until it
+	// arrived: no filter drawer opening on the empty result, over the preview the test checks next
+	$prefs->add('common', 'filters_auto_open', '0', 'user');
 	$prefs->save_repository(false, 'user');
 	echo "$account_lid: mail account #$acc[acc_id] ($proto)\n";
 }
