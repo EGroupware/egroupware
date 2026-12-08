@@ -4909,7 +4909,9 @@ export class MailJmap
 			}
 			const [{parsed}] = await this.clients[resolved.profileID].requestMany((t) => ({
 				parsed: t.Email.parse({
-					accountId: resolved.accountId, blobIds: [resolved.attachment.blobId], properties: ['attachments', 'bodyStructure'],
+					// htmlBody + its bodyValues: see unreferencedCidsAsAttachments()
+					accountId: resolved.accountId, blobIds: [resolved.attachment.blobId],
+					properties: ['attachments', 'bodyStructure', 'htmlBody', 'bodyValues'], fetchHTMLBodyValues: true,
 				}) as any,
 			}));
 			const embedded = parsed?.parsed?.[resolved.attachment.blobId];
@@ -4952,10 +4954,12 @@ export class MailJmap
 			// list (resolveJmapAttachmentsBlock() in app.ts just passes this straight through) -
 			// fetchBody()'s own resolveAttachments() call only fixed the "reveal the paperclip at
 			// all" gate, which without this would have shown an empty attachment list for exactly
-			// the message that gate now correctly reveals for.
+			// the message that gate now correctly reveals for. htmlBody + its bodyValues: see
+			// unreferencedCidsAsAttachments().
 			const args : any = {
 				accountId: MailJmap.rowAccountId(token, ref.mailboxId), ids: [ref.emailId],
-				properties: ['attachments', 'bodyStructure'],
+				properties: ['attachments', 'bodyStructure', 'htmlBody', 'bodyValues'],
+				fetchHTMLBodyValues: true,
 			};
 			if (token.isLocal)
 			{
@@ -5116,7 +5120,13 @@ export class MailJmap
 			// to the server's special-case resolver, which only recognizes S/MIME at the top level
 			// and returns null, leaving "Could not load this message." instead of the perfectly fine
 			// quoted/forwarded body).
-			const attachments : JmapAttachment[] = (email.attachments || [])
+			//
+			// resolveAttachments(), not email.attachments: Stalwart leaves some real attachments out
+			// of that list (an inline image without a Content-ID, an image with a Content-ID the body
+			// never references), the same list the message view shows has to go along - and a cid
+			// part the HTML body never references is a regular attachment, see
+			// unreferencedCidsAsAttachments()
+			const attachments : JmapAttachment[] = MailJmap.resolveAttachments(email)
 				.filter((a : any) => MailJmap.isRealAttachmentPart(a) && !MailJmap.isSmimeSignaturePart(a.type))
 				.map((a : any) => ({
 					blobId: a.blobId,
@@ -10771,6 +10781,46 @@ export class MailJmap
 	}
 
 	/**
+	 * Every attachment filter here (isRealAttachmentPart(), resolveAttachments(), the forward
+	 * list in fetchForReply()) and the server's attachment list (AttachmentJmap::
+	 * jmapAttachmentsToLegacy()) hides a part with a Content-ID unless its disposition is
+	 * 'attachment', because such a part is normally shown inline by the HTML body. That only
+	 * holds while the HTML body actually references it (`cid:<id>`). A camera/alarm system that
+	 * sends a text/plain body plus a JPEG with a Content-ID and no Content-Disposition has no
+	 * HTML body at all, and an HTML body may simply not use every cid part it carries: hidden by
+	 * those filters, such a part showed up nowhere, neither inline nor as an attachment.
+	 *
+	 * Returns a mapper giving a cid part the HTML body does not reference a copy with
+	 * `disposition: 'attachment'` (how it has to be presented), so all those filters list it as a
+	 * regular attachment. Every other part is returned unchanged. When the email has a text/html
+	 * body part whose content is missing from bodyValues (not fetched), references can't be
+	 * checked and every part is returned unchanged.
+	 *
+	 * @param email RFC 8621 Email with htmlBody and its bodyValues fetched
+	 */
+	private static unreferencedCidsAsAttachments(email : any) : (part : any) => any
+	{
+		const htmlParts = (email?.htmlBody || []).filter((p : any) => /^text\/html$/i.test(p?.type || ''));
+		if (htmlParts.some((p : any) => typeof email?.bodyValues?.[p.partId]?.value !== 'string'))
+		{
+			return (part) => part;
+		}
+		const normalize = (cid : string) => cid.trim().replace(/^</, '').replace(/>$/, '').toLowerCase();
+		const referenced = new Set<string>();
+		for (const p of htmlParts)
+		{
+			for (const match of email.bodyValues[p.partId].value.matchAll(/cid:([^\s"'()<>]+)/gi))
+			{
+				let cid = match[1];
+				try { cid = decodeURIComponent(cid); } catch (e) { /* keep it undecoded */ }
+				referenced.add(normalize(cid));
+			}
+		}
+		return (part) => part?.cid && part.disposition !== 'attachment' && !referenced.has(normalize(part.cid)) ?
+			{...part, disposition: 'attachment'} : part;
+	}
+
+	/**
 	 * Ticket #128441 follow-up (2026-12-01, same reporter: "funktioniert bei PDFs, nicht aber bei
 	 * Bildern" - works for PDFs, not images): Stalwart's own `Email.attachments` (RFC 8621 S4.1.6)
 	 * doesn't just mis-flag `hasAttachment` for an inline part the way the original PDF case did -
@@ -10807,7 +10857,8 @@ export class MailJmap
 	 */
 	private static resolveAttachments(email : any) : any[]
 	{
-		const byPartId = new Map<string, any>((email?.attachments || []).map((a : any) => [a.partId, a]));
+		const effective = MailJmap.unreferencedCidsAsAttachments(email);
+		const byPartId = new Map<string, any>((email?.attachments || []).map((a : any) => [a.partId, effective(a)]));
 		const walk = (part : any) : void =>
 		{
 			if (!part) return;
@@ -10816,6 +10867,7 @@ export class MailJmap
 				part.subParts.forEach(walk);
 				return;
 			}
+			part = effective(part);
 			const isCidImage = part.cid && /^image\//i.test(part.type || '');
 			if (part.partId !== null && part.partId !== undefined && !!part.name &&
 				(!isCidImage || part.disposition === 'attachment') && !byPartId.has(part.partId))
