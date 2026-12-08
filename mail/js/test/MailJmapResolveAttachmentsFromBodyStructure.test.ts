@@ -67,10 +67,12 @@ describe("MailJmap.resolveAttachments() (ticket #128441 follow-up, bodyStructure
 	{
 		const email = {
 			attachments: [],
+			htmlBody: [{partId: '1', type: 'text/html'}],
+			bodyValues: {'1': {value: '<p>Hi</p><img src="cid:logo@example.org">'}},
 			bodyStructure: {
-				type: 'multipart/mixed',
+				type: 'multipart/related',
 				subParts: [
-					{partId: '1', type: 'text/plain', name: null, cid: null, disposition: null, size: 0},
+					{partId: '1', type: 'text/html', name: null, cid: null, disposition: null, size: 40},
 					{
 						partId: '2', type: 'image/png', name: 'image001.png', cid: '<logo@example.org>',
 						disposition: 'inline', size: 2000,
@@ -80,6 +82,91 @@ describe("MailJmap.resolveAttachments() (ticket #128441 follow-up, bodyStructure
 		};
 
 		assert.deepEqual(resolveAttachments(email), []);
+	});
+
+	describe("cid parts the HTML body does not reference", () =>
+	{
+		// the camera/alarm-system shape: text/plain body, JPEG with a Content-ID and no
+		// Content-Disposition, nothing that could ever reference cid:000
+		const cameraImage = {
+			partId: '2', blobId: 'b2', type: 'image/jpeg', name: 'camera1796396176_561979.jpg',
+			cid: '000', disposition: null, size: 17700,
+		};
+		const cameraEmail = (extra : any = {}) => ({
+			attachments: [cameraImage],
+			textBody: [{partId: '1', type: 'text/plain'}],
+			// Stalwart echoes the text/plain part into htmlBody for a text-only message
+			htmlBody: [{partId: '1', type: 'text/plain'}],
+			bodyValues: {'1': {value: 'Serverroom-Test has detected a motion'}},
+			bodyStructure: {
+				type: 'multipart/mixed',
+				subParts: [{partId: '1', type: 'text/plain', name: null, cid: null, disposition: null, size: 37}, cameraImage],
+			},
+			...extra,
+		});
+
+		it("lists every cid image of a text-only message as a regular attachment", () =>
+		{
+			const result = resolveAttachments(cameraEmail());
+
+			assert.deepEqual(result.map((a : any) => a.partId), ['2']);
+			assert.equal(result[0].disposition, 'attachment');
+			assert.isTrue(MailJmap.hasRealAttachment(result));
+		});
+
+		it("also recovers it from bodyStructure when the server's own attachments list omitted it", () =>
+		{
+			assert.deepEqual(resolveAttachments(cameraEmail({attachments: []})).map((a : any) => a.partId), ['2']);
+		});
+
+		it("never modifies the email's own attachment objects", () =>
+		{
+			const email = cameraEmail();
+			resolveAttachments(email);
+
+			assert.isNull(email.attachments[0].disposition);
+		});
+
+		it("lists a cid image an HTML body carries but never references, keeps the referenced one inline", () =>
+		{
+			const logo = {partId: '3', type: 'image/png', name: 'logo.png', cid: '<logo@example.org>', disposition: 'inline', size: 2000};
+			const unused = {partId: '4', type: 'image/png', name: 'unused.png', cid: '<unused@example.org>', disposition: null, size: 3000};
+			const email = {
+				attachments: [logo, unused],
+				htmlBody: [{partId: '2', type: 'text/html'}],
+				bodyValues: {'2': {value: '<img src="CID:Logo@example.org" alt="">'}},
+				bodyStructure: {type: 'multipart/related', subParts: [{partId: '2', type: 'text/html'}, logo, unused]},
+			};
+
+			assert.deepEqual(resolveAttachments(email).filter((a : any) => (MailJmap as any).isRealAttachmentPart(a))
+				.map((a : any) => a.partId), ['4']);
+		});
+
+		it("counts url-encoded and CSS url(cid:...) references as referenced", () =>
+		{
+			const a = {partId: '3', type: 'image/png', name: 'a b.png', cid: '<a b@example.org>', disposition: null, size: 2000};
+			const bg = {partId: '4', type: 'image/png', name: 'bg.png', cid: 'bg@example.org', disposition: null, size: 2000};
+			const email = {
+				attachments: [a, bg],
+				htmlBody: [{partId: '2', type: 'text/html'}],
+				bodyValues: {'2': {value: '<img src="cid:a%20b@example.org"><div style="background: url(cid:bg@example.org)"></div>'}},
+				bodyStructure: {type: 'multipart/related', subParts: [{partId: '2', type: 'text/html'}, a, bg]},
+			};
+
+			assert.isFalse(MailJmap.hasRealAttachment(resolveAttachments(email)));
+		});
+
+		it("leaves cid parts unchanged when the HTML body content was not fetched", () =>
+		{
+			const logo = {partId: '3', type: 'image/png', name: 'logo.png', cid: '<logo@example.org>', disposition: 'inline', size: 2000};
+			const email = {
+				attachments: [logo],
+				htmlBody: [{partId: '2', type: 'text/html'}],
+				bodyStructure: {type: 'multipart/related', subParts: [{partId: '2', type: 'text/html'}, logo]},
+			};
+
+			assert.isFalse(MailJmap.hasRealAttachment(resolveAttachments(email)));
+		});
 	});
 
 	it("includes a cid-carrying image explicitly marked disposition=attachment", () =>
