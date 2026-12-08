@@ -1,0 +1,50 @@
+{
+	"description": "Meeting request only inside winmail.dat (IPM.Microsoft Schedule.MtgReq) plus a PDF and a CSV: invite and files open with content from the preview (5f85657975)",
+	"original": "sha256:b1ef5077838216db7e4d6e572c355c35db86e15ef556fcc4e22467ba4e433e0d",
+	"subject": "Projekt-Kickoff Testsystem",
+	"from": [
+		"Jörg Testmann <j.testmann@example.com>"
+	],
+	"to": [
+		"Erika Example <erika@example.org>",
+		"Max Sample <max.sample@example.org>"
+	],
+	"date": "2026-12-10T13:12:40Z",
+	"body": {
+		"contains": [
+			"Wann: Donnerstag, 14. Januar 2027 10:00-11:30 (UTC+01:00)",
+			"Wo: Besprechungsraum Süd / Videokonferenz",
+			"Hallo zusammen,"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Agenda-Kickoff-Test.pdf",
+			"type": "application/pdf",
+			"size": 18422,
+			"download": {
+				"filename": "Agenda-Kickoff-Test.pdf",
+				"sha256": "f24265535db5adaa7f1ed773e03cb49e9966f904e0a5e403163ef8194a5cef5c"
+			}
+		},
+		{
+			"name": "Teilnehmerliste-Test.csv",
+			"type": "text/csv",
+			"size": 168,
+			"download": {
+				"filename": "Teilnehmerliste-Test.csv",
+				"sha256": "7c0ca27b6da659788984c083cca21c4f4a9daea99ca329ab05868788f764d3d2"
+			}
+		},
+		{
+			"name": "Projekt-Kickoff Testsystem.ics",
+			"type": "text/calendar",
+			"download": {
+				"filename": "Projekt-Kickoff Testsystem.ics"
+			}
+		}
+	],
+	"knownFailures": {}
+}

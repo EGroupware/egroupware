@@ -1,0 +1,33 @@
+{
+	"description": "Booking confirmation with a text/calendar METHOD:PUBLISH attachment Reise.ics: opens quickly, no crash on Stalwart (#126491, #127361, 07170b2b85)",
+	"original": "sha256:8cb546bbfdb4e14ea0d90a25d335f264da8847b78ffedc26f89d403529f9d2d0",
+	"subject": "Ihre Buchungsbestätigung (Auftrag X7K9Q2)",
+	"from": [
+		"Testbahn Reiseportal <buchung@reise.example.com>"
+	],
+	"to": [
+		"empfaenger@example.org"
+	],
+	"date": "2026-12-09T11:30:00Z",
+	"body": {
+		"contains": [
+			"Ihre Buchungsbestätigung",
+			"Auftragsnummer:",
+			"Hinfahrt am Dienstag, 12.01.2027"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Reise.ics",
+			"type": "text/calendar",
+			"size": 632,
+			"download": {
+				"filename": "Reise.ics",
+				"sha256": "716b79b79259e7a09e4841c42c66cf24aca92f7222d653369e7a866ab4bab1a0"
+			}
+		}
+	],
+	"knownFailures": {}
+}

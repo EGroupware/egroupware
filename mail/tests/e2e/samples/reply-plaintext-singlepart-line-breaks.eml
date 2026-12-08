@@ -1,0 +1,37 @@
+Return-Path: <max.sample@example.org>
+From: Max Sample <max.sample@example.org>
+To: Erika Example <erika@example.org>
+Subject: Test Plaintext - Lieferung KW 51
+Date: Mon, 07 Dec 2026 16:20:45 +0100
+Message-ID: <plaintext-singlepart.20261207162045@example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+User-Agent: Example-Mailer/2.4 (plain text only)
+
+Hallo Erika,
+
+hier die Liefertermine für KW 51.
+Jede Zeile steht für sich und muss es auch in der Antwort bleiben:
+
+Zeile 1: Montag    - 12 Paletten
+Zeile 2: Mittwoch  -  8 Paletten
+Zeile 3: Freitag   - 20 Paletten
+
+Ansprechpartner vor Ort:
+  - Lager Nord: Tel. 0000 111111
+  - Lager Süd:  Tel. 0000 222222
+
+-------- Weitergeleitete Nachricht --------
+Betreff: Lieferplan Dezember
+Datum: Fri, 04 Dec 2026 11:02:13 +0100
+Von: Anna Muster <anna.muster@example.org>
+An: Max Sample <max.sample@example.org>
+
+Hallo Max,
+bitte die Termine an Erika weitergeben.
+Gruß Anna
+
+-- 
+Max Sample
+Disposition, Beispiel GmbH

@@ -1,0 +1,42 @@
+{
+	"description": "MIME types with \"+\": image/svg+xml inline (cid) and as attachment, application/ld+json attachment (bccd286563)",
+	"original": "sha256:f7bf9365781b47c5d9ff71a0d94e4798ee4cad4c0070ae6caa26d5637e58d13d",
+	"subject": "Diagramm als SVG und Termin-Daten",
+	"from": [
+		"Grafik Test <grafik@example.com>"
+	],
+	"to": [
+		"Test Empfang <empfang@example.org>"
+	],
+	"date": "2026-12-04T08:41:12Z",
+	"body": {
+		"contains": [
+			"hier das Diagramm direkt im Text (SVG, eingebettet):",
+			"Im Anhang dasselbe Diagramm als SVG-Datei und die",
+			"Viele Grüße"
+		],
+		"notContains": [],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "egroupware-test-diagramm.svg",
+			"type": "image/svg+xml",
+			"size": 891,
+			"download": {
+				"filename": "egroupware-test-diagramm.svg",
+				"sha256": "83f5c80f45e9ea8d38d96aa64681dd20a9b5a4ce0ddb60e168db0f7ecd7b39af"
+			}
+		},
+		{
+			"name": "veranstaltung.jsonld",
+			"type": "application/ld+json",
+			"size": 406,
+			"download": {
+				"filename": "veranstaltung.jsonld",
+				"sha256": "fdeb1a328c020c8ed0708d1901b1c97d99fe74dedb1b7a7385051fd98c30bcf7"
+			}
+		}
+	],
+	"knownFailures": {}
+}

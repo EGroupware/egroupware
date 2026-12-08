@@ -1,0 +1,93 @@
+Message-ID: <7c1e9a40-3b2d-4f5e-9a61-plusmime0001@example.com>
+Date: Fri, 4 Dec 2026 09:41:12 +0100
+MIME-Version: 1.0
+User-Agent: Mozilla Thunderbird
+Content-Language: de-DE
+From: Grafik Test <grafik@example.com>
+To: Test Empfang <empfang@example.org>
+Subject: Diagramm als SVG und Termin-Daten
+Content-Type: multipart/mixed; boundary="------------mixed0A1B2C3D4E5F6071"
+
+This is a multi-part message in MIME format.
+--------------mixed0A1B2C3D4E5F6071
+Content-Type: multipart/related; boundary="------------related0A1B2C3D4E5F6071"
+
+--------------related0A1B2C3D4E5F6071
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8">
+  </head>
+  <body>
+    <p>Hallo,</p>
+    <p>hier das Diagramm direkt im Text (SVG, eingebettet):</p>
+    <p><img moz-do-not-send="false" src="cid:part1.5Hq3xT9z.Kp2vLm8w@example.com" alt="Diagramm inline" width="480" height="160"></p>
+    <p>Im Anhang dasselbe Diagramm als SVG-Datei und die Termindaten als JSON-LD.</p>
+    <p>Viele Gr&uuml;&szlig;e<br>Grafik Test</p>
+  </body>
+</html>
+--------------related0A1B2C3D4E5F6071
+Content-Type: image/svg+xml; name="diagramm-inline.svg"
+Content-Disposition: inline; filename="diagramm-inline.svg"
+Content-Id: <part1.5Hq3xT9z.Kp2vLm8w@example.com>
+Content-Transfer-Encoding: base64
+
+PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDov
+L3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMTYwIiB2aWV3Qm94PSIw
+IDAgNDgwIDE2MCI+CiAgPHRpdGxlPmltYWdlL3N2Zyt4bWwgaW5saW5lIChjaWQpPC90aXRsZT4K
+ICA8cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNDc2IiBoZWlnaHQ9IjE1NiIgcng9IjEyIiBmaWxs
+PSIjZmZmZmZmIiBzdHJva2U9IiMwYTVjYTUiIHN0cm9rZS13aWR0aD0iNCIvPgogIDxjaXJjbGUg
+Y3g9IjcwIiBjeT0iODAiIHI9IjQ0IiBmaWxsPSIjMGE1Y2E1Ii8+CiAgPHRleHQgeD0iNzAiIHk9
+IjkyIiBmb250LWZhbWlseT0iQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzQiIGZvbnQt
+d2VpZ2h0PSJib2xkIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5FRzwvdGV4
+dD4KICA8dGV4dCB4PSIxMzUiIHk9IjcwIiBmb250LWZhbWlseT0iQXJpYWwsIHNhbnMtc2VyaWYi
+IGZvbnQtc2l6ZT0iMjYiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMzMzMzMzIj5FR3JvdXB3
+YXJlIFRlc3QtU1ZHPC90ZXh0PgogIDx0ZXh0IHg9IjEzNSIgeT0iMTA1IiBmb250LWZhbWlseT0i
+QXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTgiIGZpbGw9IiM2NjY2NjYiPmltYWdlL3N2
+Zyt4bWwgaW5saW5lIChjaWQpPC90ZXh0PgogIDxyZWN0IHg9IjEzNSIgeT0iMTIyIiB3aWR0aD0i
+NjAiIGhlaWdodD0iMTQiIGZpbGw9IiMyZTdkMzIiLz48cmVjdCB4PSIyMDAiIHk9IjEyMiIgd2lk
+dGg9IjEwMCIgaGVpZ2h0PSIxNCIgZmlsbD0iI2Y5YTgyNSIvPjxyZWN0IHg9IjMwNSIgeT0iMTIy
+IiB3aWR0aD0iNDAiIGhlaWdodD0iMTQiIGZpbGw9IiNjNjI4MjgiLz4KPC9zdmc+
+
+--------------related0A1B2C3D4E5F6071--
+--------------mixed0A1B2C3D4E5F6071
+Content-Type: image/svg+xml; name="egroupware-test-diagramm.svg"
+Content-Disposition: attachment; filename="egroupware-test-diagramm.svg"
+Content-Transfer-Encoding: base64
+
+PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDov
+L3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMTYwIiB2aWV3Qm94PSIw
+IDAgNDgwIDE2MCI+CiAgPHRpdGxlPmltYWdlL3N2Zyt4bWwgQW5oYW5nPC90aXRsZT4KICA8cmVj
+dCB4PSIyIiB5PSIyIiB3aWR0aD0iNDc2IiBoZWlnaHQ9IjE1NiIgcng9IjEyIiBmaWxsPSIjZmZm
+ZmZmIiBzdHJva2U9IiNjNjI4MjgiIHN0cm9rZS13aWR0aD0iNCIvPgogIDxjaXJjbGUgY3g9Ijcw
+IiBjeT0iODAiIHI9IjQ0IiBmaWxsPSIjYzYyODI4Ii8+CiAgPHRleHQgeD0iNzAiIHk9IjkyIiBm
+b250LWZhbWlseT0iQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzQiIGZvbnQtd2VpZ2h0
+PSJib2xkIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5FRzwvdGV4dD4KICA8
+dGV4dCB4PSIxMzUiIHk9IjcwIiBmb250LWZhbWlseT0iQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQt
+c2l6ZT0iMjYiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMzMzMzMzIj5FR3JvdXB3YXJlIFRl
+c3QtU1ZHPC90ZXh0PgogIDx0ZXh0IHg9IjEzNSIgeT0iMTA1IiBmb250LWZhbWlseT0iQXJpYWws
+IHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTgiIGZpbGw9IiM2NjY2NjYiPmltYWdlL3N2Zyt4bWwg
+QW5oYW5nPC90ZXh0PgogIDxyZWN0IHg9IjEzNSIgeT0iMTIyIiB3aWR0aD0iNjAiIGhlaWdodD0i
+MTQiIGZpbGw9IiMyZTdkMzIiLz48cmVjdCB4PSIyMDAiIHk9IjEyMiIgd2lkdGg9IjEwMCIgaGVp
+Z2h0PSIxNCIgZmlsbD0iI2Y5YTgyNSIvPjxyZWN0IHg9IjMwNSIgeT0iMTIyIiB3aWR0aD0iNDAi
+IGhlaWdodD0iMTQiIGZpbGw9IiNjNjI4MjgiLz4KPC9zdmc+
+
+--------------mixed0A1B2C3D4E5F6071
+Content-Type: application/ld+json; charset=UTF-8; name="veranstaltung.jsonld"
+Content-Disposition: attachment; filename="veranstaltung.jsonld"
+Content-Transfer-Encoding: 7bit
+
+{
+  "@context": "https://schema.org",
+  "@type": "Event",
+  "name": "EGroupware Testschulung",
+  "startDate": "2027-01-21T09:00:00+01:00",
+  "endDate": "2027-01-21T16:00:00+01:00",
+  "location": { "@type": "Place", "name": "Schulungsraum Test", "address": "Musterweg 1, 12345 Musterstadt" },
+  "organizer": { "@type": "Organization", "name": "Testfirma GmbH", "url": "https://www.example.com" }
+}
+
+--------------mixed0A1B2C3D4E5F6071--

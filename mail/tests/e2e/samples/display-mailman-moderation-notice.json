@@ -1,0 +1,34 @@
+{
+	"description": "Mailman \"post requires approval\": the notice is the body, the held post and the confirm request are two attached messages, not the body (#128101, 4859d3ecd7)",
+	"original": "sha256:e000b10a76a171ebd26ef93ef89762dbb6c86b89beb35db04954ce024dcd233b",
+	"subject": "Testliste Beitrag von absender@example.com erfordert Bestätigung",
+	"from": [
+		"testliste-owner@lists.example.org"
+	],
+	"to": [
+		"testliste-owner@lists.example.org"
+	],
+	"date": "2026-11-17T13:40:28Z",
+	"body": {
+		"contains": [
+			"Eine E-Mail an eine Mailingliste wurde nicht verteilt und",
+			"eine Freigabe durch Sie als Listenmoderator:",
+			"Liste: testliste@lists.example.org"
+		],
+		"notContains": [
+			"DIES IST DIE ZURÜCKGEHALTENE NACHRICHT"
+		],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "forwarded message.eml",
+			"type": "message/rfc822"
+		},
+		{
+			"name": "forwarded message.eml",
+			"type": "message/rfc822"
+		}
+	],
+	"knownFailures": {}
+}

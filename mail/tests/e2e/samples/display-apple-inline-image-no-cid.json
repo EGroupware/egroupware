@@ -1,0 +1,30 @@
+{
+	"description": "Apple Mail: inline image/jpeg without Content-ID, Stalwart leaves it out of Email.attachments: must still be listed (#128441, 8b8752e80f)",
+	"original": "sha256:3bd96388a331b7defde7b0991ccd56eeecb75b61540d0e19fbd1202a7c9f44a2",
+	"subject": "Test: Apple inline Bild ohne Content-ID",
+	"from": [
+		"Test Absender <absender@example.org>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-12-01T08:00:00Z",
+	"body": {
+		"contains": [
+			"Von meinem iPad gesendet"
+		],
+		"notContains": []
+	},
+	"attachments": [
+		{
+			"name": "IMG_0042.jpeg",
+			"type": "image/jpeg",
+			"size": 17247,
+			"download": {
+				"filename": "IMG_0042.jpeg",
+				"sha256": "3159a64c99a97bdf8490eccd2b72d88e64df43b8d9a304ddeecb4e23780b955e"
+			}
+		}
+	],
+	"knownFailures": {}
+}

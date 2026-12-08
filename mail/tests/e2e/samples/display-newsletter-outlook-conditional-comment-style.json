@@ -1,0 +1,26 @@
+{
+	"description": "Newsletter whose <style> inside an Outlook conditional comment (tr {line-height:0}) must not apply: text readable, [if !mso] paragraph visible (#127551, 26ebd264b8)",
+	"original": "sha256:f3d78596178ec5f8db90bd8622c73e6abf76f60ee2d49b38b59503855d2c8c7a",
+	"subject": "Testverein Newsletter Dezember 2026",
+	"from": [
+		"Testverein e. V. <newsletter@example.com>"
+	],
+	"to": [
+		"mitglied@example.org"
+	],
+	"replyTo": [
+		"geschaeftsstelle@example.com"
+	],
+	"date": "2026-12-01T08:00:15Z",
+	"body": {
+		"contains": [
+			"Testverein Newsletter – Dezember 2026",
+			"Wird dieser Newsletter nicht richtig angezeigt?",
+			"Zur Webseitenansicht"
+		],
+		"notContains": [],
+		"inlineImages": 5
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

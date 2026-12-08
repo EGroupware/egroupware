@@ -1,0 +1,23 @@
+{
+	"description": "Single-part text/plain format=flowed delsp=yes: soft-broken paragraph shown and quoted as one paragraph (#125251, 7a024664f6)",
+	"original": "sha256:5a425602264dc19a32bb550b3707aa9f1f828678d17b1c76b7293d711a267ec3",
+	"subject": "Re: Lieferung KW 51 (format=flowed)",
+	"from": [
+		"Max Sample <max.sample@example.org>"
+	],
+	"to": [
+		"Erika Example <erika@example.org>"
+	],
+	"date": "2026-12-08T07:05:10Z",
+	"body": {
+		"contains": [
+			"Hallo Erika,",
+			"dieser Absatz ist im Original ein einziger langer Satz, der",
+			"Diese Zeilen dagegen sind hart umbrochen:"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

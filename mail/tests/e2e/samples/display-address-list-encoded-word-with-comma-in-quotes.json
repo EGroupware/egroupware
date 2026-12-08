@@ -1,0 +1,29 @@
+{
+	"description": "Display names with a comma inside quotes inside one RFC 2047 encoded-word: From 1, To 2, Cc 3 addresses, not split at the comma (57084c3e14)",
+	"original": "sha256:0156adc0691027eda806c147a210c0673cfd30450bb26cacfec9dcadf0c3d119",
+	"subject": "Unterlagen zur Abstimmung – Komma im Namen",
+	"from": [
+		"Beispiel GmbH, Vertrieb <vertrieb@example.com>"
+	],
+	"to": [
+		"Erika Example <erika@example.org>",
+		"Sample, Max <max.sample@example.org>"
+	],
+	"cc": [
+		"Jane Doe <jane.doe@example.com>",
+		"Example Corp, Consulting <info@example.com>",
+		"Müller, Test & Partner <kanzlei@example.net>"
+	],
+	"date": "2026-12-11T08:14:02Z",
+	"body": {
+		"contains": [
+			"anbei die Unterlagen zur Abstimmung. Bitte prüfen Sie die",
+			"\"Beispiel GmbH, Vertrieb\" <vertrieb@example.com>",
+			"Erika Example <erika@example.org>, \"Sample, Max\""
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

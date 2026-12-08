@@ -1,0 +1,30 @@
+{
+	"description": "Plain-text camera alarm with an image that has a Content-ID nobody references: listed as attachment, not dropped as an embedded image",
+	"original": "sha256:32155c99122881c1a0b80dea347a0ed94d89e3c3beb878402db2e133e299559b",
+	"subject": "Motion detected - Serverroom",
+	"from": [
+		"Kamera Serverraum <camera@example.com>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-12-04T14:56:17Z",
+	"body": {
+		"contains": [
+			"Serverroom-Test has detected a motion"
+		],
+		"notContains": []
+	},
+	"attachments": [
+		{
+			"name": "camera1796396176_561979.jpg",
+			"type": "image/jpeg",
+			"size": 17247,
+			"download": {
+				"filename": "camera1796396176_561979.jpg",
+				"sha256": "3159a64c99a97bdf8490eccd2b72d88e64df43b8d9a304ddeecb4e23780b955e"
+			}
+		}
+	],
+	"knownFailures": {}
+}

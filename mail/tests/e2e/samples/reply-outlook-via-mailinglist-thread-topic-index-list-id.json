@@ -1,0 +1,23 @@
+{
+	"description": "Outlook reply via a Mailman 3 list with Thread-Topic, Thread-Index and List-Id: a reply must carry them on, a forward not (1a05fbaf6d)",
+	"original": "sha256:a4208167c9b8bdf6728a4fe7f71c1bc1edeb5b20ddd34ea480d8a9bad60c9e1d",
+	"subject": "AW: Schulungsplan Q1 – Rückmeldungen",
+	"from": [
+		"Erika Example <erika@example.org>"
+	],
+	"to": [
+		"Schulung <schulung@lists.example.org>"
+	],
+	"date": "2026-12-08T14:12:00Z",
+	"body": {
+		"contains": [
+			"Hallo zusammen,",
+			"zum Schulungsplan Q1 meine Rückmeldung:",
+			"Termin 1 (14.01.) passt für unser Team."
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

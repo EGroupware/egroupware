@@ -1,0 +1,53 @@
+Return-Path: <vertrieb@example.com>
+From: =?utf-8?Q?"Beispiel_GmbH,_Vertrieb"?= <vertrieb@example.com>
+To: Erika Example <erika@example.org>, =?utf-8?Q?"Sample,_Max"?=
+ <max.sample@example.org>
+Cc: =?utf-8?Q?Jane_Doe?= <jane.doe@example.com>,
+ =?utf-8?Q?"Example_Corp,_Consulting"?= <info@example.com>,
+ =?utf-8?Q?"M=C3=BCller,_Test_&_Partner"?= <kanzlei@example.net>
+Subject: =?utf-8?Q?Unterlagen_zur_Abstimmung_=E2=80=93_Komma_im_Namen?=
+Date: Fri, 11 Dec 2026 09:14:02 +0100
+Message-ID: <comma-in-encoded-word.20261211091402@mail.example.com>
+MIME-Version: 1.0
+User-Agent: Example-CRM-Mailer 3.2
+Content-Type: multipart/alternative; boundary="=_b1c0ffee2026comma"
+
+--=_b1c0ffee2026comma
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Guten Tag,
+
+anbei die Unterlagen zur Abstimmung. Bitte pr=C3=BCfen Sie die Empf=C3=A4ng=
+erliste dieser Mail:
+Von: "Beispiel GmbH, Vertrieb"
+An:  Erika Example, "Sample, Max"
+Cc:  Jane Doe, "Example Corp, Consulting", "M=C3=BCller, Test & Partner"
+
+Jede Adresse muss genau einmal und vollst=C3=A4ndig angezeigt werden.
+
+Mit freundlichen Gr=C3=BC=C3=9Fen
+Beispiel GmbH, Vertrieb
+--=_b1c0ffee2026comma
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><meta charset=3D"utf-8"></head><body style=3D"font-family:Arial=
+,sans-serif;font-size:14px">
+<p>Guten Tag,</p>
+<p>anbei die Unterlagen zur Abstimmung. Bitte pr=C3=BCfen Sie die Empf=C3=
+=A4ngerliste dieser Mail:</p>
+<table style=3D"border-collapse:collapse">
+<tr><td style=3D"padding:2px 8px"><b>Von</b></td><td>"Beispiel GmbH, Vertri=
+eb" &lt;vertrieb@example.com&gt;</td></tr>
+<tr><td style=3D"padding:2px 8px"><b>An</b></td><td>Erika Example &lt;erika=
+@example.org&gt;, "Sample, Max" &lt;max.sample@example.org&gt;</td></tr>
+<tr><td style=3D"padding:2px 8px"><b>Cc</b></td><td>Jane Doe &lt;jane.doe@e=
+xample.com&gt;, "Example Corp, Consulting" &lt;info@example.com&gt;, "M=C3=
+=BCller, Test &amp; Partner" &lt;kanzlei@example.net&gt;</td></tr>
+</table>
+<p>Jede Adresse muss genau einmal und vollst=C3=A4ndig angezeigt werden.</p=
+>
+<p>Mit freundlichen Gr=C3=BC=C3=9Fen<br>Beispiel GmbH, Vertrieb</p>
+</body></html>
+--=_b1c0ffee2026comma--
