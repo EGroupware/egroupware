@@ -1,3 +1,14 @@
+egroupware-docker (26.12.20261208) hardy; urgency=low
+
+  * SECURITY: multiple high and lower security updates in EGroupware, everyone is strongly advised to update to this release!
+  * Addressbook: get notified about added, updated or deleted contacts, set up on a new Notifications tab in the addressbook preferences
+  * Mail: "empty trash"/"empty junk" now clears a shared mailbox's own folder, not your personal one
+  * Mail: when receiving a push for a new mail (and mail app not the current app) add an empty badge to the tab indicating there is something new
+  * Mail: many fixes for Stalwart/JMAP or IMAP broken by the JMAP support
+  * Setup: do NOT show login form, if the IP address did not match
+
+ -- Ralf Becker <rb@egroupware.org>  Tue, 08 Dec 2026 14:18:46 +0100
+
 egroupware-docker (26.11.20261129) hardy; urgency=low
 
   * SECURITY: multiple high and critical security updates in EGroupware, everyone is strongly advised to update to this release!
