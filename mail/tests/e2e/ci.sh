@@ -151,6 +151,15 @@ step_stalwart() {
 	stalwart_admin '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[
 		["x:Account/set",{"create":{"u":{"@type":"User","name":"'"${E2E_MAIL_USER%@*}"'","domainId":"'"$domain_id"'",
 			"credentials":{"0":{"@type":"Password","secret":"'"$E2E_MAIL_PASSWORD"'"}}}}},"a"]]}'
+	# Stalwart logs into files under /var/log/stalwart, which its image does not have, so nothing at
+	# all: log warnings and errors to stdout instead, where "ci.sh logs" finds them
+	local tracers
+	tracers="$(stalwart_admin '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[
+		["x:Tracer/get",{},"g"]]}' | jq -c '.methodResponses[0][1].list')"
+	stalwart_admin "$(jq -c '{using: ["urn:ietf:params:jmap:core","urn:stalwart:jmap"], methodCalls: [["x:Tracer/set", {
+		update: (map(select(."@type" == "Log") | {(.id): {enable: false}}) | add // {})
+	} + if any(."@type" == "Stdout") then {} else {create: {stdout: {"@type": "Stdout", level: "warn", enable: true}}} end,
+	"t"]]}' <<<"$tracers")"
 	"${COMPOSE[@]}" restart stalwart
 	wait_for "Stalwart IMAP login" 60 "${COMPOSE[@]}" exec -T egroupware curl -sf -m 5 \
 		--url imap://stalwart:143/ -u "$E2E_MAIL_USER:$E2E_MAIL_PASSWORD" -X 'LIST "" INBOX'
@@ -181,11 +190,21 @@ step_test() {
 }
 
 step_logs() {
-	"${COMPOSE[@]}" logs --no-color --tail 300 egroupware nginx stalwart || true
+	"${COMPOSE[@]}" logs --no-color --tail 300 egroupware nginx || true
 	# every PHP error of the whole run, with its stack trace (the tail above is mostly php-fpm noise)
 	echo "::group::EGroupware errors of the whole run"
 	"${COMPOSE[@]}" logs --no-color --timestamps egroupware 2>/dev/null |
 		grep -A8 'An error happened' | grep -v 'pool www' || echo "none"
+	echo "::endgroup::"
+	# what runs after the response went out (eg. the IMAP shim's Sent copy and Draft removal after a
+	# send) logs into <files_dir>/../on-shutdown.log instead, which PHP creates on its first error
+	echo "::group::EGroupware errors after a response (on-shutdown.log)"
+	"${COMPOSE[@]}" exec -T egroupware sh -c 'cat /var/lib/egroupware/*/on-shutdown.log 2>/dev/null' || echo "none"
+	echo "::endgroup::"
+	# Stalwart only logs warnings and errors (see step_stalwart): all of them from the whole run, but
+	# the one about having no TLS certificate, which comes every 30 seconds
+	echo "::group::Stalwart warnings and errors of the whole run"
+	"${COMPOSE[@]}" logs --no-color stalwart 2>/dev/null | grep -v -e 'STALWART_RECOVERY_ADMIN' -e 'tls.no-certificates-available' || echo "none"
 	echo "::endgroup::"
 }
 
