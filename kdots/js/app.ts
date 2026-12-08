@@ -79,8 +79,9 @@ if(framework)
 			avatarMenu.querySelector("#tz")?.addEventListener("change", e =>
 			{
 				e.target.classList.add("loading");
-				framework.egw.set_preference("common", "tz", e.target.value);
-				window.setTimeout(() => {window.location.reload();}, 100);
+				// reload only once the server stored the new timezone: the preference queue sends
+				// on its own timer, and reloading before it answered aborts the request (Firefox)
+				framework.egw.set_preference("common", "tz", e.target.value, () => window.location.reload());
 			});
 		}
 	});
