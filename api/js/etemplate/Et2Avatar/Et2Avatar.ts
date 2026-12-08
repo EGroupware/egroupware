@@ -116,6 +116,24 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 	}
 
 	/**
+	 * Drop an image that is still an unresolved row expression before it is rendered
+	 *
+	 * A datagrid row is stamped from its row template and its widgets get their row data a frame
+	 * later. Until then an attribute like image="$row_cont[photo]" holds the bare placeholder
+	 * (eg. "$photo"), which <img> would request from the server as a relative URL. An image URL
+	 * never starts with "$", so such a value is treated as no image; the real value replaces it
+	 * when the row data arrives.
+	 */
+	willUpdate(changedProperties)
+	{
+		super.willUpdate(changedProperties);
+		if(changedProperties.has("image") && typeof this.image === "string" && this.image.startsWith("$"))
+		{
+			this.image = "";
+		}
+	}
+
+	/**
 	 * Handle changes that have to happen based on changes to properties
 	 *
 	 */
