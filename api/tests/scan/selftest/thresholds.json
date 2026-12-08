@@ -1,0 +1,11 @@
+{
+	"_comment": "Per-iteration growth thresholds of the self-test's scenarios (selftest.mts), see pass-rule.mts. The attached-comments scenarios use the scan's own floors (../thresholds.json) for domKB and nodes, so they prove a leak of 50 nodes per iteration fails the real scan.",
+	"default": {
+		"firefox": {"orphanKB": 20, "domKB": 1.25},
+		"chromium": {"nodes": 50, "listeners": 5}
+	},
+	"scenarios": {
+		"attached comments replaced": {"chromium": {"nodes": 10}},
+		"attached comments kept": {"chromium": {"nodes": 10}}
+	}
+}

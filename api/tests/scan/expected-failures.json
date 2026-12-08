@@ -1,0 +1,4 @@
+{
+	"_comment": "Known leaks and broken scenarios of the scan (report.mts): only a scenario failing that is NOT listed here fails the run. One entry each: scenario (\"<app> <kind>\"), browser (optional, default both), verdict (optional: fail = leak confirmed, error = the scenario threw; default both), reason, reviewed (false: added without a developer's review, the summary lists it prominently until someone checks it and sets it true).",
+	"failures": []
+}

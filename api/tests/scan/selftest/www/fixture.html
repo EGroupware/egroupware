@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!--
+	Synthetic leak fixture of the scan self-test (selftest.mts): each function is one kind of
+	iteration, clean or leaking, called by the self-test's scenarios.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>scan self-test fixture</title>
+</head>
+<body>
+<button id="churn" type="button">churn</button>
+<div id="host"></div>
+<table><tbody id="markers"></tbody></table>
+<script>
+	/** what the leaking iterations keep */
+	window.held = [];
+	window.cache = [];
+	window.pinned = [];
+	window.churned = 0;
+
+	/** n detached rows of 20 cells each, each with a JS property as real list rows have */
+	function rows(n)
+	{
+		const list = [];
+		for (let i = 0; i < n; i++)
+		{
+			const row = document.createElement('div');
+			row.innerHTML = '<span>cell</span>'.repeat(20);
+			row.rowData = {id: i, payload: new Array(1000).fill(i)};
+			list.push(row);
+		}
+		return list;
+	}
+
+	function twoFrames()
+	{
+		return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	}
+
+	/** clean: rows rendered for two frames, then removed */
+	async function churn(n)
+	{
+		const host = document.getElementById('host');
+		const list = rows(n);
+		host.append(...list);
+		await twoFrames();
+		list.forEach(row => row.remove());
+		window.churned++;
+	}
+	document.getElementById('churn').addEventListener('click', () => churn(300));
+
+	/** capped cache: keeps the last cap batches of detached rows, then stays flat */
+	function cacheBatch(cap)
+	{
+		window.cache.push(rows(100));
+		if (window.cache.length > cap) window.cache.shift();
+	}
+
+	/** leak in every browser: detached rows referenced from JS */
+	function holdDetached(n)
+	{
+		window.held.push(...rows(n));
+	}
+
+	/**
+	 * leak in Firefox only: rows observed by a ResizeObserver stay alive after removal, if they
+	 * were observed for two animation frames and carry a JS property
+	 */
+	async function observedRows(n)
+	{
+		const observer = window.observer || (window.observer = new ResizeObserver(() => {}));
+		const host = document.getElementById('host');
+		const list = rows(n);
+		list.forEach(row => { host.append(row); observer.observe(row); });
+		await twoFrames();
+		list.forEach(row => row.remove());
+	}
+
+	/**
+	 * attached nodes: appends n empty comment nodes to a table body, as a renderer leaving a marker
+	 * behind per replaced row does; with replace, removes the previous call's first, so the body
+	 * stays the same size (clean)
+	 */
+	function commentMarkers(n, replace)
+	{
+		const body = document.getElementById('markers');
+		if (replace) body.replaceChildren();
+		for (let i = 0; i < n; i++) body.append(document.createComment(''));
+	}
+
+	/** clean: logs detached rows; with the DevTools protocol listening, that keeps them unless the console is stringified */
+	function logRows(n)
+	{
+		for (const row of rows(n))
+		{
+			console.log('row', row);
+			console.debug(row, {row});
+			console.warn('row', row);
+		}
+	}
+
+	/** one of each error kind; the self-test checks the driver reports them */
+	function makeErrors(refusedUrl)
+	{
+		console.error('scan-selftest console error', document.body);
+		setTimeout(() => { throw new Error('scan-selftest uncaught'); }, 0);
+		Promise.reject(new Error('scan-selftest rejection'));
+		fetch('missing-file.txt');
+		fetch(refusedUrl).catch(() => {});
+	}
+</script>
+</body>
+</html>
