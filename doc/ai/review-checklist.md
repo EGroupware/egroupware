@@ -40,9 +40,18 @@ It supplements `AGENTS.md` and avoids restating baseline repo policy.
 ## 4) Security and permission risks
 
 * Validate input handling, escaping, and output encoding in changed paths.
-* Ensure authorization and permission checks remain correct along all changed paths.
+* Authorization on every changed path is enforced by the server, not assumed:
+  * the check lives in the BO (`read()`, `save()`, `delete()`, `check_acl()`), and every endpoint (ajax, REST,
+    menuaction, hook, nextmatch action) reaches the data only through those methods, not with a check of its own or
+    straight through the storage layer; the UI hiding an action or a page is not a check;
+  * ids, owners and arrays from the client are checked against what the user may access before they reach a query,
+    a record or a cache; on a change, both the current and the new value (owner, category, parent);
+  * existing checks still apply: no new path around them (an early return, `ignore_acl`, a cache keyed without the
+    user).
+* String matching on paths or names (LIKE, regex, prefix, path joins) is escaped or anchored.
 * Check CSRF-sensitive flows for existing protections.
-* Flag changes that could expand access, bypass checks, or leak sensitive data.
+* A change that could expand access or expose data of other users, or admin-only data, comes with an access test
+  (see `testing.md`, "Access tests"); flag it if it doesn't.
 
 ## 5) Data and schema safety
 

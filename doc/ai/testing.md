@@ -239,6 +239,39 @@ Before changing PHP behaviour:
 * Check for usable test base classes and helpers in api/tests to reduce code duplication and get a working EGroupware
   session.
 
+### Access tests: prove that another user is refused
+
+A test that runs as `demo` on `demo`'s own data proves a feature works, not that anybody else is kept out. `demo` is
+in `Default` group, so instance-wide grants reach it, and such a test can't tell "allowed by a grant" from "allowed because
+nothing checked". Add an access test when a change touches an endpoint (ajax, REST, menuaction, hook, nextmatch
+action) or a BO method that reads or writes data of another user, or admin-only data. The test goes in
+`<app>/tests/Access/`. It needs a negative case (another user or a non-admin is refused) and a positive control
+(the same call succeeds with the right grant, so the refusal isn't just a broken call).
+
+* **Fresh accounts, real grants.** Use `api/tests/AclFixtureTrait.php`: `createTestAccount()`/`createTestGroup()`,
+  `isolateTestAccount()` (takes the account out of `Default` and gives it only the run rights you list), `setAcl()`
+  for the grant, and `asTestAccount($id, fn)` to run the operation logged in as that account. Never stub the
+  rights check. Never use `demo` or the admin account as "the other user". Call `restoreAclFixtures()` in
+  `tearDown()`. REST tests extend `RestBase` and need `EGW_URL`.
+* **Vary what the client controls,** not just the values the form sends: ids of other users' entries, owner,
+  parent, queue/category, `selected` rows, and keys in extra/option arrays that get merged into a query or a record.
+* **Test the BO, then every exit of the data.** The check belongs in the BO (`read()`, `save()`, `delete()`,
+  `check_acl()`), so test it there. Then test each endpoint that reaches the data (ajax, REST, link title and link
+  search, search filters, export, hooks that list entries): one that goes around the BO goes around the check.
+* **On a change, check both sides:** that the user may modify the current value (owner, category, parent), and
+  may assign the new one.
+* **Assert the outcome in the database or the VFS,** not only the return value. A refused operation that still
+  returns `true`, or a "refused" one that wrote anyway, both happen.
+* **Paths and names matched as strings** (LIKE, regex, prefix, path joins): test a neighbour that shares the prefix
+  (`bob` vs `bobby`, `dir` vs `dir2`), wildcard characters (`%`, `_`) and `../`.
+* **Rights that end:** where a cache, an expiry date or a disabled account is involved, test a second user in the
+  same request and the expired or disabled case.
+* **Red check:** confirm the test fails with the fix reverted. A test that stays green without it proves nothing.
+
+For several grants on one entry type, one data-provider row per grant (nothing, READ, READ+ADD, READ+EDIT,
+READ+DELETE, PRIVAT, a group grant, admin without a grant) with the expected allowed/refused map per operation
+keeps the matrix readable. `infolog/tests/Access/InfologGrantsTest.php` is the reference.
+
 ## Web component tests
 
 Web component tests use `web-test-runner`.
