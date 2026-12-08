@@ -22,10 +22,10 @@
 		{
 			"name": "Reise.ics",
 			"type": "text/calendar",
-			"size": 613,
+			"size": 632,
 			"download": {
 				"filename": "Reise.ics",
-				"sha256": "0795c80be89dd62d73593d08b02582d84d21beb0d50a2e195f041c6227d3b293"
+				"sha256": "716b79b79259e7a09e4841c42c66cf24aca92f7222d653369e7a866ab4bab1a0"
 			}
 		}
 	],

@@ -8,10 +8,13 @@
 	"to": [
 		"mitglied@example.org"
 	],
+	"replyTo": [
+		"geschaeftsstelle@example.com"
+	],
 	"date": "2026-12-01T08:00:15Z",
 	"body": {
 		"contains": [
-			"Testverein Newsletter Dezember 2026",
+			"Testverein Newsletter – Dezember 2026",
 			"Wird dieser Newsletter nicht richtig angezeigt?",
 			"Zur Webseitenansicht"
 		],

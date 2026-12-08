@@ -20,10 +20,10 @@
 		{
 			"name": "Auftragsbestaetigung_4500012345.pdf",
 			"type": "application/pdf",
-			"size": 25289,
+			"size": 18478,
 			"download": {
 				"filename": "Auftragsbestaetigung_4500012345.pdf",
-				"sha256": "08a4bfb9fb40a3fa3d5470e66156734976336fc6a1e2c48cd5db6368f8b8afa7"
+				"sha256": "692e0f15599470430e266852a8658bfc2a0f2f5b6d4913511064a776852242ba"
 			}
 		}
 	],
