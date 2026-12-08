@@ -1,6 +1,8 @@
 import {assert} from "@open-wc/testing";
+import * as sinon from "sinon";
 import {Et2Datagrid} from "../Et2Datagrid";
 import type {Et2DatagridColumnResetDetail} from "../Et2Datagrid.types";
+import {Et2Dialog} from "../../Et2Dialog/Et2Dialog";
 
 /**
  * "Reset to default" of the column selection: resetColumnPreferences()
@@ -224,5 +226,149 @@ describe("Et2Datagrid resetColumnPreferences()", () =>
 		await el.resetColumnPreferences();
 
 		assert.isEmpty(requests);
+	});
+
+	it("asks the server whether the columns are forced, so the button can be left out", async() =>
+	{
+		const el = createDatagrid();
+		const request = egw.request;
+		const asked : any[] = [];
+		let forced = true;
+		egw.request = async(menuaction : string, params : any[]) =>
+		{
+			asked.push([menuaction.split("::").pop(), ...params]);
+			return forced as any;
+		};
+		(window.egw as any).request = egw.request;
+		try
+		{
+			assert.isTrue(await (el as any)._columnsForced());
+			forced = false;
+			assert.isFalse(await (el as any)._columnsForced());
+		}
+		finally
+		{
+			egw.request = (window.egw as any).request = request;
+		}
+		// the grid's own preference, and the legacy one a column set may have been forced under
+		assert.deepEqual(asked[0], ["ajax_preference_forced", "addressbook", [KEY, "nextmatch-addressbook.index.rows"]]);
+	});
+});
+
+/**
+ * The column dialog's "Reset to default" button: the dialog opens at once, the button waits for the server
+ *
+ * The dialog shows only its buttons here, no template, and stays open until the test closes it.
+ */
+describe("Et2Datagrid column dialog \"Reset to default\" button", () =>
+{
+	const request = egw.request;
+	let closeDialog : (result : [number, any]) => void;
+	let answerForced : ((forced : boolean) => void) | null;
+	let askedForced : number;
+
+	beforeEach(() =>
+	{
+		askedForced = 0;
+		answerForced = null;
+		sinon.stub(Et2Dialog.prototype, "transformAttributes").callsFake(function(this : Et2Dialog, attrs : any)
+		{
+			this.buttons = attrs.buttons;
+		});
+		sinon.stub(Et2Dialog.prototype, "getComplete").callsFake(() => new Promise((resolve) => closeDialog = resolve));
+		egw.request = (window.egw as any).request = (() =>
+		{
+			askedForced++;
+			return new Promise((resolve) => answerForced = resolve);
+		}) as any;
+	});
+
+	afterEach(() =>
+	{
+		sinon.restore();
+		egw.request = (window.egw as any).request = request;
+		document.querySelectorAll("et2-dialog").forEach((dialog) => dialog.remove());
+	});
+
+	const resetButton = () => document.querySelector(`et2-dialog et2-button[button_id="${Et2Datagrid.RESET_COLUMNS_BUTTON}"]`) as HTMLElement & { disabled : boolean } | null;
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+	/**
+	 * Open the dialog, check the button is there and disabled while the server has not answered
+	 */
+	async function openDialog(el : Et2Datagrid) : Promise<{ done : Promise<void> }>
+	{
+		const done = el.openColumnSelection();
+		const dialog = document.querySelector("et2-dialog") as Et2Dialog;
+		assert.exists(dialog, "the dialog opens before the server answers");
+		await dialog.updateComplete;
+		assert.exists(resetButton());
+		assert.isTrue(resetButton()!.disabled, "the button is disabled until the server answers");
+		assert.isTrue(resetButton()!.hasAttribute("disabled"));
+		assert.notEqual(getComputedStyle(resetButton()!).display, "none", "a disabled button is still seen");
+		assert.equal(askedForced, 1);
+		// wrapped: an async function returning the promise itself would wait for it
+		return {done};
+	}
+
+	it("enables the button once the server says the columns are not forced", async() =>
+	{
+		const {done} = await openDialog(createDatagrid());
+
+		answerForced!(false);
+		await settle();
+
+		assert.isFalse(resetButton()!.disabled);
+		assert.isFalse(resetButton()!.hasAttribute("disabled"));
+		assert.isFalse(resetButton()!.hasAttribute("hidden"));
+		assert.notEqual(getComputedStyle(resetButton()!).display, "none");
+		closeDialog([Et2Dialog.CANCEL_BUTTON, {}]);
+		await done;
+	});
+
+	it("takes no click while the button is disabled", async() =>
+	{
+		const {done} = await openDialog(createDatagrid());
+		const dialog = document.querySelector("et2-dialog") as any;
+
+		resetButton()!.click();
+		assert.notEqual(dialog._button_id, Et2Datagrid.RESET_COLUMNS_BUTTON, "a click on the disabled button answers the dialog");
+
+		answerForced!(false);
+		await settle();
+		resetButton()!.click();
+		assert.equal(dialog._button_id, Et2Datagrid.RESET_COLUMNS_BUTTON, "the enabled button answers the dialog");
+		closeDialog([Et2Dialog.CANCEL_BUTTON, {}]);
+		await done;
+	});
+
+	it("removes the button if the admin forced the columns", async() =>
+	{
+		const {done} = await openDialog(createDatagrid());
+
+		answerForced!(true);
+		await settle();
+
+		assert.notExists(resetButton());
+		assert.exists(document.querySelector(`et2-dialog et2-button[button_id="${Et2Dialog.CANCEL_BUTTON}"]`), "the other buttons stay");
+		closeDialog([Et2Dialog.CANCEL_BUTTON, {}]);
+		await done;
+	});
+
+	it("has no button, and asks nothing, without a column preference", async() =>
+	{
+		const el = createDatagrid();
+		el.columnPreferenceName = "";
+		el.templateData = {...el.templateData, rowTemplateId: ""} as any;
+
+		const done = el.openColumnSelection();
+		const dialog = document.querySelector("et2-dialog") as Et2Dialog;
+		await dialog.updateComplete;
+
+		assert.exists(dialog.querySelector(`et2-button[button_id="${Et2Dialog.OK_BUTTON}"]`), "the dialog shows its buttons");
+		assert.notExists(resetButton());
+		assert.equal(askedForced, 0);
+		closeDialog([Et2Dialog.CANCEL_BUTTON, {}]);
+		await done;
 	});
 });

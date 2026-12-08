@@ -5566,18 +5566,21 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 			composed: true
 		}));
 
+		// nothing to reset without a column preference, see resetColumnPreferences()
+		const canReset = !this._isColumnPersistenceDisabled() && !!this._columnPreferenceName();
 		const dialog = new Et2Dialog(this.egw());
 		dialog.transformAttributes({
 			title: this.egw().lang("Select columns"),
 			template: this.egw().link(this.egw().webserverUrl + "/api/templates/default/nm_column_selection.xet"),
 			buttons: [
 				{button_id: Et2Dialog.OK_BUTTON, label: this.egw().lang("ok"), id: "dialog[ok]", image: "check", default: true},
-				// nothing to reset without a column preference, see resetColumnPreferences()
-				...(!this._isColumnPersistenceDisabled() && this._columnPreferenceName() ? [{
+				...(canReset ? [{
 					button_id: Et2Datagrid.RESET_COLUMNS_BUTTON,
 					label: this.egw().lang("Reset to default"),
 					id: "dialog[reset]",
-					image: "arrow-counterclockwise"
+					image: "arrow-counterclockwise",
+					// until we know the admin did not force the columns, see _enableResetColumnsButton()
+					disabled: true
 				}] : []),
 				{button_id: Et2Dialog.CANCEL_BUTTON, label: this.egw().lang("cancel"), id: "dialog[cancel]", image: "cancel", align: "right"}
 			],
@@ -5594,6 +5597,10 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 			}
 		});
 		document.body.appendChild(dialog);
+		if(canReset)
+		{
+			void this._enableResetColumnsButton(dialog);
+		}
 		const [buttonId, value] = await dialog.getComplete();
 		if(buttonId === Et2Datagrid.RESET_COLUMNS_BUTTON)
 		{
@@ -5648,6 +5655,54 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 		}));
 		this._persistColumnPreferences();
 		this._maybeSaveColumnSelectionAsAdminDefault(applyDetail);
+	}
+
+	/**
+	 * Enable the column dialog's "Reset to default" button, or remove it if the admin forced the columns
+	 *
+	 * The dialog opens without waiting for the server's answer, with the button disabled.
+	 * The dialog renders its buttons once, on its first update, so this changes the rendered button.
+	 * (Not `hidden`: et2-button's own display wins over the [hidden] attribute.)
+	 */
+	private async _enableResetColumnsButton(dialog : Et2Dialog) : Promise<void>
+	{
+		const forced = await this._columnsForced();
+		await dialog.updateComplete;
+		const button = dialog.querySelector(`et2-button[button_id="${Et2Datagrid.RESET_COLUMNS_BUTTON}"]`) as HTMLElement & { disabled : boolean } | null;
+		if(!button)
+		{
+			return;
+		}
+		if(forced)
+		{
+			// a forced preference wins over the user's own value, so there is nothing to reset
+			button.remove();
+		}
+		else
+		{
+			button.disabled = false;
+		}
+	}
+
+	/**
+	 * Has the admin forced the columns of this list?
+	 *
+	 * Only the server knows: the preferences we have are the effective ones, without their level.
+	 * The row template's name is the one a legacy (CSV) column preference was forced under.
+	 */
+	private async _columnsForced() : Promise<boolean>
+	{
+		const app = this.getInstanceManager?.()?.app || this.egw()?.app_name?.();
+		const rowTemplateId = this._columnPreferenceTemplateId();
+		const names = [this._columnPreferenceName(), rowTemplateId && `nextmatch-${rowTemplateId}`].filter(Boolean);
+		try
+		{
+			return !!await this.egw().request("EGroupware\\Api\\Framework::ajax_preference_forced", [app, names]);
+		}
+		catch(e)
+		{
+			return false;
+		}
 	}
 
 	/**
