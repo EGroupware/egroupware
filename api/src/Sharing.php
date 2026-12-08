@@ -767,17 +767,18 @@ class Sharing
 		// Check if path is mounted somewhere that needs a password
 		static::path_needs_password($path);
 
-		// check if file has been shared before, with identical attributes AND recipients
+		// check if file has been shared before by the current user, with identical attributes AND recipients
 		// Make sure to use case-sensitive matching
 		$collate = static::$db->setupType == "postgres" ? "unicode" : "utf8_bin";
-		if(($share = static::$db->select(static::TABLE, '*', $extra + array(
-														  Db\SqlFragment::raw("share_path = " . static::$db->quote($path) . " COLLATE $collate"),
+		if(($share = static::$db->select(static::TABLE, '*', array(
+				Db\SqlFragment::raw("share_path = " . static::$db->quote($path) . " COLLATE $collate"),
 				'share_owner' => Vfs::$user,
+				'share_with'  => implode(',', (array)$recipients),
+			) + array_diff_key($extra, array_flip(['share_path', 'share_owner', 'share_with'])) + array(
 				'share_expires' => null,
 				'share_passwd'  => null,
 				'share_writable'=> false,
-				'share_with'    => implode(',', (array)$recipients),
-													  ), __LINE__, __FILE__, false, '', Db::API_APPNAME
+			), __LINE__, __FILE__, false, '', Db::API_APPNAME
 		)->fetch()))
 		{
 			// if yes, nothing to do
