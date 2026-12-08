@@ -1322,6 +1322,94 @@ class Imap extends Jmap\Base
 	}
 
 	/**
+	 * Hierarchy delimiter of the account's own (personal) folders, eg. "/" or "."
+	 *
+	 * Never throws: a server not telling its delimiter is reported as "/".
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @return string
+	 */
+	public static function folderDelimiter(\Horde_Imap_Client_Socket $imap) : string
+	{
+		try
+		{
+			return self::namespaceDelimiter($imap, 'personal');
+		}
+		catch (\Throwable $e)
+		{
+			return '/';
+		}
+	}
+
+	/**
+	 * Refuse a new (leaf) folder name containing a hierarchy delimiter
+	 *
+	 * Such a name would not create (or rename to) a folder of that name, but a subfolder below
+	 * another folder: "/" separates the levels of every canonical path, and the server's own
+	 * delimiter the levels of its real mailbox names.
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @param string $name new folder name
+	 * @param string $parentPath canonical path of the folder's parent, '' for the top level
+	 * @throws \InvalidArgumentException with a translated message for the user
+	 */
+	private static function assertValidFolderName(\Horde_Imap_Client_Socket $imap, string $name, string $parentPath) : void
+	{
+		$path = $parentPath !== '' ? $parentPath.'/x' : 'x';
+		$delimiter = self::namespaceDelimiter($imap, self::isNamespaceRootPath($imap, $path) ? 'others' : 'personal');
+		foreach (array_unique([$delimiter, '/']) as $char)
+		{
+			if (strpos($name, $char) !== false)
+			{
+				Api\Translation::add_app('mail');
+				throw new \InvalidArgumentException(lang(
+					'A folder name must not contain "%1", because the mail server uses this character to separate folders from their subfolders.', $char));
+			}
+		}
+	}
+
+	/**
+	 * Resolve a bare top-level $parentPath ('') to the account's REAL top level.
+	 *
+	 * Some servers (eg. Dovecot's classic "INBOX." namespace convention) nest every personal
+	 * mailbox under INBOX via a non-empty namespace PREFIX, rather than a flat layout where
+	 * Inbox has no real children (Stalwart, and most modern maildir-based Dovecot configs,
+	 * whose personal prefix is empty - see Imap\Jmap::getNameSpaceArray()'s own hard-coded
+	 * '' for the Stalwart-via-IMAP case). On such a server, true bare top level isn't a real,
+	 * listable location at all: CREATE still silently succeeds there (the server tolerates an
+	 * unprefixed name), but the mailbox ends up OUTSIDE the account's own personal namespace -
+	 * and a later SUBSCRIBE for that same un-prefixed name only adds a dangling subscription
+	 * entry for a mailbox that doesn't really exist there, never reaching the REAL (prefixed)
+	 * one. The net effect: creating a top-level folder reports success, but it's invisible in
+	 * the subscribed-only tree, and retrying then fails with "already exists" (the real mailbox
+	 * genuinely is already there, just never subscribed).
+	 *
+	 * Found live 2026-12-08 (ticket #128991 follow-up, bb-compat.egroupware.de - a classic
+	 * IMAP/Dovecot account with a real "INBOX." personal prefix): creating
+	 * "ClaudeDirectTest3" at parentId=null, isSubscribed=true created+subscribed literal, bare
+	 * "ClaudeDirectTest3" (confirmed via a direct Mailbox/get by that id - a dangling
+	 * subscription, no real mailbox behind it), while the REAL mailbox Dovecot actually created
+	 * was "INBOX.ClaudeDirectTest3" (canonical "INBOX/ClaudeDirectTest3", parentId=INBOX),
+	 * reported unsubscribed by a full Mailbox/get listing. boulder.egroupware.org's own two
+	 * shim test accounts (one "/" delimiter, one ".") both have an empty personal prefix (flat,
+	 * no nesting under Inbox), which is why they never surfaced this live.
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @param string $parentPath canonical path, '' for "top level" as the caller requested it
+	 * @return string $parentPath unchanged, unless it was '' and the personal namespace has its
+	 *  own non-empty prefix (eg. "INBOX") - then that prefix's own canonical form
+	 */
+	private static function resolveEffectiveParentPath(\Horde_Imap_Client_Socket $imap, string $parentPath) : string
+	{
+		if ($parentPath !== '')
+		{
+			return $parentPath;
+		}
+		$prefix = rtrim(self::namespacePrefix($imap, 'personal'), self::namespaceDelimiter($imap, 'personal'));
+		return $prefix !== '' ? self::canonicalPath($imap, $prefix) : '';
+	}
+
+	/**
 	 * @param \Horde_Imap_Client_Socket $imap
 	 * @param array $props {name: string, parentId?: string, isSubscribed?: bool}
 	 * @param string|null $calledFor see mailboxSet()
@@ -1335,6 +1423,7 @@ class Imap extends Jmap\Base
 			throw new \InvalidArgumentException("'name' is required");
 		}
 		$parentPath = !empty($props['parentId']) ? self::folderPath((string)$props['parentId']) : '';
+		$parentPath = self::resolveEffectiveParentPath($imap, $parentPath);
 		$path = $parentPath !== '' ? $parentPath.'/'.$name : $name;
 		$mailbox = self::hordeMailbox($imap, $path, $calledFor);
 
@@ -1366,7 +1455,7 @@ class Imap extends Jmap\Base
 		[$parentPath, $leafName] = self::splitPath($path);
 
 		$newParentPath = array_key_exists('parentId', $patch)
-			? ($patch['parentId'] !== null ? self::folderPath((string)$patch['parentId']) : '')
+			? ($patch['parentId'] !== null ? self::folderPath((string)$patch['parentId']) : self::resolveEffectiveParentPath($imap, ''))
 			: $parentPath;
 		$newLeafName = array_key_exists('name', $patch) ? (string)$patch['name'] : $leafName;
 		$newPath = $newParentPath !== '' ? $newParentPath.'/'.$newLeafName : $newLeafName;
