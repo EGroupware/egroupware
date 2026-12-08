@@ -101,27 +101,17 @@ class JmapShimRawMessageByteFidelityTest extends \PHPUnit\Framework\TestCase
 	/**
 	 * @return \Horde_Imap_Client_Socket&\PHPUnit\Framework\MockObject\Stub
 	 *
-	 * Also stubs search(), not just append() - found while writing this test: real Horde
-	 * responses aside, appendRawMessage()'s own `isset($ret->ids)` check (Imap.php:2143) can
-	 * never be true for a REAL Horde_Imap_Client_Ids object either, since that class defines a
-	 * magic __get('ids') but no __isset() - PHP's isset() on an object property with __get but
-	 * no __isset always returns false, confirmed directly against the real class (`php -r`:
-	 * isset($ids->ids) === false even though $ids->ids itself correctly returns the array).
-	 * appendRawMessage() therefore always falls through to its own documented "server didn't
-	 * report UIDPLUS-style ids" search() fallback in practice, today, for every call - a real,
-	 * separate bug worth flagging back (not in scope for this byte-fidelity investigation), but
-	 * this stub has to replicate that actual current behaviour to exercise appendRawMessage() at
-	 * all.
+	 * append() reports $assignedUid the way a real server's APPENDUID does, as a
+	 * Horde_Imap_Client_Ids object
 	 */
 	private function stubImapCapturingAppend(string $expectedRaw, int $assignedUid, ?array &$capturedData = null)
 	{
 		$imap = $this->createStub(\Horde_Imap_Client_Socket::class);
-		$imap->method('append')->willReturnCallback(function($mailbox, $data) use (&$capturedData)
+		$imap->method('append')->willReturnCallback(function($mailbox, $data) use (&$capturedData, $assignedUid)
 		{
 			$capturedData = $data;
-			return new \Horde_Imap_Client_Ids([]);
+			return new \Horde_Imap_Client_Ids([$assignedUid]);
 		});
-		$imap->method('search')->willReturn(['match' => new \Horde_Imap_Client_Ids([$assignedUid])]);
 		$fetchFixture = new \Horde_Imap_Client_Data_Fetch();
 		$fetchFixture->setFullMsg($expectedRaw);
 		$imap->method('fetch')->willReturn([$assignedUid => $fetchFixture]);

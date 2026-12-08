@@ -5181,13 +5181,13 @@ class Mail
 						$data['internaldate'] = new Horde_Imap_Client_DateTime($receivedAt);
 					}
 					$ret = $target->append($targetMailbox, [$data]);
-					$newUid = is_object($ret) && isset($ret->ids) ? (string)current($ret->ids) : null;
+					// Horde_Imap_Client_Ids has a magic __get('ids') but no __isset(): isset($ret->ids)
+					// is always false, so check the class and count instead
+					$newUid = $ret instanceof Horde_Imap_Client_Ids && count($ret) ? (string)current($ret->ids) : null;
 					if ($newUid === null)
 					{
-						// see Api\Mail\Jmap\Imap::appendRawMessage()'s own identical fallback and
-						// docblock - a real Horde_Imap_Client_Ids object's __get('ids') without a
-						// matching __isset() means the check above never actually succeeds in
-						// practice, for any real server response
+						// see Api\Mail\Jmap\Imap::appendRawMessage()'s identical last-resort fallback,
+						// which can pick another message when appends to the same mailbox run concurrently
 						$sorted = $target->search($targetMailbox, new Horde_Imap_Client_Search_Query(), [
 							'sort' => [Horde_Imap_Client::SORT_REVERSE, Horde_Imap_Client::SORT_ARRIVAL],
 						]);

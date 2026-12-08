@@ -2892,12 +2892,14 @@ class Imap extends Jmap\Base
 	private static function appendRawMessage(\Horde_Imap_Client_Socket $imap, string $mailbox, string $raw, array $flags=[]) : array
 	{
 		$ret = $imap->append($mailbox, [['data' => $raw, 'flags' => $flags]]);
-		$uid = is_object($ret) && isset($ret->ids) ? (string)current($ret->ids) : null;
+		// Horde_Imap_Client_Ids has a magic __get('ids') but no __isset(), so isset($ret->ids) is
+		// always false: check the class and count instead, or the fallback below runs every time
+		$uid = $ret instanceof \Horde_Imap_Client_Ids && count($ret) ? (string)current($ret->ids) : null;
 		if ($uid === null || $uid === '')
 		{
-			// server didn't report UIDPLUS-style ids (append() returned plain true) - same
-			// fallback Mail::appendMessage() uses: the just-appended message is always the
-			// newest by arrival, found directly rather than via Api\Mail (see class docblock)
+			// neither APPENDUID (UIDPLUS) nor Horde's own Message-ID search found the new message:
+			// take the newest by arrival. Only a last resort: INTERNALDATE has a resolution of one
+			// second, so with concurrent appends to the same mailbox this can pick another message
 			$sorted = $imap->search($mailbox, new \Horde_Imap_Client_Search_Query(), [
 				'sort' => [\Horde_Imap_Client::SORT_REVERSE, \Horde_Imap_Client::SORT_ARRIVAL],
 			]);
