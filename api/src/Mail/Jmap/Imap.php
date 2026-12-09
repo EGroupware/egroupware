@@ -3407,6 +3407,13 @@ class Imap extends Jmap\Base
 			// of Email/set create + EmailSubmission/set's rebuild-from-properties path, since ANY
 			// reconstruction of a multipart/signed body invalidates its signature (the signature
 			// covers the exact byte-for-byte MIME framing of the content part).
+			//
+			// Bcc has to be written as a header here: the imported draft is all there is,
+			// both EmailSubmission/set's envelope derivation (Stalwart) and emailSubmissionSet()'s
+			// rebuild of To/Cc/Bcc from the stored draft (IMAP shim) only find Bcc recipients there,
+			// otherwise they get neither the mail nor show up in the Sent copy.
+			// Top-level headers are not covered by the signature, so this does not invalidate it.
+			$mailer->forceBccHeader();
 			return ['whole' => true, 'raw' => $mailer->getRaw(false)];
 		}
 		return self::extractSmimeBodyBlob($mailer->getBasePart());
