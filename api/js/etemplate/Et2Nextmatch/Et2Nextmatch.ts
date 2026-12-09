@@ -40,7 +40,8 @@ import {
 	legacyVisibleCustomfieldNames,
 	applyLegacyCustomfieldVisibility,
 	showAllCustomfields,
-	visibleCustomfieldKeys
+	visibleCustomfieldKeys,
+	applyDefaultColumns
 } from "./Et2NextmatchColumnPreferences";
 import "./Headers/Header";
 import "./Headers/SortableHeader";
@@ -3050,7 +3051,9 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	{
 		this._datagridColumns = null;
 		this._subgridColumnSnapshots.clear();
-		const columns = templateData.columns?.length ? templateData.columns : [];
+		// The app's default_cols are part of the default: what shows without a column preference of the
+		// user, and what resetting the columns goes back to (Et2Datagrid falls back to sourceColumns for both)
+		const columns = applyDefaultColumns(templateData.columns?.length ? templateData.columns : [], this._settings?.default_cols);
 		let nextColumns = this._applyLegacyNextmatchColumnPreferences(columns || [], templateData);
 		if(this._pendingVisibleColumnKeys?.length)
 		{
@@ -3058,7 +3061,7 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 		}
 		this._templateData = {
 			...templateData,
-			sourceColumns: templateData.sourceColumns?.length ? templateData.sourceColumns : columns,
+			sourceColumns: templateData.sourceColumns?.length ? applyDefaultColumns(templateData.sourceColumns, this._settings?.default_cols) : columns,
 			columns: nextColumns
 		};
 		this._syncDatagridRowStylesheets();

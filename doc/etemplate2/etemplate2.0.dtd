@@ -118,6 +118,7 @@
 
 <!ATTLIST column
     disabled CDATA #IMPLIED
+    hidden CDATA #IMPLIED
     class CDATA #IMPLIED
     width CDATA #IMPLIED
     maxWidth CDATA #IMPLIED

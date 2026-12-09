@@ -1,5 +1,6 @@
 import {assert} from "@open-wc/testing";
 import {
+	applyDefaultColumns,
 	applyLegacyNextmatchColumnPreferences,
 	applyLegacyCustomfieldVisibility,
 	datagridColumnPreferenceValue,
@@ -175,5 +176,44 @@ describe("Et2Nextmatch column preferences", () =>
 			{Branche: true, CustomerNumber: true},
 			"legacy customfield entries should apply field-level visibility"
 		);
+	});
+
+	describe("default columns (default_cols)", () =>
+	{
+		const columns = () => [
+			{key: "account_lid", title: "Login"},
+			{key: "account_id", title: "ID"},
+			{key: "created", title: "Created", hidden: true},
+			{key: "customfields", title: "Custom fields"}
+		];
+		const visible = (cols) => cols.filter((column) => !column.hidden).map((column) => column.key);
+
+		it("hides the columns a negated list names, on top of the ones the template hides", () =>
+		{
+			assert.deepEqual(visible(applyDefaultColumns(columns(), "!account_id,customfields")), ["account_lid"]);
+		});
+
+		it("shows only the columns a plain list names, even ones the template hides", () =>
+		{
+			assert.deepEqual(visible(applyDefaultColumns(columns(), "account_lid,created")), ["account_lid", "created"]);
+		});
+
+		it("keeps the template's columns without default_cols, or with one naming none of them", () =>
+		{
+			for(const defaultCols of [undefined, "", "!", "no_such_column"])
+			{
+				assert.deepEqual(visible(applyDefaultColumns(columns(), defaultCols)), ["account_lid", "account_id", "customfields"],
+					`default_cols ${JSON.stringify(defaultCols)}`);
+			}
+		});
+
+		it("keeps the order and returns unchanged columns as they are", () =>
+		{
+			const source = columns();
+			const result = applyDefaultColumns(source, "!account_id");
+			assert.deepEqual(result.map((column) => column.key), source.map((column) => column.key));
+			assert.strictEqual(result[0], source[0], "a column whose visibility does not change is not copied");
+			assert.isUndefined(source[1].hidden, "the template's columns are not modified");
+		});
 	});
 });

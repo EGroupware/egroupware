@@ -48,6 +48,38 @@ export function applyLegacyNextmatchColumnPreferences(
 }
 
 /**
+ * Apply an app's default column selection (the nextmatch `default_cols` setting) to the template's columns
+ *
+ * The result is what the list shows as long as the user has no column preference of their own, and what
+ * resetting the columns goes back to.  `default_cols` is a comma-separated list of column keys:
+ * - starting with "!", the columns it names are hidden, in addition to the ones the template hides
+ *   (`<column hidden="true"/>`)
+ * - otherwise only the columns it names are shown
+ * Keys are matched the way a legacy column preference's are, see mapLegacyVisibleKeysToCurrentColumns().
+ * A list naming none of the columns changes nothing, rather than hiding all of them.
+ */
+export function applyDefaultColumns(columns : Et2DatagridColumn[], defaultCols : any) : Et2DatagridColumn[]
+{
+	if(typeof defaultCols !== "string" || !defaultCols.trim())
+	{
+		return columns;
+	}
+	const negated = defaultCols.trim().startsWith("!");
+	const keys = defaultCols.trim().substring(negated ? 1 : 0).split(",")
+		.map((key) => key.trim()).filter(Boolean);
+	const named = new Set(mapLegacyVisibleKeysToCurrentColumns(keys, columns));
+	if(!named.size)
+	{
+		return columns;
+	}
+	return (columns || []).map((column) =>
+	{
+		const hidden = negated ? !!column.hidden || named.has(String(column.key)) : !named.has(String(column.key));
+		return hidden === !!column.hidden ? column : {...column, hidden};
+	});
+}
+
+/**
  * Convert resolved columns into Datagrid's structured preference shape.
  *
  * Only a width the user's legacy size preference holds is kept.  Every other column's width is the

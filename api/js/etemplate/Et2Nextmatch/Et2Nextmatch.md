@@ -42,6 +42,31 @@ Full details for columns, rows, expression syntax, wrapper behaviour, and loader
 
 - [Et2Datagrid](/components/et2-datagrid)
 
+## Default columns
+
+Which columns show before the user picks their own in the column selection, and after they reset it:
+
+- The template marks a column to start hidden with `<column hidden="true"/>`, see
+  [Et2Datagrid](/components/et2-datagrid).
+- The app's `default_cols` setting, a comma-separated list of column ids, applies on top of that:
+  - starting with `!`, the columns it names are hidden as well, eg. `'!account_id,created'`
+  - otherwise only the columns it names are shown, including ones the template hides
+
+```php
+$content['nm'] = [
+	'get_rows'     => 'admin_ui::get_users',
+	'default_cols' => '!account_id,created,customfields',
+	// ...
+];
+```
+
+A default set by the admin in the column selection, and the user's own columns, take precedence over
+both. Rows always carry every column's data, so showing a column needs no new rows - except custom
+fields, which apps may only send while they are shown: showing more of them fetches the rows again.
+An app sending custom fields only while they are shown reads the shown columns from the query's
+`selectcols`, or else from the `nextmatch-<row template>` preference; with neither set it follows its
+own `default_cols`.
+
 ## Row expansion
 
 `et2-nextmatch` maps the existing Nextmatch hierarchy contract onto `et2-datagrid` row expansion.

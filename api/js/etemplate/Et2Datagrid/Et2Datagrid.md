@@ -287,7 +287,28 @@ const templateData = await this._rowProvider.fromTemplate("myapp.index.rows");
 ### Columns
 
 Columns are derived from header widgets/elements and include key, title, and optional
-width/minWidth/disabled metadata.
+width/minWidth/disabled/hidden metadata.
+
+#### Column attributes
+
+A template's `<columns>` give each column its metadata, in the order of the header cells:
+
+```xml
+<columns>
+    <column width="15%"/>
+    <column width="120" minWidth="5em"/>
+    <column width="15%" disabled="@no_customfields"/>
+    <column width="120" hidden="true"/>
+</columns>
+```
+
+- `width`, `minWidth`: the column's size. A percentage shares the space left by the fixed columns.
+- `disabled`: the column is not there at all, not even in the column selection. Takes an expression
+  such as `@no_customfields`.
+- `hidden="true"`: the column starts hidden. Unlike a disabled one it is offered in the column
+  selection, so the user can show it. It is only the default: once the user has saved their own columns
+  those decide, and resetting the columns goes back to it. Only `<column>` takes it this way; on a
+  header widget `hidden` hides the widget itself.
 
 #### From Named Templates
 

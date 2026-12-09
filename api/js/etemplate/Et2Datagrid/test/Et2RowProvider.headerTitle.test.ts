@@ -219,3 +219,28 @@ describe("Et2RowProvider header titles", () =>
 		});
 	});
 });
+
+describe("Et2RowProvider <column hidden>", () =>
+{
+	const column = (attrs : string) => new DOMParser().parseFromString(`<column ${attrs}/>`, "text/xml").documentElement;
+
+	it("marks a <column hidden=\"true\"> hidden by default", () =>
+	{
+		assert.isTrue(Et2RowProvider.columnHiddenByDefault(column('hidden="true"')));
+		assert.isTrue(Et2RowProvider.columnHiddenByDefault(column('hidden="1"')));
+	});
+
+	it("leaves columns without it, or with a false value, visible", () =>
+	{
+		for(const attrs of ['width="10%"', 'hidden="false"', 'hidden="0"', 'hidden=""'])
+		{
+			assert.isFalse(Et2RowProvider.columnHiddenByDefault(column(attrs)), attrs);
+		}
+	});
+
+	it("ignores hidden on a header cell: that is the widget's own attribute", () =>
+	{
+		const cell = new DOMParser().parseFromString('<et2-description hidden="true"/>', "text/xml").documentElement;
+		assert.isFalse(Et2RowProvider.columnHiddenByDefault(cell));
+	});
+});

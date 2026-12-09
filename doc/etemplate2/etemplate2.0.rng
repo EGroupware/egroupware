@@ -427,6 +427,9 @@
       <attribute name="disabled"/>
     </optional>
     <optional>
+      <attribute name="hidden"/>
+    </optional>
+    <optional>
       <attribute name="class"/>
     </optional>
     <optional>

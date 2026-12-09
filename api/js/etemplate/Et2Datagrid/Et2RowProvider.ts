@@ -471,7 +471,8 @@ export class Et2RowProvider
 		const colMeta = columnDefs.map((column) => ({
 			width: column.getAttribute("width"),
 			minWidth: column.getAttribute("minWidth") || column.getAttribute("minwidth") || column.getAttribute("min-width"),
-			disabled: column.getAttribute("disabled")
+			disabled: column.getAttribute("disabled"),
+			...(Et2RowProvider.columnHiddenByDefault(column) ? {hidden: true} : {})
 		}));
 
 		const columns : Et2DatagridColumn[] = this._extractColumnsFromHeaderNode(headerNode, colMeta.length)
@@ -598,7 +599,8 @@ export class Et2RowProvider
 	private _extractSlotColumnMeta(headerNode : Element) : Array<{
 		width? : string;
 		minWidth? : string;
-		disabled? : string
+		disabled? : string;
+		hidden? : boolean
 	}>
 	{
 		let columnNodes : Element[] = [];
@@ -615,8 +617,27 @@ export class Et2RowProvider
 			// Width in parsed etemplates disappears into style, but it's still there when reading the raw template
 			width: column.getAttribute("width") || (column as HTMLElement).style.width || undefined,
 			minWidth: column.getAttribute("minWidth") || column.getAttribute("minwidth") || column.getAttribute("min-width") || undefined,
-			disabled: column.getAttribute("disabled") || undefined
+			disabled: column.getAttribute("disabled") || undefined,
+			...(Et2RowProvider.columnHiddenByDefault(column) ? {hidden: true} : {})
 		}));
+	}
+
+	/**
+	 * Is a <column> marked to be hidden until the user picks it in the column selection
+	 *
+	 * `<column hidden="true"/>` - unlike `disabled`, which takes the column away completely, a hidden
+	 * column is still offered in the column selection.  It is the column's default only: the user's
+	 * column preference decides once there is one.
+	 */
+	static columnHiddenByDefault(column : Element) : boolean
+	{
+		// only a <column> itself: on a header cell, hidden is the widget's own attribute
+		if(column.tagName.toLowerCase() !== "column")
+		{
+			return false;
+		}
+		const hidden = column.getAttribute("hidden");
+		return hidden !== null && !["", "false", "0"].includes(hidden.trim().toLowerCase());
 	}
 
 	/**
