@@ -178,6 +178,9 @@ step_build() {
 step_up() {
 	check_header
 	check_project
+	# "down" earlier in the same call removed the saved settings, the test users' password in use with them: save
+	# it again, or the next call would make up another one than the users get
+	grep -q '^EGW_CI_PASSWORD=' "$STATE" 2>/dev/null || save EGW_CI_PASSWORD "$EGW_CI_PASSWORD"
 	# The image installs EGroupware only into an empty data directory, otherwise "up" would wait in vain for the
 	# install's log lines (and its credentials)
 	if [ -n "$(ls -A "$EGW_CI_DOCKER_DIR/data")" ]; then
@@ -230,6 +233,10 @@ step_install() {
 		grep -qx "$app" <<<"$apps" || off+=("$app")
 	done
 	[ "$EGW_CI_PUSH" = 1 ] || [[ " ${off[*]} " == *" swoolepush "* ]] || off+=(swoolepush)
+	# An app marked not installed by an earlier run, which the checkout has by now (eg. an app repository checked
+	# out since): installed again, as a normal app with a tab (1)
+	local in_apps; in_apps="$(printf "'%s'," $apps | sed 's/,$//')"
+	egw_sql "UPDATE egw_applications SET app_enabled=1 WHERE app_enabled=-1 AND app_name IN ($in_apps)"
 	if [ ${#off[@]} -gt 0 ]; then
 		echo "Not installed: ${off[*]}"
 		local in_off; in_off="$(printf "'%s'," "${off[@]}" | sed 's/,$//')"
@@ -287,6 +294,12 @@ step_logs() {
 	echo "::group::EGroupware errors of the whole run"
 	"${COMPOSE[@]}" logs --no-color --timestamps egroupware 2>/dev/null |
 		grep -A8 'An error happened' | grep -v 'pool www' || echo "none"
+	echo "::endgroup::"
+	# What PHP logs after a request's response was sent (work deferred past fastcgi_finish_request(), destructors)
+	# goes to on-shutdown.log beside the instance's files directory, not to the container's log
+	echo "::group::EGroupware on-shutdown.log"
+	"${COMPOSE[@]}" exec -T egroupware sh -c \
+		'f=$(find /var/lib/egroupware -maxdepth 2 -name on-shutdown.log); [ -n "$f" ] && cat $f || echo "none"' || true
 	echo "::endgroup::"
 }
 
