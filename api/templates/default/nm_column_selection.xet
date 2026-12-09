@@ -14,7 +14,7 @@
             </et2-select>
             <et2-select  id="default_preference" emptyLabel="Preference">
                 <option value="default" title="Set these columns as the default">Default</option>,
-                <option value="reset" title="Reset all user's column preferences">Reset</option>,
+                <option value="reset" title="Reset all user's column preferences">Reset all users</option>,
                 <option value="force" title="Force column preference so users cannot change it">Force</option>
             </et2-select>
         </et2-hbox>

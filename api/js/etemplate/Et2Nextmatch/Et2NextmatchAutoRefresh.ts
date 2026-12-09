@@ -265,17 +265,15 @@ export class Et2NextmatchAutoRefresh implements ReactiveController
 	 * either way, a submitted value must not be silently accepted and dropped.
 	 *
 	 * The admin-only `default_preference` select ("set as default"/"reset"/"force")
-	 * saves the autorefresh interval as part of the same action
-	 * (`Et2Datagrid._maybeSaveColumnSelectionAsAdminDefault()` /
-	 * `Nextmatch::ajax_set_admin_default()`), so it's hidden right along with
-	 * `autoRefresh` - there'd be nothing meaningful for it to save for these apps either.
+	 * stays available: an admin sets the default columns with it, whether or not there
+	 * is an interval to go with them. applyColumnSelection() adds no interval to that
+	 * action while autorefresh is disabled, so the stored interval is left as it is.
 	 */
 	seedColumnSelection(content : Record<string, any>, modifications : Record<string, any>) : void
 	{
 		if(this.host.settings.disable_autorefresh)
 		{
 			modifications.autoRefresh = {hidden: true};
-			modifications.default_preference = {hidden: true};
 			return;
 		}
 		content.autoRefresh = this.interval || "";

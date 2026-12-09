@@ -1204,6 +1204,7 @@ required directory "%1" has wrong mode %2 instead of %3!	admin	de	Benötigter Or
 required directory "%1" not found!	admin	de	Benötigten Ordner "%1" nicht gefunden!
 reset	common	de	Zurücksetzen
 reset all to default	common	de	Einstellung für alle Benutzer überschreiben
+reset all users	common	de	Für alle Benutzer zurücksetzen
 reset all user's column preferences	common	de	Spaltenauswahl für alle Benutzer zurücksetzen
 resource calendars	groupdav	de	Kalender von Ressourcen
 resource type	common	de	Ressource Typ

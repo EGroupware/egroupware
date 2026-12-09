@@ -2515,7 +2515,7 @@ class Nextmatch extends Etemplate\Widget
 
 		if ($action === 'reset')
 		{
-			// Clear the current user's own override too, so they immediately see the new default
+			// Delete every user's own value too, so all of them get the new default
 			foreach ($prefs as $name => $value)
 			{
 				$GLOBALS['egw']->preferences->delete_preference($app, $name);

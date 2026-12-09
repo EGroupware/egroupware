@@ -1202,6 +1202,7 @@ required directory "%1" has wrong mode %2 instead of %3!	admin	en	Required folde
 required directory "%1" not found!	admin	en	Required folder "%1" not found!
 reset	common	en	Reset
 reset all to default	common	en	Reset all to default
+reset all users	common	en	Reset all users
 reset all user's column preferences	common	en	Reset all user's column preferences
 resource calendars	groupdav	en	Resource calendars
 resource type	common	en	Resource type

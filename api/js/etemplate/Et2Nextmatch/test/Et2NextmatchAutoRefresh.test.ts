@@ -105,6 +105,31 @@ describe("Et2NextmatchAutoRefresh visibility gating", () =>
 		}
 	});
 
+	it("hides only the interval in column selection when autorefresh is disabled, not the admin's default select", async() =>
+	{
+		const {el, controller, cleanup} = await createNextmatch(30);
+		try
+		{
+			el.settings = {disable_autorefresh: true};
+			const content : Record<string, any> = {};
+			const modifications : Record<string, any> = {};
+			controller.seedColumnSelection(content, modifications);
+
+			assert.deepEqual(modifications.autoRefresh, {hidden: true}, "there is no interval to choose");
+			assert.notProperty(modifications, "default_preference", "an admin still sets the default columns");
+			assert.notProperty(content, "autoRefresh");
+
+			// Saving as default must leave the stored interval alone
+			const adminPrefs : Record<string, any> = {};
+			controller.applyColumnSelection({autoRefresh: 0, default_preference: "default"}, adminPrefs);
+			assert.deepEqual(adminPrefs, {}, "no interval goes into the admin's default while disabled");
+		}
+		finally
+		{
+			cleanup();
+		}
+	});
+
 	it("stops polling once the grid stops being rendered, with no hide/show or visibilitychange", async() =>
 	{
 		const {el, controller, cleanup} = await createNextmatch(30);
