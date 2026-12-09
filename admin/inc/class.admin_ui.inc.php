@@ -61,7 +61,7 @@ class admin_ui
 			'order' => 'account_lid',
 			'sort' => 'ASC',
 			'row_id' => 'account_id',
-			'default_cols' => '!account_id,created,account_lastlogin,account_lastloginfrom,account_lastpwd_change',
+			'default_cols' => '!account_id,created,account_lastlogin,account_lastloginfrom,account_lastpwd_change,customfields',
 			'actions' => self::user_actions(),
 			'placeholder_actions' => array('add'),
 			'filter_aria_label' => lang('Group'),
@@ -91,6 +91,11 @@ class admin_ui
 		);
 
 		$tpl->setElementAttribute('tree', 'actions', self::tree_actions());
+
+		// the accounts list shows the custom fields of the accounts' contacts, not admin's own
+		$tpl->setElementAttribute(Etemplate\Widget\Customfields::GLOBAL_VALS, 'app', 'addressbook');
+		$tpl->setElementAttribute(Etemplate\Widget\Customfields::GLOBAL_VALS, 'customfields',
+			Api\Storage\Customfields::get('addressbook'));
 
 		// switching between iframe and nm/accounts-list depending on load parameter
 		// important for first time load e.g. from another application calling it's site configuration
@@ -424,9 +429,66 @@ class admin_ui
 		{
 			$rows = array_values(array_slice($rows, (int)$query['start'], $query['num_rows'] ?: count($rows)));
 		}
+		static::addAddressbookCustomfields($query, $rows);
+
 		return $total;
 	}
 
+
+	/**
+	 * Add the addressbook custom fields of the accounts' contacts to the rows, as "#name" => value
+	 *
+	 * They are only read if the customfields column is shown, and then only the individually
+	 * selected custom fields, or all of them if none is selected individually.
+	 * Sets $rows['no_customfields'] to hide the column, if addressbook has no custom fields.
+	 *
+	 * @param array $query nextmatch query
+	 * @param array &$rows account rows, with person_id being the contact_id of the account
+	 */
+	protected static function addAddressbookCustomfields(array $query, array &$rows)
+	{
+		if (!($customfields = Api\Storage\Customfields::get('addressbook')))
+		{
+			$rows['no_customfields'] = true;
+			return;
+		}
+		$columnselection = $query['selectcols'] ?? null;
+		if (empty($columnselection))
+		{
+			$columnselection = $GLOBALS['egw_info']['user']['preferences']['admin']['nextmatch-admin.index.rows'] ?? null;
+		}
+		if (!is_array($columnselection))
+		{
+			$columnselection = $columnselection ? explode(',', $columnselection) : [];
+		}
+		// without a stored column selection (eg. right after resetting the columns) the list shows
+		// default_cols (see index()), which hides the custom fields
+		if (!in_array('customfields', $columnselection)) return;
+
+		$field_names = [];
+		foreach($columnselection as $col)
+		{
+			if ($col[0] === '#' && isset($customfields[substr($col, 1)])) $field_names[] = substr($col, 1);
+		}
+		if (!$field_names) $field_names = array_keys($customfields);
+
+		$contact_ids = [];
+		foreach($rows as $key => $row)
+		{
+			if (is_int($key) && !empty($row['person_id'])) $contact_ids[$key] = $row['person_id'];
+		}
+		if (!$contact_ids) return;
+
+		$contacts = new Api\Contacts();
+		$values = $contacts->read_customfields(array_values($contact_ids), $field_names);
+		foreach($contact_ids as $key => $contact_id)
+		{
+			foreach($values[$contact_id] ?? [] as $name => $value)
+			{
+				$rows[$key][$name] = $value;
+			}
+		}
+	}
 
 	/**
 	 * Filter the account based on given status.

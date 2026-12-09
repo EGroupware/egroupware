@@ -17,6 +17,7 @@
 				<column width="120"/>
 				<column width="120"/>
 				<column width="120"/>
+				<column width="15%" disabled="@no_customfields"/>
 			</columns>
 			<rows>
 				<row class="th">
@@ -32,6 +33,7 @@
 					<et2-nextmatch-sortheader  label="Last login" id="account_lastlogin"/>
 					<et2-nextmatch-sortheader  label="Last IP" id="account_lastloginfrom"/>
 					<et2-nextmatch-sortheader  label="Last password change" id="account_lastpwd_change"/>
+					<et2-nextmatch-header-customfields  id="customfields" app="addressbook"/>
 				</row>
 				<row class="$row_cont[status_class]">
 					<et2-description  id="${row}[account_lid]" noLang="1"></et2-description>
@@ -46,6 +48,7 @@
 					<et2-date-time  id="${row}[account_lastlogin]" readonly="true"></et2-date-time>
 					<et2-description  id="${row}[account_lastloginfrom]" noLang="1"></et2-description>
 					<et2-date-time  id="${row}[account_lastpwd_change]" readonly="true"></et2-date-time>
+					<et2-customfields-list  id="$row" app="addressbook" class="customfields"/>
 				</row>
 			</rows>
 		</grid>
