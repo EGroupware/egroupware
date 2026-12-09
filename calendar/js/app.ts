@@ -163,9 +163,20 @@ export class CalendarApp extends EgwApp
 	// The refresh interval elapsed while the tab was hidden, so the next "show" refreshes
 	private _autorefresh_stale : boolean = false;
 
-	// Set by _scroll()'s scroll_animate() to prevent scrolling too fast, read via app.calendar
-	// since scroll_animate's own `this` is dynamic (see _scroll())
-	_scroll_disabled : boolean = false;
+	// Moves a view one step, set by _scroll() and used by the PageUp / PageDown shortcuts and the swipe
+	private _scroll_animate : (direction : string, delta : number) => void = null;
+
+	// The CalendarApp object whose PageUp / PageDown shortcuts and swipe are bound, see _bindViewNavigation()
+	private static _viewNavigationOwner : CalendarApp = null;
+
+	// Moves the view on a swipe, see _bindViewNavigation()
+	private _swipe : tapAndSwipe = null;
+
+	// PageUp / PageDown keys ("up" / "down") that moved the view and are still held down, see _bindViewNavigation()
+	private _pageKeysHeld : Set<string> = null;
+
+	// Listener for a released key and the window losing the focus, which end _pageKeysHeld
+	private _pageKeyReleased : (event : Event) => void = null;
 
 	// Flag if the state is being updated
 	private state_update_in_progress: boolean = false;
@@ -269,8 +280,7 @@ export class CalendarApp extends EgwApp
 			this.egw.dataUnregisterFetch(this.appname, this._viewsFetchCallback);
 		}
 
-		egw_unregisterGlobalShortcut(EGW_KEY_PAGE_UP, false, false, false);
-		egw_unregisterGlobalShortcut(EGW_KEY_PAGE_DOWN, false, false, false);
+		this._unbindViewNavigation();
 
 		// Stop autorefresh
 		if(this._autorefresh_timer)
@@ -300,6 +310,8 @@ export class CalendarApp extends EgwApp
 			this.egw.loading_prompt(this.appname,false);
 			return;
 		}
+
+		this._bindViewNavigation(_et2.DOMContainer?.closest('egw-app'));
 
 		// Widgets that size themselves based on available space (eg. the
 		// per-owner timegrids in day/week view, which split the container
@@ -1217,10 +1229,9 @@ export class CalendarApp extends EgwApp
 		 */
 		var scroll_animate = function(direction, delta)
 		{
-			// Scrolling too fast? `this` is dynamic here (a DOM node from the swipe handler, or
-			// the CalendarApp instance from the keyboard shortcuts below) - keep going through
+			// `this` is dynamic here (a DOM node from the swipe handler, or the CalendarApp instance
+			// from the keyboard shortcuts, see _bindViewNavigation()) - keep going through
 			// app.calendar rather than this, and keep this a plain function, not an arrow.
-			if((<CalendarApp>app.calendar)._scroll_disabled) return;
 
 			// Find the template. When `this` isn't a DOM node (the keyboard shortcut case),
 			// there's no enclosing .et2_container to find, so fall back to the current view.
@@ -1236,10 +1247,8 @@ export class CalendarApp extends EgwApp
 			}
 			if(!template) return;
 
-			// Prevent scrolling too fast
-			(<CalendarApp>app.calendar)._scroll_disabled = true;
-
-			// Animate the transition, if possible
+			// Animate the transition, if possible. Only the disabled animation below uses the widget:
+			// a view without a timegrid (planner) still moves.
 			let widget = null;
 			(<etemplate2>template).widgetContainer.iterateOver(w => {
 				if (w.getDOMNode() == this) widget = w;
@@ -1249,7 +1258,6 @@ export class CalendarApp extends EgwApp
 				(<etemplate2>template).widgetContainer.iterateOver(w => {
 					widget = w;
 				},this, et2_calendar_timegrid);
-				if(widget == null) return;
 			}
 			/* Disabled
 			 *
@@ -1359,12 +1367,6 @@ export class CalendarApp extends EgwApp
 			// If detecting the transition end worked, we wouldn't need to use a timeout.
 			window.setTimeout(remove,100);
 			*/
-		   window.setTimeout(() => {
-				if(app.calendar)
-				{
-					(<CalendarApp>app.calendar)._scroll_disabled = false;
-				}
-			}, 2000);
 			// Get the view to calculate - this actually loads the new data
 			// Using a timeout make it a little faster (in Chrome)
 			window.setTimeout(() => {
@@ -1383,6 +1385,9 @@ export class CalendarApp extends EgwApp
 				}
 			},0);
 		};
+
+		// Moving the view by key or swipe uses it too, see _bindViewNavigation()
+		this._scroll_animate = scroll_animate;
 
 		// Bind only once, to the whole thing
 		/* Disabled
@@ -1416,63 +1421,159 @@ export class CalendarApp extends EgwApp
 				}
 			);
 		*/
-		if(typeof framework !== 'undefined' && framework.applications?.calendar && framework.applications.calendar.tab)
+	}
+
+	/**
+	 * Bind the ways to move the current view one step back / forward: the PageUp / PageDown keys,
+	 * and a swipe on the view on touch devices
+	 *
+	 * The keyboard manager has one global handler per key, so only the calendar app object of the
+	 * main window (app.calendar) binds them: private CalendarApp objects, eg. of a calendar portlet
+	 * on Home, and popups do not. Both only act while calendar is the framework's active app,
+	 * outside the list view and outside a dialog; otherwise a key does what it does without them
+	 * (eg. scroll). A key moves the view one step per press: holding it down does not repeat.
+	 *
+	 * The swipe is bound to the calendar's app element, but only acts on a swipe that starts in the
+	 * current view: a swipe to the left shows the next step, to the right the previous one. A
+	 * vertical swipe with one finger scrolls, as without it; with more fingers it moves the view too.
+	 * A swipe starting on an event or anything else draggable is left to dragging it, a horizontal
+	 * swipe on something that scrolls horizontally itself to scrolling that.
+	 *
+	 * @param {HTMLElement} appElement the calendar's app element, without one there is no swipe
+	 */
+	_bindViewNavigation(appElement? : HTMLElement)
+	{
+		if(CalendarApp._viewNavigationOwner === this || app.calendar !== this || this.egw.is_popup() || !this._scroll_animate)
 		{
-			let swipe = new tapAndSwipe(framework.applications.calendar.tab.contentDiv, {
-					//Generic swipe handler for all directions - `this` is the tapAndSwipe
-					//instance here (this.element), so this stays a plain function, not an arrow.
-					swipe:function(event, direction, distance, fingerCount) {
-						if(direction == "up" || direction == "down")
-						{
-							if(fingerCount <= 1) return;
-							let at_bottom = direction !== -1;
-							let at_top = direction !== 1;
-
-							const children = Array.from(this.element.children).filter(
-								(c : HTMLElement) => !c.classList.contains('calendar_calGridHeader')
-							) as HTMLElement[];
-							children.forEach(c => {
-								// Check for less than 2px from edge, as sometimes we can't scroll anymore, but still have
-								// 2px left to go
-								at_bottom = at_bottom && Math.abs(c.scrollTop - (c.scrollHeight - c.offsetHeight)) <= 2;
-							});
-							children.forEach(c => {
-								at_top = at_top && c.scrollTop === 0;
-							});
-						}
-
-						let delta = direction == "down" || direction == "right" ? -1 : 1;
-						// But we animate in the opposite direction to the swipe
-						let opposite = {"down": "up", "up": "down", "left": "right", "right": "left"};
-						direction = opposite[direction];
-						scroll_animate.call((<Element>event.target).closest('.calendar_calTimeGrid, .calendar_plannerWidget'), direction, delta);
-						return false;
-					},
-					minSwipeThreshold: 100,
-					allowScrolling: 'vertical'
-				});
-
-			// Page up & page down. Passing `this` as egw_registerGlobalShortcut's own context arg
-			// matches _scroll()'s `this` (CalendarApp instance) exactly, so converting these two
-			// callbacks to arrows is safe - the redundant context arg is now just harmless.
-			egw_registerGlobalShortcut(EGW_KEY_PAGE_UP, false, false, false, () =>
-			{
-				if(this.state.view == 'listview')
-				{
-					return false;
-				}
-				scroll_animate.call(this, "up", -1);
-				return true;
-			}, this);
-			egw_registerGlobalShortcut(EGW_KEY_PAGE_DOWN, false, false, false, () => {
-				if(this.state.view == 'listview')
-				{
-					return false;
-				}
-				scroll_animate.call(this,"down", 1);
-				return true;
-			}, this);
+			return;
 		}
+		const handler = (direction : "up" | "down", delta : number) => () =>
+		{
+			if(this._viewNavigationBlocked())
+			{
+				return false;
+			}
+			if(!this._pageKeysHeld.has(direction))
+			{
+				this._pageKeysHeld.add(direction);
+				this._scroll_animate.call(this, direction, delta);
+			}
+			return true;
+		};
+		this._pageKeysHeld = new Set();
+		this._pageKeyReleased = (event : Event) =>
+		{
+			const key = (<KeyboardEvent>event).key;
+			if(event.type == "blur")
+			{
+				this._pageKeysHeld.clear();
+			}
+			else if(key == "PageUp" || key == "PageDown")
+			{
+				this._pageKeysHeld.delete(key == "PageUp" ? "up" : "down");
+			}
+		};
+		window.addEventListener("keyup", this._pageKeyReleased, true);
+		window.addEventListener("blur", this._pageKeyReleased);
+		egw_registerGlobalShortcut(EGW_KEY_PAGE_UP, false, false, false, handler("up", -1), this);
+		egw_registerGlobalShortcut(EGW_KEY_PAGE_DOWN, false, false, false, handler("down", 1), this);
+
+		if(appElement)
+		{
+			this._swipe = new tapAndSwipe(appElement, {
+				swipe: (event : TouchEvent, direction : string, distance : number, fingerCount : number) =>
+				{
+					if((direction == "up" || direction == "down") && fingerCount <= 1)
+					{
+						return;
+					}
+					const path = event.composedPath().filter(node => node instanceof Element) as Element[];
+					if(this._viewNavigationBlocked(path) || !this._swipeStartsOnView(path, direction, appElement))
+					{
+						return;
+					}
+					const delta = direction == "down" || direction == "right" ? -1 : 1;
+					// But we animate in the opposite direction to the swipe
+					const opposite = {"down": "up", "up": "down", "left": "right", "right": "left"};
+					const grid = path.find(node => node.matches('.calendar_calTimeGrid, .calendar_plannerWidget'));
+					this._scroll_animate.call(grid ?? this, opposite[direction], delta);
+				},
+				minSwipeThreshold: 100,
+				allowScrolling: 'vertical'
+			});
+		}
+		CalendarApp._viewNavigationOwner = this;
+	}
+
+	/**
+	 * Unbind the keys and the swipe of _bindViewNavigation(), if this object bound them
+	 */
+	_unbindViewNavigation()
+	{
+		if(CalendarApp._viewNavigationOwner !== this)
+		{
+			return;
+		}
+		egw_unregisterGlobalShortcut(EGW_KEY_PAGE_UP, false, false, false);
+		egw_unregisterGlobalShortcut(EGW_KEY_PAGE_DOWN, false, false, false);
+		window.removeEventListener("keyup", this._pageKeyReleased, true);
+		window.removeEventListener("blur", this._pageKeyReleased);
+		this._pageKeysHeld = this._pageKeyReleased = null;
+		this._swipe?.destroy();
+		this._swipe = null;
+		CalendarApp._viewNavigationOwner = null;
+	}
+
+	/**
+	 * Whether moving the view by key or swipe is not wanted now: in the list view, while calendar is
+	 * not the active app, or with the focus or the touch in a dialog
+	 *
+	 * @param {Element[]} path elements the touch went through, for a swipe
+	 */
+	_viewNavigationBlocked(path : Element[] = []) : boolean
+	{
+		const inDialog = (node : Element) => !!node?.closest?.('et2-dialog, sl-dialog');
+		return this.state.view == 'listview' || egw_getFramework()?.activeApp?.name !== this.appname ||
+			inDialog(document.activeElement) || path.some(inDialog);
+	}
+
+	/**
+	 * Whether a swipe started in the current view, not on an event or anything else draggable, and
+	 * not, if it is horizontal, on something between there and the app element that scrolls
+	 * horizontally itself
+	 *
+	 * @param {Element[]} path elements the touch went through, innermost first
+	 * @param {string} direction left, right, up or down
+	 * @param {Element} appElement the element the swipe is bound to
+	 */
+	_swipeStartsOnView(path : Element[], direction : string, appElement : Element) : boolean
+	{
+		const containers = (CalendarApp.views[this.state.view]?.etemplates ?? [])
+			.map(template => (<etemplate2>template)?.DOMContainer).filter(container => container);
+		if(!path.some(node => containers.includes(node)))
+		{
+			return false;
+		}
+		// An event (or anything else draggable) may be dragged by touch, that is no swipe
+		if(path.some(node => node.matches('.calendar_calEvent, [draggable="true"]')))
+		{
+			return false;
+		}
+		if(direction == "left" || direction == "right")
+		{
+			for(const node of path)
+			{
+				if(node === appElement)
+				{
+					break;
+				}
+				if(node.scrollWidth > node.clientWidth + 1 && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**
