@@ -1006,8 +1006,11 @@ class mail_hooks
 				continue;
 			}
 			$is_http = ((int)$params['acc_imap_ssl'] & Mail\Account::PROTOCOL_MASK) === Mail\Account::JMAP_HTTP;
-			$sources[] = ($is_http ? 'http' : 'https').'://'.$params['acc_imap_host'];
-			$sources[] = ($is_http ? 'ws' : 'wss').'://'.$params['acc_imap_host'];
+			// a CSP source without a port only matches the scheme's default port, eg. Stalwart on https://host:8443
+			$port = (int)($params['acc_imap_port'] ?? 0);
+			$host = $params['acc_imap_host'].($port && $port !== ($is_http ? 80 : 443) ? ':'.$port : '');
+			$sources[] = ($is_http ? 'http' : 'https').'://'.$host;
+			$sources[] = ($is_http ? 'ws' : 'wss').'://'.$host;
 		}
 		return array_unique($sources);
 	}

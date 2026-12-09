@@ -678,7 +678,8 @@ class admin_mail
 			//_debug_array($content);
 			if (is_a($content['acc_imap_type'] ?? '', Mail\Imap\Jmap::class, true))
 			{
-				$jmap = static::jmapClient($content['acc_imap_host'], $content['acc_imap_username'], $content['acc_imap_password']);
+				$jmap = static::jmapClient(Mail\Account::jmapUrl($content['acc_imap_host'], (int)$content['acc_imap_port'], (int)$content['acc_imap_ssl']),
+					$content['acc_imap_username'], $content['acc_imap_password']);
 				$folders = self::jmapMailboxes($jmap, $content);
 			}
 			else
@@ -2028,7 +2029,8 @@ class admin_mail
 				// the OTHER (allowFreeEntries) branch above, never reaching this code at all)
 				if (is_a($content['acc_imap_type'] ?? '', Mail\Imap\Jmap::class, true))
 				{
-					$jmap = static::jmapClient($content['acc_imap_host'], $content['acc_imap_username'], $content['acc_imap_password']);
+					$jmap = static::jmapClient(Mail\Account::jmapUrl($content['acc_imap_host'], (int)$content['acc_imap_port'], (int)$content['acc_imap_ssl']),
+						$content['acc_imap_username'], $content['acc_imap_password']);
 					$folders = self::jmapMailboxes($jmap, $content);
 				}
 				else
