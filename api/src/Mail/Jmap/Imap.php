@@ -1953,9 +1953,7 @@ class Imap extends Jmap\Base
 			}
 			else
 			{
-				$sorted = $imap->search($mailbox, $query, [
-					'sort' => self::buildSort($sortSpec),
-				]);
+				$sorted = self::sortedSearch($imap, $mailbox, $query, self::buildSort($sortSpec));
 				$ids = array_values($sorted['match']->ids ?? []);
 				$total = (int)($sorted['count'] ?? count($ids));
 			}
@@ -2195,6 +2193,41 @@ class Imap extends Jmap\Base
 	}
 
 	/**
+	 * Sorted search(), without Horde's client-side sort for date sorts on servers without SORT
+	 *
+	 * If the IMAP server has no SORT extension (eg. Office 365 / Exchange Online), Horde sorts
+	 * client-side: it FETCHes ENVELOPE+INTERNALDATE of every message in the folder, just to return
+	 * one page of the list. For folders with 20.000+ mails that takes minutes and runs into the
+	 * memory_limit, and it is repeated for every page, as Horde has no search cache without CONDSTORE.
+	 * For date-only sorts we do a plain SEARCH and use the UID order (= order of arrival in the
+	 * folder) instead, like Mail::getSortedList() always did for servers without SORT.
+	 * Other sort criteria (subject, from, size, ...) still use Horde's client-side sort.
+	 *
+	 * @param \Horde_Imap_Client_Socket $imap
+	 * @param mixed $mailbox
+	 * @param \Horde_Imap_Client_Search_Query $query
+	 * @param array $sort Horde SORT_* criteria, as returned by buildSort()
+	 * @return array like Horde_Imap_Client_Base::search()
+	 */
+	private static function sortedSearch(\Horde_Imap_Client_Socket $imap, $mailbox, \Horde_Imap_Client_Search_Query $query, array $sort) : array
+	{
+		$dateOnly = !array_diff($sort, [\Horde_Imap_Client::SORT_REVERSE, \Horde_Imap_Client::SORT_DATE, \Horde_Imap_Client::SORT_ARRIVAL]);
+		if (!$dateOnly || $imap->queryCapability('SORT'))
+		{
+			return $imap->search($mailbox, $query, ['sort' => $sort]);
+		}
+		$result = $imap->search($mailbox, $query);
+		$uids = isset($result['match']) ? $result['match']->ids : [];
+		sort($uids, SORT_NUMERIC);
+		if (in_array(\Horde_Imap_Client::SORT_REVERSE, $sort, true))
+		{
+			$uids = array_reverse($uids);
+		}
+		$result['match'] = new \Horde_Imap_Client_Ids($uids);
+		return $result;
+	}
+
+	/**
 	 * Pull a leading "hasKeyword" Comparator out of a sort spec, if present.
 	 *
 	 * RFC 8621 §4.4.2's "hasKeyword" sort property has no IMAP SORT (RFC 5256) equivalent at all -
@@ -2257,7 +2290,7 @@ class Imap extends Jmap\Base
 		{
 			$bucketQuery = clone $query;
 			$bucketQuery->flag($flag, $flagSet);
-			$bucketSorted = $imap->search($mailbox, $bucketQuery, ['sort' => $tieBreakerSort]);
+			$bucketSorted = self::sortedSearch($imap, $mailbox, $bucketQuery, $tieBreakerSort);
 			$ids = array_merge($ids, array_values($bucketSorted['match']->ids ?? []));
 			$total += (int)($bucketSorted['count'] ?? 0);
 		}
