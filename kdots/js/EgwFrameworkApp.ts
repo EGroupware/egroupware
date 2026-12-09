@@ -170,6 +170,15 @@ export class EgwFrameworkApp extends LitElement
 	 */
 	@state() hasContextMenu = false;
 
+	/**
+	 * The framework's egw is complete
+	 *
+	 * Until then the right header shows a spinner and waits for EgwFramework.getEgwComplete(). From
+	 * then on it renders directly, so a render of the app (eg. on a change of rowCount) updates the
+	 * header in place: its menu, buttons and an open filter-info tooltip stay the same elements.
+	 */
+	@state() protected _egwComplete = false;
+
 	get leftSplitter() { return <SlSplitPanel>this.shadowRoot?.querySelector(".egw_fw_app__outerSplit");}
 
 	get rightSplitter() { return <SlSplitPanel>this.shadowRoot?.querySelector(".egw_fw_app__innerSplit");}
@@ -1630,7 +1639,11 @@ export class EgwFrameworkApp extends LitElement
                 <header class="egw_fw_app__header" part="header">
                     <slot name="main-header"></slot>
                 </header>
-                ${until(this.framework?.getEgwComplete().then(() => this._rightHeaderTemplate()), html`
+                ${this._egwComplete ? this._rightHeaderTemplate() : until(this.framework?.getEgwComplete().then(() =>
+                {
+                    this._egwComplete = true;
+                    return this._rightHeaderTemplate();
+                }), html`
                     <sl-spinner></sl-spinner>`)}
             </div>
             <div class="egw_fw_app__main" part="main" title>

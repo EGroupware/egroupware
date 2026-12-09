@@ -86,6 +86,25 @@ describe('EgwFrameworkApp', () =>
 
 		assert.isTrue(element.hasAttribute('active'));
 	});
+
+	/**
+	 * Once egw is complete, a render updates the right header in place: the menu, the buttons and
+	 * an open filter-info tooltip stay the same elements, eg. when the row count changes.
+	 */
+	it('keeps its right header elements across renders', async() =>
+	{
+		const menu = element.shadowRoot.querySelector(".egw_fw_app__menu");
+		assert.isTrue(!!menu, "menu rendered");
+
+		element.rowCount = "42";
+		await element.updateComplete;
+		// the menu is there right after the render, not only once a promise has resolved
+		assert.isTrue(element.shadowRoot.querySelector(".egw_fw_app__menu") === menu, "same menu element after a row count change");
+
+		element.requestUpdate();
+		await element.updateComplete;
+		assert.isTrue(element.shadowRoot.querySelector(".egw_fw_app__menu") === menu, "same menu element after another render");
+	});
 });
 
 /**
