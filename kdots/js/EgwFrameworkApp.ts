@@ -19,6 +19,12 @@ import {waitForEvent} from "../../api/js/etemplate/Et2Widget/event";
 import {egw_getAppObjectManager} from "../../api/js/egw_action/egw_action";
 
 /**
+ * How long to wait (ms) before sending an app's content request again, after it got no HTTP
+ * response at all. One entry per retry.
+ */
+const LOAD_RETRY_DELAYS = [250, 1500];
+
+/**
  * @summary Application component inside EgwFramework
  *
  * Contain an EGroupware application inside the main framework.  It consists of left, main and right areas.  Each area
@@ -421,10 +427,7 @@ export class EgwFrameworkApp extends LitElement
 		}
 		if(!this.useIframe)
 		{
-			this.loadingPromise = this.egw.request(
-				this.framework.getMenuaction('ajax_exec', targetUrl, this.name),
-				[targetUrl]
-			).then((data : string | string[] | { DOMNodeID? : string } | { DOMNodeID? : string }[]) =>
+			this.loadingPromise = this._fetchContent(targetUrl).then((data : string | string[] | { DOMNodeID? : string } | { DOMNodeID? : string }[]) =>
 			{
 				if(this.egw.debug_level() >= 4)
 				{
@@ -570,6 +573,64 @@ export class EgwFrameworkApp extends LitElement
 				}),
 			loadTimeoutPromise
 		]) as Promise<void>;
+	}
+
+	/**
+	 * Fetch the content of the app from the server
+	 *
+	 * A request that got no HTTP response at all is sent again after LOAD_RETRY_DELAYS[attempt],
+	 * and only reported as an error once those are used up. Browsers fail every in-flight request
+	 * that way when the network of the computer changes (eg. wifi roaming, a VPN or a virtual
+	 * interface coming or going), while the server is reachable again right after. Without the
+	 * retry the user gets an error message and an empty tab.
+	 * An HTTP error status is an answer from the server and is reported at once.
+	 *
+	 * @param targetUrl index.php?menuaction=... url to load
+	 * @param attempt number of attempts that already failed
+	 * @return resolves with the data of the response (HTML chunks), or undefined if it failed
+	 */
+	protected _fetchContent(targetUrl : string, attempt = 0) : Promise<any>
+	{
+		let retry = false;
+		const request = this.egw.json(
+			this.framework.getMenuaction('ajax_exec', targetUrl, this.name),
+			[targetUrl], null, this.egw, true, this.egw
+		);
+		return request.sendRequest(true, "POST", (response, err) =>
+		{
+			if(err === "error" && typeof response?.status === "undefined" && attempt < LOAD_RETRY_DELAYS.length)
+			{
+				retry = true;
+				return;
+			}
+			return request.handleError(response, err);
+		}).then((response) =>
+		{
+			if(retry)
+			{
+				return new Promise(resolve => window.setTimeout(resolve, LOAD_RETRY_DELAYS[attempt]))
+					.then(() => this._fetchContent(targetUrl, attempt + 1));
+			}
+			if(!response?.response)
+			{
+				return response;
+			}
+			// Just the data, everything else in the response was already handled by its plugin
+			const data = [];
+			for(const value of response.response)
+			{
+				if(value?.type === "data" && typeof value.data !== "undefined")
+				{
+					data.push(value.data);
+				}
+				else if(value && typeof value.type === "undefined" && typeof value.data === "undefined")
+				{
+					data.push(value);
+				}
+			}
+			// Normally only 1 data, but multiple etemplate.exec calls can give multiple
+			return data.length > 1 ? data : data[0];
+		});
 	}
 
 	public getMenuaction(_fun, _ajax_exec_url, appName = "")

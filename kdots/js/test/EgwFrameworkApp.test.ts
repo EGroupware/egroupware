@@ -147,6 +147,84 @@ describe('EgwFrameworkApp', () =>
 		(<any>element).handleEtemplateClear({target: container});
 		assert.isTrue(filterbox.nextmatch === null, "list still set on the filterbox");
 	});
+
+	/**
+	 * Fetching the app's content:
+	 * - a request that got no HTTP response at all is sent again, without reporting an error
+	 * - once the retries are used up the error is reported and the fetch resolves empty
+	 * - an HTTP error status is reported at once, without a retry
+	 */
+	describe('fetching its content', () =>
+	{
+		let outcomes : any[];
+		let requests : any[];
+
+		/**
+		 * egw.json() stand-in: each request takes the next of outcomes, and behaves like the real
+		 * one, which calls the error callback and resolves with nothing when a request fails
+		 */
+		beforeEach(() =>
+		{
+			requests = [];
+			const json = () =>
+			{
+				const request = {
+					handleError: sinon.stub(),
+					sendRequest: (_async, _method, error) =>
+					{
+						const outcome = outcomes.shift();
+						if(outcome.fail)
+						{
+							error(outcome.fail, "error");
+							return Promise.resolve(undefined);
+						}
+						return Promise.resolve(outcome);
+					}
+				};
+				requests.push(request);
+				return request;
+			};
+			(<any>window).egw.json = json;
+			egw.json = json;
+			(<any>element).framework.getMenuaction = () => "test.ajax_exec";
+			// no waiting between attempts
+			sandbox.stub(window, "setTimeout").callsFake(<any>((callback) => { callback(); return 0; }));
+		});
+
+		it('sends a request without a response again', async() =>
+		{
+			outcomes = [{fail: new TypeError("Failed to fetch")}, {response: [{type: "data", data: ["<div></div>"]}]}];
+
+			const data = await (<any>element)._fetchContent("index.php?menuaction=test");
+
+			assert.deepEqual(data, ["<div></div>"]);
+			assert.equal(requests.length, 2, "sent twice");
+			assert.isFalse(requests[0].handleError.called, "the failed attempt is not reported");
+		});
+
+		it('reports the error once the retries are used up', async() =>
+		{
+			const fail = {fail: new TypeError("Failed to fetch")};
+			outcomes = [fail, fail, fail, fail, fail];
+
+			const data = await (<any>element)._fetchContent("index.php?menuaction=test");
+
+			assert.isUndefined(data);
+			assert.equal(requests.length, 3, "first attempt and two retries");
+			assert.isTrue(requests[2].handleError.calledOnce, "last failure is reported");
+			assert.isFalse(requests[0].handleError.called || requests[1].handleError.called, "earlier ones are not");
+		});
+
+		it('reports an HTTP error at once', async() =>
+		{
+			outcomes = [{fail: {status: 500, statusText: "Internal Server Error"}}];
+
+			await (<any>element)._fetchContent("index.php?menuaction=test");
+
+			assert.equal(requests.length, 1, "no retry");
+			assert.isTrue(requests[0].handleError.calledOnce);
+		});
+	});
 });
 
 /**
