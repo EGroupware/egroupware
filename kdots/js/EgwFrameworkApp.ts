@@ -981,12 +981,18 @@ export class EgwFrameworkApp extends LitElement
 	/**
 	 * An etemplate has been cleared
 	 * Clear any references & clean up
+	 *
+	 * The app's list can be there without a filterbox, eg. a list in a portlet on Home.
 	 */
 	protected handleEtemplateClear(event)
 	{
 		if(this.nextmatch && this.nextmatch.getInstanceManager().DOMContainer === event.target)
 		{
-			this.filters.nextmatch = null;
+			const filters = this.filters;
+			if(filters)
+			{
+				filters.nextmatch = null;
+			}
 			this.requestUpdate("nextmatch");
 		}
 	}

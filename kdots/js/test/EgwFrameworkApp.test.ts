@@ -105,6 +105,48 @@ describe('EgwFrameworkApp', () =>
 		await element.updateComplete;
 		assert.isTrue(element.shadowRoot.querySelector(".egw_fw_app__menu") === menu, "same menu element after another render");
 	});
+
+	/**
+	 * An app can show a list without having a filterbox, eg. Home with a list in a portlet. Clearing
+	 * that list's etemplate must not fail, as the failure would stop the clearing halfway.
+	 */
+	it('copes with the etemplate of its list being cleared when it has no filterbox', () =>
+	{
+		const container = document.createElement("div");
+		element.append(container);
+		element.getNextmatch = () => <any>{getInstanceManager: () => ({DOMContainer: container})};
+		assert.isTrue(element.filters === null, "test needs an app without filterbox");
+
+		let error = null;
+		try
+		{
+			(<any>element).handleEtemplateClear({target: container});
+		}
+		catch(e)
+		{
+			error = e;
+		}
+		assert.isTrue(error === null, "clearing failed: " + error);
+	});
+
+	it('takes the list off its filterbox when the etemplate of the list is cleared', async() =>
+	{
+		const container = document.createElement("div");
+		const nm = <any>{getInstanceManager: () => ({DOMContainer: container})};
+		const filterbox = <any>document.createElement("et2-filterbox");
+		// only what the app sets on its filterbox is of interest, not what the filterbox does with it
+		Object.defineProperty(filterbox, "nextmatch", {value: nm, writable: true});
+		element.append(container, filterbox);
+		await filterbox.updateComplete;
+		element.getNextmatch = () => nm;
+
+		// an etemplate other than the list's leaves it alone
+		(<any>element).handleEtemplateClear({target: document.createElement("div")});
+		assert.isTrue(filterbox.nextmatch === nm, "list removed for another etemplate");
+
+		(<any>element).handleEtemplateClear({target: container});
+		assert.isTrue(filterbox.nextmatch === null, "list still set on the filterbox");
+	});
 });
 
 /**
