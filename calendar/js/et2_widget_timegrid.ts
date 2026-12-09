@@ -176,6 +176,9 @@ export class et2_calendar_timegrid extends et2_calendar_view implements et2_IDet
 		this.gridHeader = null;
 		this.dayHeader = null;
 		this.days = null;
+		// jQuery holds bound handlers in its global data cache until they are unbound: the scroll
+		// handler would keep this widget and its DOM alive
+		this.scrolling?.off();
 		this.scrolling = null;
 		this._labelContainer = null;
 

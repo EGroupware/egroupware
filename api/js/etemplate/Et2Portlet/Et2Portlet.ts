@@ -104,6 +104,51 @@ export class Et2Portlet extends Et2Widget(SlCard)
 
 		this._onMoveResize = this._onMoveResize.bind(this);
 		this._onMoveResizeEnd = this._onMoveResizeEnd.bind(this);
+
+		this.addEventListener("clear", this._clearReplacedContent.bind(this));
+	}
+
+	/**
+	 * Set while the etemplates loaded into the portlet are being cleared
+	 */
+	private _clearingContent = false;
+
+	/**
+	 * Clear the etemplates loaded into the portlet itself before new content replaces them
+	 *
+	 * The server answers a reload with the portlet's content as an etemplate, which is loaded into
+	 * the portlet element. Before an etemplate2 loads, it dispatches a "clear" event on its
+	 * container and then empties it. The etemplate2 it replaces is looked up by the container's id
+	 * property, which for a portlet is its widget id and not the DOM id the etemplate2 was loaded
+	 * under, so the replaced etemplate2 is not found there: it would stay registered, keeping its
+	 * widgets and their listeners alive, detached from the page. It is cleared here, while its
+	 * content is still in place.
+	 *
+	 * @param {Event} event
+	 */
+	protected _clearReplacedContent(event : Event)
+	{
+		// Only etemplates loaded into the portlet itself, not ones further down that bubble up
+		if(event.target !== this || this._clearingContent)
+		{
+			return;
+		}
+		this._clearingContent = true;
+		try
+		{
+			const domId = this.getAttribute("id");
+			let replaced : etemplate2 | null;
+			let last : etemplate2 | null = null;
+			while(domId && (replaced = etemplate2.getById(domId)) && replaced !== last)
+			{
+				last = replaced;
+				replaced.clear();
+			}
+		}
+		finally
+		{
+			this._clearingContent = false;
+		}
 	}
 
 	connectedCallback()
