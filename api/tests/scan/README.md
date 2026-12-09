@@ -25,10 +25,10 @@ the same way locally (`ci.sh`). See "Run the scan" below.
 | `selftest/www/` | The fixture pages: one function per kind of iteration, clean or leaking. |
 | `selftest/thresholds.json` | Thresholds of the self-test's scenarios. |
 | `egw.mts` | EGroupware helpers: log in, wait for the framework, find the apps (from the framework), an app's list (its visible `Et2Nextmatch`) and its add and edit popups (from the link registry); page code helpers (`inPage()`). |
-| `scenarios.mts` | The five generic scenarios per app (list refresh, filter toggle, scroll, app switch, popups) and the scenarios of single apps (`APP_SCENARIO_KINDS`). |
+| `scenarios.mts` | The five generic scenarios per app (list refresh, filter toggle, scroll, app switch, popups); loads the scenarios apps bring themselves, `<app>/tests/scan/scenarios.mts`. |
 | `run.mts` | Runner: all apps x scenarios in one browser, writes `<browser>.raw.json`. |
 | `report.mts` | Adds the PHP errors of the run, applies the allowlist and expected failures, writes `<browser>.json` and the Markdown summary `<browser>.md`, exits 1 on anything new. |
-| `seed.php` | Rows for every app's list (contacts, InfoLog, calendar, timesheets, resources, files) and the scan's preferences, as the test user; idempotent. Then runs every installed app's own `<app>/tests/scan/seed.php`. |
+| `seed.php` | Runs every installed app's own `<app>/tests/scan/seed.php` as the test user: rows for the app's list, what its own scenarios open, its preferences for the scan; idempotent. |
 | `ci.sh` | Test instance (`doc/docker/ci/instance.sh`) plus the steps `users`, `seed`, `scan <browser>`, `all`. |
 | `thresholds.json` | Per-iteration thresholds of the size metrics, per scenario and browser. |
 | `allowlist.json` | Known errors: pattern, reason, `reviewed`. |
@@ -103,22 +103,30 @@ What a run does:
   scenario left behind does not count against the next. An iteration taking more than 3 minutes
   makes the scenario an error.
 
-  Some apps have scenarios of their own on top (`APP_SCENARIO_KINDS`), which run for that app only:
-  - *calendar*: day view, week view, month view, planner by user, by category and by month: show
-    the view, move one step forward and back, return to the list (the seed makes the list
-    calendar's start view, so the list scenarios run too)
-  - *projectmanager*: elements list, price list and gantt chart of the first seeded project: show
-    it, refresh it, return to the project list
-  - *home*: portlet reload, every portlet reloads its content
-  - *preferences*: tab switch, through all tabs of the settings and back to the first
-  - *status*: user list refresh, fetch the lists again and redraw them
+  **Apps bring their own part**, in `<app>/tests/scan/`, in whichever repository the app lives:
+  - `seed.php` creates the rows of the app's list and what its own scenarios open, and sets the
+    preferences they rely on. The seed step runs it with `$scan` (the test user's `account_id`, the
+    number of `rows`, and the helpers `title()`, `seeded()`, `seed()`, `preferences()`), see the
+    docblock in `api/tests/scan/seed.php`.
+  - `scenarios.mts` exports the app's own scenarios by kind (`export const scenarios : AppScenarios`,
+    see the docblock in `api/tests/scan/scenarios.mts`). They run for that app after the generic
+    ones:
+    - *calendar*: day view, week view, month view, planner by user, by category and by month: show
+      the view, move one step forward and back, return to the list (its seed makes the list
+      calendar's start view, so the list scenarios run too)
+    - *projectmanager*: elements list, price list and gantt chart of the first seeded project: show
+      it, refresh it, return to the project list
+    - *home*: portlet reload, every portlet reloads its content
+    - *preferences*: tab switch, through all tabs of the settings and back to the first
+    - *status*: user list refresh, fetch the lists again and redraw them
+
+  Seed and scenarios of an app belong together: a scenario that does not find what the seed creates
+  is an error, and so are the list scenarios of an app with a `seed.php` whose list is empty.
 
   An app without a visible list skips the list scenarios (home, preferences, status); one without a
   popup in its link registry skips the popup (calendar's add opens a dialog in the main window,
-  filemanager has no add). A list without rows skips them too: an app outside this repository fills
-  its list with its own `tests/scan/seed.php`, which the seed step runs with `$scan` (the test
-  user's `account_id`, the number of `rows`, and the helpers `title()`, `seeded()`, `seed()`), see
-  the docblock in `seed.php`. The summary says which scenarios were skipped and why. No scenario changes data; the summary lists any whose list changed its row count.
+  filemanager has no add). An app without a `seed.php` and without rows in its list skips the list
+  scenarios too. The summary says which scenarios were skipped and why. No scenario changes data; the summary lists any whose list changed its row count.
 - **Errors**: everything `takeErrors()` reports during a scenario, plus every PHP error the
   egroupware container logged in its time window (php-fpm's `PHP message:` lines), plus every
   PHP error logged after a response was sent, which only reaches the instance's `on-shutdown.log`

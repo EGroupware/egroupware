@@ -37,7 +37,7 @@ import type {AppProbe} from './egw.mts';
 import {checkScenario} from './loop.mts';
 import type {Scenario, ScenarioResult} from './loop.mts';
 import {loadThresholds, thresholdsFor} from './pass-rule.mts';
-import {APP_SCENARIO_KINDS, SCENARIO_KINDS, allScenarioKinds, scenarioFor, scenarioName} from './scenarios.mts';
+import {SCENARIO_KINDS, allScenarioKinds, appScenarioKinds, scenarioFor, scenarioName} from './scenarios.mts';
 import type {ScenarioKind} from './scenarios.mts';
 import type {ExpectedFailure} from './report.mts';
 
@@ -133,7 +133,7 @@ async function main()
 	const filter = list(values.scenarios ?? process.env.SCAN_SCENARIOS);
 	const unknown = (filter ?? []).filter(kind => !allScenarioKinds().includes(kind));
 	if (unknown.length) throw new Error(`unknown scenarios: ${unknown.join(', ')}, known: ${allScenarioKinds().join(', ')}`);
-	const kindsOf = (app : string) : ScenarioKind[] => [...SCENARIO_KINDS, ...(APP_SCENARIO_KINDS[app] ?? [])]
+	const kindsOf = (app : string) : ScenarioKind[] => [...SCENARIO_KINDS, ...appScenarioKinds(app)]
 		.filter(kind => !filter || filter.includes(kind));
 	const out = values.out || 'test-results/scan';
 	mkdirSync(out, {recursive: true});
@@ -213,6 +213,11 @@ async function main()
 				if ('skip' in scenario)
 				{
 					record.reason = scenario.skip;
+				}
+				else if ('error' in scenario)
+				{
+					record.verdict = 'error';
+					record.reason = scenario.error;
 				}
 				else
 				{
