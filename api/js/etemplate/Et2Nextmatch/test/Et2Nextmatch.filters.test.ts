@@ -1257,6 +1257,54 @@ describe("Et2Nextmatch header event handling", () =>
 		}
 	});
 
+	it("fetches the rows again only when custom fields get shown, after saving the column preference", () =>
+	{
+		// Rows carry the data of every column, so showing or hiding a column needs no new rows - except
+		// custom fields, which apps may only send while they are shown.  Some apps read the shown columns
+		// from the saved preference, so the rows are fetched once that is saved.
+		const el = new Et2Nextmatch();
+		const saved : Function[] = [];
+		const prefs : Record<string, string> = {};
+		const egwStubWithSetPreference = {
+			...egwStub, app_name: () => "addressbook",
+			preference: (name : string) => prefs[name],
+			set_preference: (_app : string, name : string, value : string, callback? : Function) =>
+			{
+				prefs[name] = value;
+				if(callback) saved.push(callback);
+			}
+		};
+		sinon.stub(el, "egw" as any).returns(egwStubWithSetPreference);
+		(el as any)._templateData = {rowTemplateId: "addressbook.index.rows"};
+		const datagrid = {};
+		Object.defineProperty(el, "_datagrid", {get: () => datagrid});
+		sinon.stub(el as any, "_eventSourceDatagrid").returns(datagrid);
+		const applyFilters = sinon.stub(el, "applyFilters");
+		const columnsChanged = (customfields : boolean, other : boolean) => (el as any)._handleDatagridColumnsChanged({
+			detail: {columns: [
+				{key: "n_fileas", title: "Name", hidden: false},
+				{key: "org_name", title: "Company", hidden: !other},
+				{key: "customfields", title: "Custom fields", hidden: !customfields}
+			]}
+		});
+
+		columnsChanged(false, false);	// initial load
+		columnsChanged(false, true);
+		columnsChanged(false, false);
+		assert.isTrue(applyFilters.notCalled, "showing or hiding other columns must not fetch the rows again");
+		assert.isEmpty(saved, "nothing waits for the preference without custom fields shown");
+
+		columnsChanged(true, false);
+		assert.isTrue(applyFilters.notCalled, "the rows are fetched only once the preference is saved");
+		assert.lengthOf(saved, 1);
+		saved[0]();
+		assert.isTrue(applyFilters.calledOnce, "showing the custom fields fetches the rows again");
+
+		columnsChanged(true, true);
+		columnsChanged(false, true);
+		assert.isTrue(applyFilters.calledOnce, "hiding the custom fields, or other columns changing, fetches nothing");
+	});
+
 	it("moves explicit settings col_filter into active filters", () =>
 	{
 		const el = new Et2Nextmatch();

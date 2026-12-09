@@ -3784,9 +3784,30 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 			return;
 		}
 		this._datagridColumns = event.detail.columns.map((column) => ({...column}));
-		this._persistLegacyColumnSelection(this._datagridColumns);
+		// Rows carry every column's data, but not necessarily the custom fields: apps may only send the ones
+		// shown.  So custom fields shown now that were not before need the rows again - once the column
+		// preference is saved, as some apps read the shown columns from there instead of the query.
+		const shownCustomfields = Et2Nextmatch._shownCustomfields(this._datagridColumns);
+		const customfieldsAdded = this._lastShownCustomfields !== null &&
+			[...shownCustomfields].some((name) => !this._lastShownCustomfields.has(name));
+		this._lastShownCustomfields = shownCustomfields;
+		this._persistLegacyColumnSelection(this._datagridColumns, customfieldsAdded ? () => this.applyFilters() : undefined);
 		this.requestUpdate();
 	};
+
+	/**
+	 * Custom fields shown at the last columns change, null before the first one (the initial load)
+	 */
+	private _lastShownCustomfields : Set<string> | null = null;
+
+	/**
+	 * The custom fields the given columns show: "customfields" for the column itself plus its "#name"s
+	 */
+	private static _shownCustomfields(columns : Et2DatagridColumn[]) : Set<string>
+	{
+		const column = columns.find((column) => String(column.key) === "customfields" && !column.hidden);
+		return new Set(column ? ["customfields", ...visibleCustomfieldKeys(column)] : []);
+	}
 
 	/**
 	 * Write the legacy Nextmatch CSV-format column-visibility preference
@@ -3812,26 +3833,40 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	 * this on every columns-changed event (including the initial load) is harmless.
 	 *
 	 * TODO: When things stabilize, we can delete the old preference.
+	 *
+	 * @param saved called once the preference is saved server-side, or right away if there is nothing to save
 	 */
-	private _persistLegacyColumnSelection(columns : Et2DatagridColumn[])
+	private _persistLegacyColumnSelection(columns : Et2DatagridColumn[], saved? : () => void)
 	{
 		if(this._resettingColumns || this._datagrid?.noColumnPersistence || this._datagrid?.noVisibleHeader || this._templateData?.noHeader)
 		{
+			saved?.();
 			return;
 		}
 		const rowTemplateId = String(this._templateData?.rowTemplateId || "").trim();
 		const app = String(this.getInstanceManager()?.app || this.egw()?.app_name?.() || "").trim();
 		if(!rowTemplateId || !app)
 		{
+			saved?.();
 			return;
 		}
 		if(String(this.columnPreferenceName || "").trim())
 		{
 			// The app keeps its column state under its own key - the row-template-keyed
 			// preference is not ours to write, and doing so overwrites what lives there
+			saved?.();
 			return;
 		}
-		this.egw()?.set_preference?.(app, `nextmatch-${rowTemplateId}`, legacyColumnSelectionCsv(columns));
+		const name = `nextmatch-${rowTemplateId}`;
+		const csv = legacyColumnSelectionCsv(columns);
+		// set_preference() calls back only for a value it actually sends
+		if(saved && this.egw()?.preference?.(name, app) !== csv && this.egw()?.set_preference)
+		{
+			this.egw().set_preference(app, name, csv, saved);
+			return;
+		}
+		this.egw()?.set_preference?.(app, name, csv);
+		saved?.();
 	}
 
 	/**
