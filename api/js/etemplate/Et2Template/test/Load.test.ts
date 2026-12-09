@@ -258,3 +258,119 @@ describe("Loading", () =>
 		}
 	});
 });
+
+/**
+ * Once the template's content is in place, it waits for its child widgets to finish loading, with a timeout that
+ * reports the template as failed if they take too long.
+ *
+ * The children here are stand-ins that hand over a promise the test controls.
+ */
+describe("Load timeout", () =>
+{
+	const TIMEOUT = 15000;
+	let clock : sinon.SinonFakeTimers;
+	let loadFailed : sinon.SinonStub;
+
+	/**
+	 * Give the template a child whose loading finishes with the given promise
+	 */
+	function addChild(loaded : Promise<any>)
+	{
+		element.getChildren().push(<any>{
+			loadingFinished: (promises : Promise<any>[]) => promises.push(loaded)
+		});
+	}
+
+	/**
+	 * How many timers the template's own timeout accounts for
+	 */
+	function pendingTimeouts() : number
+	{
+		return Object.values((<any>clock).timers ?? {}).filter((timer : any) => timer.delay === TIMEOUT).length;
+	}
+
+	beforeEach(async() =>
+	{
+		await before();
+		clock = sinon.useFakeTimers();
+		// @ts-ignore
+		loadFailed = sinon.stub(element, "loadFailed");
+	});
+	afterEach(() =>
+	{
+		clock.restore();
+	});
+
+	it("drops the timeout once every child has loaded", async() =>
+	{
+		addChild(Promise.resolve());
+
+		// @ts-ignore loadFinished() is protected
+		await element.loadFinished();
+
+		assert.equal(pendingTimeouts(), 0, "The timeout was still pending after everything loaded");
+
+		await clock.tickAsync(TIMEOUT);
+		assert.isFalse(loadFailed.called, "A template that loaded was reported as failed");
+	});
+
+	it("keeps the timeout while a child is still loading, and drops it when that child is done", async() =>
+	{
+		let finish : () => void;
+		addChild(new Promise<void>(resolve => finish = resolve));
+
+		// @ts-ignore loadFinished() is protected
+		const finished = element.loadFinished();
+		await clock.tickAsync(TIMEOUT / 3);
+		assert.equal(pendingTimeouts(), 1, "The timeout was dropped while a child was still loading");
+
+		finish();
+		await finished;
+		assert.equal(pendingTimeouts(), 0, "The timeout was still pending after everything loaded");
+
+		await clock.tickAsync(TIMEOUT);
+		assert.isFalse(loadFailed.called, "A template that loaded was reported as failed");
+	});
+
+	it("reports a timeout when a child fails to load", async() =>
+	{
+		addChild(Promise.reject(new Error("child failed")));
+
+		// @ts-ignore loadFinished() is protected
+		const failure = await element.loadFinished().then(() => null, (e : Error) => e);
+		assert.equal(failure?.message, "child failed", "The child's failure did not reach the caller");
+		assert.equal(pendingTimeouts(), 1, "The timeout was dropped although a child failed");
+		assert.isFalse(loadFailed.called, "Reported as failed before the timeout");
+
+		await clock.tickAsync(TIMEOUT);
+		assert.isTrue(loadFailed.calledOnceWith("Load timeout"), "A failed child was not reported after the timeout");
+	});
+
+	it("reports a timeout when one child fails and the others load", async() =>
+	{
+		addChild(Promise.resolve());
+		addChild(Promise.reject(new Error("child failed")));
+		addChild(Promise.resolve());
+
+		// @ts-ignore loadFinished() is protected
+		await element.loadFinished().catch(() => {});
+		assert.equal(pendingTimeouts(), 1, "The timeout was dropped although a child failed");
+
+		await clock.tickAsync(TIMEOUT);
+		assert.isTrue(loadFailed.calledOnceWith("Load timeout"), "A failed child was not reported after the timeout");
+	});
+
+	it("reports a timeout when a child never finishes loading", async() =>
+	{
+		addChild(new Promise(() => {}));
+
+		// @ts-ignore loadFinished() is protected
+		const finished = element.loadFinished();
+		await clock.tickAsync(TIMEOUT - 1);
+		assert.isFalse(loadFailed.called, "Reported as failed before the timeout");
+
+		await clock.tickAsync(1);
+		await finished;
+		assert.isTrue(loadFailed.calledOnceWith("Load timeout"), "A child that never loads was not reported after the timeout");
+	});
+});

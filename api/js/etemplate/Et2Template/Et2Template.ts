@@ -601,6 +601,7 @@ export class Et2Template extends Et2Widget(LitElement) implements Et2LayoutHost
 		deferred = deferred.filter((d) => { return d.widget !== this});
 
 		let ready = false;
+		let loadTimeout : number;
 
 		// Wait for everything to be loaded, then finish it up.  Use timeout to give anything else a chance
 		// to run.
@@ -612,11 +613,15 @@ export class Et2Template extends Et2Widget(LitElement) implements Et2LayoutHost
 
 				// Clean up load timeout if it's there, we did eventually finish
 				this.querySelector(":scope > #load-error")?.remove();
+
+				// Everything loaded: the pending timeout has nothing left to report, and would keep this template
+				// and its widgets in memory until it runs.  Only here, a widget failing to load leaves it running.
+				window.clearTimeout(loadTimeout);
 			}),
 			// If loading takes too long, give some feedback so we can try to track down why
 			new Promise((resolve) =>
 			{
-				setTimeout(() =>
+				loadTimeout = window.setTimeout(() =>
 					{
 						if(ready)
 						{
