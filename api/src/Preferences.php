@@ -44,6 +44,11 @@ class Preferences
 	 * account_id for forced prefs
 	 */
 	const FORCED_ID = -1;
+	/**
+	 * Error code of MariaDB for an update of a row, which another transaction changed since this one read it
+	 * (innodb_snapshot_isolation)
+	 */
+	const ROW_CHANGED = 1020;
 
 	/**
 	 * account the class is instanciated for
@@ -854,6 +859,9 @@ class Preferences
 	 *
 	 * User prefs for saveing are in $this->user not in $this->data, which are the effectiv prefs only!
 	 *
+	 * The preferences of an application are stored as a whole: of two requests saving the same ones at the
+	 * same time, the later one wins. A database refusing that (self::ROW_CHANGED) is asked once more.
+	 *
 	 * @param boolean $update_session_info =false old param, seems not to be used (not used anymore)
 	 * @param string $type ='user' which prefs to update: user/default/forced
 	 * @param boolean $invalid_cache =true should we invalidate the cache, default true (not used anymore)
@@ -887,37 +895,62 @@ class Preferences
 			(!($old_prefs = $this->cache_read($account_id)) || $old_prefs != $prefs))
 		{
 			//error_log(__METHOD__."(type=$type) saved, because old_prefs[$account_id] != prefs=".array2string($prefs));
-			$changed = 0;
-			foreach($prefs as $app => $value)
+			for($retry = true; ; $retry = false)
 			{
-				// check if app preferences have changed, if not no need to save them
-				// we use two seemingly identical conditions (== and !array_diff_assoc()), as both are necessary
-				// to handle values like "" and "0" correctly (not skip updating the prefs)
-				if (!empty($old_prefs[$app]) && $old_prefs[$app] == $value &&
-					// array_diff_assoc() gives PHP Warning:  Array to string conversion, if values are arrays
-					!array_udiff_assoc($old_prefs[$app] ?? [], $value, static fn($a, $b) => $a != $b))
+				try
 				{
-					continue;
-				}
-				if (!$changed++) $this->db->transaction_begin();
+					$changed = 0;
+					$deleted = [];
+					foreach($prefs as $app => $value)
+					{
+						// check if app preferences have changed, if not no need to save them
+						// we use two seemingly identical conditions (== and !array_diff_assoc()), as both are necessary
+						// to handle values like "" and "0" correctly (not skip updating the prefs)
+						if (!empty($old_prefs[$app]) && $old_prefs[$app] == $value &&
+							// array_diff_assoc() gives PHP Warning:  Array to string conversion, if values are arrays
+							!array_udiff_assoc($old_prefs[$app] ?? [], $value, static fn($a, $b) => $a != $b))
+						{
+							continue;
+						}
+						if (!$changed++) $this->db->transaction_begin();
 
-				if (!is_array($value) || !$value)
-				{
-					$this->db->delete($this->table, array(
-						'preference_owner' => $account_id,
-						'preference_app'   => $app,
-					), __LINE__, __FILE__);
-					unset($prefs[$app]);
+						if (!is_array($value) || !$value)
+						{
+							$this->db->delete($this->table, array(
+								'preference_owner' => $account_id,
+								'preference_app'   => $app,
+							), __LINE__, __FILE__);
+							$deleted[] = $app;
+						}
+						else
+						{
+							$this->db->insert($this->table,array(
+								'preference_value' => json_encode($value),
+							),array(
+								'preference_owner' => $account_id,
+								'preference_app'   => $app,
+							),__LINE__,__FILE__);
+						}
+					}
+					break;
 				}
-				else
+				catch(Db\Exception $e)
 				{
-					$this->db->insert($this->table,array(
-						'preference_value' => json_encode($value),
-					),array(
-						'preference_owner' => $account_id,
-						'preference_app'   => $app,
-					),__LINE__,__FILE__);
+					// end the transaction, also for whoever catches the exception
+					if ($changed)
+					{
+						$this->db->transaction_abort();
+						$this->db->transaction_commit();
+					}
+					if ($e->getCode() != self::ROW_CHANGED || !$retry)
+					{
+						throw $e;
+					}
 				}
+			}
+			foreach($deleted as $app)
+			{
+				unset($prefs[$app]);
 			}
 			if ($changed)
 			{
