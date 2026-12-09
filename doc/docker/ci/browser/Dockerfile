@@ -1,4 +1,4 @@
-# Browser image for tests and scans that drive EGroupware in a real browser (doc/docker/docker-compose.browser.yml)
+# Browser image for tests and scans that drive EGroupware in a real browser (doc/docker/ci/docker-compose.browser.yml)
 #
 # Playwright's image brings Node and Playwright's own Chromium, Firefox and WebKit builds. Stock Firefox from
 # Mozilla's apt repository is added on top: Playwright's patched Firefox opens no Marionette port, so the

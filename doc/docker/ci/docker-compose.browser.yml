@@ -1,8 +1,7 @@
 # Browser tests against a test instance: an overlay for doc/docker/ci/instance.sh (EGW_CI_OVERLAYS)
 #
-# Replaces nginx's config with one that serves the checked-out sources (not the image's baked-in
-# /usr/share/egroupware), and adds a browser container built from doc/docker/ci/browser: Playwright with its own
-# Chromium, Firefox and WebKit, plus stock Firefox.
+# Adds a browser container built from doc/docker/ci/browser: Playwright with its own Chromium, Firefox and WebKit,
+# plus stock Firefox. The instance's nginx serves the checked-out sources.
 #
 # Everything is addressed by service name from inside the project's network: the browser container and PHP in
 # the egroupware container both see EGroupware as http://nginx/egroupware/ ($EGW_CI_URL in the browser
@@ -13,11 +12,6 @@
 # fresh container, as the invoking user with HOME=/tmp, so files it writes into the checkout are not owned by root.
 
 services:
-  nginx:
-    volumes:
-      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}:/var/www:ro
-      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/nginx-checkout.conf:/etc/nginx/conf.d/default.conf:ro
-
   browser:
     build: ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/browser
     container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-browser

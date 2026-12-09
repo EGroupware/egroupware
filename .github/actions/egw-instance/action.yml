@@ -52,8 +52,8 @@ inputs:
     default: ''
   browser:
     description: >-
-      Add nginx serving the checkout and the browser container (Playwright with its browsers, and stock Firefox),
-      doc/docker/docker-compose.browser.yml
+      Add the browser container (Playwright with its browsers, and stock Firefox),
+      doc/docker/ci/docker-compose.browser.yml
     default: 'false'
   overlays:
     description: Further compose files for the instance, as instance.sh's EGW_CI_OVERLAYS
@@ -108,7 +108,7 @@ runs:
       run: |
         set -euo pipefail
         [ -f "$SRC/doc/docker/ci/instance.sh" ] || { echo "::error::no EGroupware checkout with doc/docker/ci/instance.sh in $SRC: set egw-ref, or check it out first"; exit 1; }
-        [ "$BROWSER" != true ] || OVERLAYS="doc/docker/docker-compose.browser.yml $OVERLAYS"
+        [ "$BROWSER" != true ] || OVERLAYS="doc/docker/ci/docker-compose.browser.yml $OVERLAYS"
         {
           echo "EGW_CI_ROOT=$SRC"
           echo "COMPOSE_PROJECT_NAME=$PROJECT"

@@ -21,7 +21,7 @@ set -euo pipefail
 
 SCAN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-egwscan}"
-export EGW_CI_OVERLAYS="${EGW_CI_OVERLAYS:-doc/docker/docker-compose.browser.yml}"
+export EGW_CI_OVERLAYS="${EGW_CI_OVERLAYS:-doc/docker/ci/docker-compose.browser.yml}"
 # before sourcing: instance.sh prints its own usage when called without a step
 if [ $# -eq 0 ]; then sed -n '3,20p' "$SCAN_DIR/ci.sh"; exit 1; fi
 . "$SCAN_DIR/../../../doc/docker/ci/instance.sh"
