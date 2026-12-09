@@ -7,6 +7,20 @@
  * the test user, and sets the preferences the scan relies on (no "start your working time" dialog
  * over the page after login).
  *
+ * Apps seed themselves: an app's own tests/scan/seed.php (eg. tracker/tests/scan/seed.php) is run
+ * for every app the test user may run, after the apps seeded here. It runs in the test user's
+ * session, with $scan to work with:
+ *
+ *     $scan->account_id                  the test user
+ *     $scan->rows                        how many rows a list should get
+ *     $scan->title(int $n, string $what) title of seeded row n: "Scan seed 007 <what>"
+ *     $scan->words                       ten words to vary titles with: $scan->words[$n % 10]
+ *     $scan->seeded($table, $title_column, $owner_column)  how many seeded rows the user has in a table
+ *     $scan->seed(string $what, int $have, int $want, callable $create)
+ *                                        calls $create(int $n) for every missing row n, reports the result
+ *
+ * Such a file has to be idempotent as this one is, and throws an Exception if it can not seed.
+ *
  * Idempotent: seeded rows are recognised by their title (SEED_PREFIX), only the missing ones are
  * created, nothing is changed or deleted. Run it any number of times.
  *
@@ -85,8 +99,12 @@ $words = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hote
 $prefs = new Api\Preferences($account_id);
 $prefs->read_repository(false);
 $prefs->add('timesheet', 'workingtime_session', 'no', 'user');
+// ... and calendar opens with its list instead of a day or week view: the list is what the list scenarios need
+// visible (the view calendar was last in is kept in saved_states, defaultcalendar is used without one)
+$prefs->add('calendar', 'defaultcalendar', 'listview', 'user');
+$prefs->add('calendar', 'saved_states', ['view' => 'listview'], 'user');
 $prefs->save_repository(false, 'user');
-echo "preferences: timesheet workingtime_session=no\n";
+echo "preferences: timesheet workingtime_session=no, calendar opens with its list\n";
 
 if (isset($apps['addressbook']))
 {
@@ -213,4 +231,32 @@ if (isset($apps['filemanager']))
 			throw new Exception("filemanager: can not write $path");
 		}
 	});
+}
+
+// Apps seeding themselves: their own tests/scan/seed.php, see the head of this file
+$scan = new class($account_id, $rows, $words)
+{
+	public function __construct(public readonly int $account_id, public readonly int $rows, public readonly array $words) {}
+
+	public function title(int $n, string $what) : string
+	{
+		return sprintf('%s %03d %s', SEED_PREFIX, $n, $what);
+	}
+
+	public function seeded(string $table, string $title_column, string $owner_column) : int
+	{
+		return seeded($table, $title_column, $owner_column, $this->account_id);
+	}
+
+	public function seed(string $what, int $have, int $want, callable $create) : void
+	{
+		seed($what, $have, $want, $create);
+	}
+};
+foreach (array_keys($apps) as $app)
+{
+	if (file_exists($file = EGW_SERVER_ROOT."/$app/tests/scan/seed.php") && realpath($file) !== __FILE__)
+	{
+		(static function(string $file, object $scan) { require $file; })($file, $scan);
+	}
 }

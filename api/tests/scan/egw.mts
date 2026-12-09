@@ -208,7 +208,12 @@ export async function probeApp(d : Driver, app : string) : Promise<AppProbe>
 		const probe : any = {app, list: false};
 		const nm = h.list(app);
 		const hidden = h.appElement(app)?.nextmatch;
-		if (nm && nm.totalCount > 0)
+		// home has no list of its own: a list its start view shows is the one of a portlet
+		if (app === 'home')
+		{
+			probe.listReason = 'no list of its own (its portlets may hold lists)';
+		}
+		else if (nm && nm.totalCount > 0)
 		{
 			probe.list = true;
 			probe.total = nm.totalCount;
@@ -246,8 +251,9 @@ export async function probeApp(d : Driver, app : string) : Promise<AppProbe>
 			{
 				const found = await w.egw.request('EGroupware\\Api\\Etemplate\\Widget\\Link::ajax_link_search',
 					[app, '', 'seed', {num_rows: 1}]).catch(() => null);
-				const first = Array.isArray(found) ? found[0] : found && Object.entries(found)[0];
-				id = Array.isArray(first) ? first[0] : first?.id;
+				// the result lists {value: id, label: title} under their index, next to "total", the number of matches
+				const first : any = Object.entries(found ?? {}).find(([key]) => key !== 'total')?.[1];
+				id = first?.value ?? first?.id;
 			}
 			if (id)
 			{

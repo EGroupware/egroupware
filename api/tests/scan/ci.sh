@@ -38,22 +38,30 @@ step_seed() {
 		egroupware php api/tests/scan/seed.php
 }
 
+# the instance's on-shutdown.log (beside its files directory, only there once PHP logged into it), empty without one
+shutdown_log() {
+	"${COMPOSE[@]}" exec -T egroupware sh -c 'cat /var/lib/egroupware/*/on-shutdown.log 2>/dev/null' || true
+}
+
 step_scan() { # browser [run.mts argument...]
 	[ $# -gt 0 ] || { echo "::error::scan needs a browser: firefox or chromium" >&2; exit 1; }
-	local browser="$1" status=0 since commit; shift
+	local browser="$1" status=0 since commit shutdown_size; shift
 	mkdir -p "$EGW_CI_ROOT/$SCAN_OUT"
 	since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	commit="$(git -C "$EGW_CI_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 	[ -z "$(git -C "$EGW_CI_ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ] || commit="$commit (with local changes)"
 	export SCAN_COMMIT="$commit" EGW_CI_USER="$SCAN_USER"
+	shutdown_size="$(shutdown_log | wc -c)"
 	EGW_CI_BROWSER_ENV="$EGW_CI_BROWSER_ENV SCAN_COMMIT SCAN_APPS SCAN_SCENARIOS SCAN_SWITCH_TO"
 	step_browser node --no-warnings api/tests/scan/run.mts "$browser" --out "$SCAN_OUT" "$@" || status=$?
-	# PHP errors are only in the egroupware container's log: what it logged during the scan, for the report
+	# PHP errors are in the egroupware container's log: what it logged during the scan, for the report ...
 	"${COMPOSE[@]}" logs --no-color --no-log-prefix --timestamps --since "$since" egroupware \
 		> "$EGW_CI_ROOT/$SCAN_OUT/$browser-php.log" 2>&1 || true
+	# ... and in on-shutdown.log, for what PHP logs once the response is sent: what the scan added to it
+	shutdown_log | tail -c "+$((shutdown_size + 1))" > "$EGW_CI_ROOT/$SCAN_OUT/$browser-shutdown.log" || true
 	if [ -f "$EGW_CI_ROOT/$SCAN_OUT/$browser.raw.json" ]; then
 		step_browser node --no-warnings api/tests/scan/report.mts "$SCAN_OUT/$browser.raw.json" \
-			--php-log "$SCAN_OUT/$browser-php.log" || status=$?
+			--php-log "$SCAN_OUT/$browser-php.log" --shutdown-log "$SCAN_OUT/$browser-shutdown.log" || status=$?
 		if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$EGW_CI_ROOT/$SCAN_OUT/$browser.md" >> "$GITHUB_STEP_SUMMARY"; fi
 	else
 		echo "::error::the $browser scan wrote no results"

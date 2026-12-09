@@ -6,27 +6,27 @@
 			"kind": "console",
 			"browser": "chromium",
 			"reason": "The Content-Security-Policy's script-src lists 'trusted-types-eval' next to 'unsafe-eval' (api/src/Header/ContentSecurityPolicy.php, $sources), sent to every browser. Chromium before 145 does not know the source, ignores it (eval keeps working through 'unsafe-eval') and logs this error for every document, popups, about:blank, srcdoc and blob documents included. Playwright 1.56.1 (pulled in by @web/test-runner-playwright) ships Chromium 141; Playwright 1.58 ships Chromium 145, with it this entry should go. Real users see it only in an outdated browser, and only in the console.",
-			"reviewed": false
+			"reviewed": true
 		},
 		{
 			"pattern": "CSP_CSPEventHandlerScriptViolation.*vendor/bower-asset/jquery/dist/jquery\\.min\\.js",
 			"kind": "pageerror",
 			"browser": "firefox",
 			"reason": "jQuery 1.12.4's feature test (jquery.js 'Support: IE<9 ..., Firefox (lack focus(in | out) events)') sets an onfocusin attribute on a detached div when 'onfocusin' in window is false, which it is in Firefox (and Chromium). Firefox checks the Content-Security-Policy (no 'unsafe-inline' for script-src-attr) when the attribute is set and reports it, Chromium only when a handler would run: once per document loading jQuery, in every Firefox, for real users too. Harmless (only the test's result, jQuery then emulates focusin); goes away with jQuery 3 or without jQuery.",
-			"reviewed": false
+			"reviewed": true
 		},
 		{
 			"pattern": "Etemplate::ajax_destroy_session (net::ERR_ABORTED|NS_BINDING_ABORTED|NS_ERROR_ABORT)",
 			"kind": "requestfailed",
 			"reason": "etemplate2.bind_unload() sends ajax_destroy_session with navigator.sendBeacon() from pagehide (keepalive in egw_json.ts): when the scan loads the framework again at the start of every scenario, in Firefox also for every popup the scan closes. The browsers report the beacon of a document that goes away as aborted, but it is delivered: checked 2026-12-08 with beacons to a unique URL from pagehide, main window navigating and popups closed by window.close(), every one reached php-fpm in both browsers (Firefox even reported its response). Not a product error.",
-			"reviewed": false
+			"reviewed": true
 		},
 		{
 			"pattern": "/images/bi-[\\w-]+\\.svg NS_BINDING_ABORTED",
 			"kind": "requestfailed",
 			"browser": "firefox",
 			"reason": "Closing a timesheet edit popup re-renders the Save & New dropdown's icon while the window unloads (destroying a widget sets its onclick, which requests an update), and Et2Image fetches its inline SVG on every render: Firefox reports the fetch the unload aborts. Harmless, the fetch's rejection is caught; it would go away if Et2Image did not fetch again for an unchanged image.",
-			"reviewed": false
+			"reviewed": true
 		}
 	]
 }

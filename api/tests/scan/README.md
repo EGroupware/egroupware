@@ -25,10 +25,10 @@ the same way locally (`ci.sh`). See "Run the scan" below.
 | `selftest/www/` | The fixture pages: one function per kind of iteration, clean or leaking. |
 | `selftest/thresholds.json` | Thresholds of the self-test's scenarios. |
 | `egw.mts` | EGroupware helpers: log in, wait for the framework, find the apps (from the framework), an app's list (its visible `Et2Nextmatch`) and its add and edit popups (from the link registry); page code helpers (`inPage()`). |
-| `scenarios.mts` | The five generic scenarios per app: list refresh, filter toggle, scroll, app switch, popups. |
+| `scenarios.mts` | The five generic scenarios per app (list refresh, filter toggle, scroll, app switch, popups) and the scenarios of single apps (`APP_SCENARIO_KINDS`). |
 | `run.mts` | Runner: all apps x scenarios in one browser, writes `<browser>.raw.json`. |
 | `report.mts` | Adds the PHP errors of the run, applies the allowlist and expected failures, writes `<browser>.json` and the Markdown summary `<browser>.md`, exits 1 on anything new. |
-| `seed.php` | Rows for every app's list (contacts, InfoLog, calendar, timesheets, resources, files) and the scan's preferences, as the test user; idempotent. |
+| `seed.php` | Rows for every app's list (contacts, InfoLog, calendar, timesheets, resources, files) and the scan's preferences, as the test user; idempotent. Then runs every installed app's own `<app>/tests/scan/seed.php`. |
 | `ci.sh` | Test instance (`doc/docker/ci/instance.sh`) plus the steps `users`, `seed`, `scan <browser>`, `all`. |
 | `thresholds.json` | Per-iteration thresholds of the size metrics, per scenario and browser. |
 | `allowlist.json` | Known errors: pattern, reason, `reviewed`. |
@@ -80,14 +80,16 @@ api/tests/scan/ci.sh down
 The compose project is `egwscan` (`COMPOSE_PROJECT_NAME`), the test user `scan`. Results are in
 `test-results/scan/`: `<browser>.json` (per scenario: verdict, measurement series, errors, time
 window; browser version, commit), `<browser>.md` (the summary, also appended to
-`$GITHUB_STEP_SUMMARY`), `<browser>-php.log` (the egroupware container's log of the run).
+`$GITHUB_STEP_SUMMARY`), `<browser>-php.log` (the egroupware container's log of the run),
+`<browser>-shutdown.log` (what the run added to the instance's `on-shutdown.log`).
 
 What a run does:
 
 - **Apps** come from the running instance: the framework's application list (every app with a
-  tab), minus `mail`, which this version does not cover (no mail server in the stack). The user's
-  apps without a tab (eg. groupdav, importexport) and mail are listed as "not covered" in the
-  summary, with the reason. `--apps` / `SCAN_APPS` and `--scenarios` / `SCAN_SCENARIOS` filter.
+  tab), minus `mail`, which this version does not cover (no mail server in the stack), and the apps
+  left out on purpose (`NOT_COVERED` in `run.mts`: aitools has no page of its own, rag's list is not
+  seeded). They and the user's apps without a tab (eg. groupdav, importexport) are listed as "not
+  covered" in the summary, with the reason. `--apps` / `SCAN_APPS` and `--scenarios` / `SCAN_SCENARIOS` filter.
 - **Scenarios** (`scenarios.mts`), 3 warm-up and 20 measured iterations each, a measurement every 5:
   - *list refresh*: `refresh()` of the app's list, wait until its rows are back
   - *filter toggle*: search the list for `001` (some seeded rows), then restore its search
@@ -101,12 +103,26 @@ What a run does:
   scenario left behind does not count against the next. An iteration taking more than 3 minutes
   makes the scenario an error.
 
-  An app without a visible list skips the list scenarios (calendar keeps its list view's
-  nextmatch hidden behind the week view); one without a popup in its link registry skips the popup
-  (calendar's add opens a dialog in the main window, filemanager has no add). The summary says
-  which and why. No scenario changes data; the summary lists any whose list changed its row count.
+  Some apps have scenarios of their own on top (`APP_SCENARIO_KINDS`), which run for that app only:
+  - *calendar*: day view, week view, month view, planner by user, by category and by month: show
+    the view, move one step forward and back, return to the list (the seed makes the list
+    calendar's start view, so the list scenarios run too)
+  - *projectmanager*: elements list, price list and gantt chart of the first seeded project: show
+    it, refresh it, return to the project list
+  - *home*: portlet reload, every portlet reloads its content
+  - *preferences*: tab switch, through all tabs of the settings and back to the first
+  - *status*: user list refresh, fetch the lists again and redraw them
+
+  An app without a visible list skips the list scenarios (home, preferences, status); one without a
+  popup in its link registry skips the popup (calendar's add opens a dialog in the main window,
+  filemanager has no add). A list without rows skips them too: an app outside this repository fills
+  its list with its own `tests/scan/seed.php`, which the seed step runs with `$scan` (the test
+  user's `account_id`, the number of `rows`, and the helpers `title()`, `seeded()`, `seed()`), see
+  the docblock in `seed.php`. The summary says which scenarios were skipped and why. No scenario changes data; the summary lists any whose list changed its row count.
 - **Errors**: everything `takeErrors()` reports during a scenario, plus every PHP error the
-  egroupware container logged in its time window (php-fpm's `PHP message:` lines). Errors before
+  egroupware container logged in its time window (php-fpm's `PHP message:` lines), plus every
+  PHP error logged after a response was sent, which only reaches the instance's `on-shutdown.log`
+  (reported without a scenario, as "after a response"). Errors before
   the first scenario (login, probing the apps) count as "startup".
 - **Verdict**: the run fails on a confirmed leak, a scenario that broke (threw), or an error,
   unless `expected-failures.json` or `allowlist.json` lists it. Entries with `"reviewed": false`

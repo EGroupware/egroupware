@@ -2,13 +2,15 @@
 /**
  * Scan report: judge a run of run.mts, write its results and summary, exit 1 if it failed
  *
- *     api/tests/scan/report.mts <dir>/<browser>.raw.json [--php-log <file>] [--json <file>] [--summary <file>]
+ *     api/tests/scan/report.mts <dir>/<browser>.raw.json [--php-log <file>] [--shutdown-log <file>] [--json <file>] [--summary <file>]
  *
  * Reads the raw results of one browser's run and the egroupware container's log of the same time
  * (`docker compose logs --timestamps`, ci.sh passes it), then:
  *
  *  - takes every PHP error of the log (php-fpm's "PHP message:" lines, a stack trace joined to the
  *    message it belongs to) and attributes it to the scenario whose time window it falls in
+ *  - takes every message the run added to EGroupware's on-shutdown.log (--shutdown-log), where PHP
+ *    logs once a request's response is sent
  *  - matches every browser and PHP error against allowlist.json, every failed or broken scenario
  *    against expected-failures.json
  *  - writes the results (default <dir>/<browser>.json: the raw results plus PHP errors and the
@@ -104,6 +106,26 @@ export function parsePhpLog(log : string) : PhpError[]
 	return errors;
 }
 
+/**
+ * the messages of (a part of) EGroupware's on-shutdown.log, which gets what PHP logs once a request's
+ * response is sent
+ *
+ * PHP starts every message with "[<date and time>] "; lines without it (a stack trace) belong to the
+ * message before them. The time is in the server's time zone and format, and kept as written.
+ */
+export function parseShutdownLog(log : string) : PhpError[]
+{
+	const errors : PhpError[] = [];
+	for (const line of log.split('\n'))
+	{
+		const match = line.match(/^\[([^\]]+)\] (.*)$/);
+		if (match) errors.push({time: match[1], message: match[2].trim()});
+		else if (line.trim() && errors.length) errors[errors.length - 1].message += '\n' + line;
+		else if (line.trim()) errors.push({time: '', message: line.trim()});
+	}
+	return errors;
+}
+
 /** the allowlist entry an error matches, or undefined */
 export function allowedBy(error : {kind : string, message : string, url? : string}, browser : string, allowlist : AllowEntry[]) : number | undefined
 {
@@ -157,13 +179,14 @@ async function main()
 {
 	const {values, positionals} = parseArgs({allowPositionals: true, options: {
 		'php-log': {type: 'string'},
+		'shutdown-log': {type: 'string'},
 		json: {type: 'string'},
 		summary: {type: 'string'},
 		allowlist: {type: 'string'},
 		expected: {type: 'string'},
 	}});
 	const rawFile = positionals[0];
-	if (!rawFile) throw new Error('usage: report.mts <browser>.raw.json [--php-log file] [--json file] [--summary file]');
+	if (!rawFile) throw new Error('usage: report.mts <browser>.raw.json [--php-log file] [--shutdown-log file] [--json file] [--summary file]');
 	const raw : RunResults = JSON.parse(readFileSync(rawFile, 'utf8'));
 	const browser = raw.browser;
 	const allowlist : AllowEntry[] = readJson(values.allowlist || join(HERE, 'allowlist.json'), {errors: []}).errors;
@@ -184,6 +207,12 @@ async function main()
 		const record = raw.scenarios.find(r => t >= Date.parse(r.startedAt) && t <= Date.parse(r.endedAt));
 		const first = raw.scenarios[0] ? Date.parse(raw.scenarios[0].startedAt) : runEnd;
 		add({kind: 'php', message: php.message, time: php.time, where: record?.name ?? (t < first ? 'startup' : 'outside scenarios')});
+	}
+	// ci.sh passes only what the scan added to on-shutdown.log, so all of it belongs to the run
+	const shutdownLog = values['shutdown-log'] && existsSync(values['shutdown-log']) ? readFileSync(values['shutdown-log'], 'utf8') : undefined;
+	for (const php of shutdownLog ? parseShutdownLog(shutdownLog) : [])
+	{
+		add({kind: 'php', message: php.message, time: php.time, where: 'after a response (on-shutdown.log)'});
 	}
 
 	// scenario outcomes

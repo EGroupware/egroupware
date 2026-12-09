@@ -19,7 +19,7 @@ on:
         description: Apps to scan, comma separated (empty for all)
         default: ''
       scenarios:
-        description: Scenarios to run, comma separated (empty for all; list refresh, filter toggle, scroll, app switch, popups)
+        description: Scenarios to run, comma separated (empty for all; eg. list refresh, filter toggle, scroll, app switch, popups, week view)
         default: ''
 
 concurrency:

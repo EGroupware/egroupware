@@ -37,7 +37,7 @@ import type {AppProbe} from './egw.mts';
 import {checkScenario} from './loop.mts';
 import type {Scenario, ScenarioResult} from './loop.mts';
 import {loadThresholds, thresholdsFor} from './pass-rule.mts';
-import {SCENARIO_KINDS, scenarioFor, scenarioName} from './scenarios.mts';
+import {APP_SCENARIO_KINDS, SCENARIO_KINDS, allScenarioKinds, scenarioFor, scenarioName} from './scenarios.mts';
 import type {ScenarioKind} from './scenarios.mts';
 import type {ExpectedFailure} from './report.mts';
 
@@ -46,6 +46,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /** apps this version of the scan does not cover, with the reason the report gives */
 export const NOT_COVERED : Record<string, string> = {
 	mail: 'not covered: the scan\'s stack has no mail server (mail scenarios are a later step)',
+	aitools: 'not covered: left out on purpose, it has no page of its own to visit (its index.php does not exist)',
+	rag: 'not covered: left out on purpose, its list is not seeded',
 };
 
 export interface ScenarioRecord
@@ -126,9 +128,12 @@ async function main()
 	const user = process.env.EGW_CI_USER, password = process.env.EGW_CI_PASSWORD;
 	if (!user || !password) throw new Error('EGW_CI_USER and EGW_CI_PASSWORD are needed (ci.sh passes them)');
 	const appFilter = list(values.apps ?? process.env.SCAN_APPS);
-	const kinds = (list(values.scenarios ?? process.env.SCAN_SCENARIOS) ?? [...SCENARIO_KINDS]) as ScenarioKind[];
-	const unknown = kinds.filter(kind => !SCENARIO_KINDS.includes(kind));
-	if (unknown.length) throw new Error(`unknown scenarios: ${unknown.join(', ')}, known: ${SCENARIO_KINDS.join(', ')}`);
+	// without a filter every app runs the generic scenarios, then its own
+	const filter = list(values.scenarios ?? process.env.SCAN_SCENARIOS);
+	const unknown = (filter ?? []).filter(kind => !allScenarioKinds().includes(kind));
+	if (unknown.length) throw new Error(`unknown scenarios: ${unknown.join(', ')}, known: ${allScenarioKinds().join(', ')}`);
+	const kindsOf = (app : string) : ScenarioKind[] => [...SCENARIO_KINDS, ...(APP_SCENARIO_KINDS[app] ?? [])]
+		.filter(kind => !filter || filter.includes(kind));
 	const out = values.out || 'test-results/scan';
 	mkdirSync(out, {recursive: true});
 	const file = join(out, `${browser}.raw.json`);
@@ -195,7 +200,7 @@ async function main()
 			const switchTo = process.env.SCAN_SWITCH_TO && process.env.SCAN_SWITCH_TO !== probe.app ? process.env.SCAN_SWITCH_TO :
 				probe.app !== 'preferences' && names.includes('preferences') ? 'preferences' :
 				names.find(name => name !== probe.app && name === 'home') ?? names.find(name => name !== probe.app)!;
-			for (const kind of kinds)
+			for (const kind of kindsOf(probe.app))
 			{
 				const t = Date.now();
 				const record : ScenarioRecord = {app: probe.app, kind, name: scenarioName(probe.app, kind), verdict: 'skipped',
