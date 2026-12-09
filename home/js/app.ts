@@ -21,6 +21,7 @@ import './Et2PortletWeather';
 import "../../calendar/js/Et2PortletCalendar";
 import type Sortable from "sortablejs/modular/sortable.complete.esm.js";
 import {Et2Dialog} from "../../api/js/etemplate/Et2Dialog/Et2Dialog";
+import {egw_getAppObjectManager} from "../../api/js/egw_action/egw_action";
 import type {egwAction} from "../../api/js/egw_action/egw_action";
 
 /**
@@ -76,6 +77,11 @@ export class HomeApp extends EgwApp
 			{
 				others[i].clear();
 			}
+
+			// Drop Home's action objects: the one of the index template and those of the widgets in the
+			// portlets' content would otherwise stay in the global object manager, keeping their
+			// destroyed widgets and DOM alive. Opening Home again creates new ones.
+			egw_getAppObjectManager(false, this.appname)?.remove();
 		}
 	}
 

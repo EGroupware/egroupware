@@ -133,16 +133,37 @@ export class Et2Portlet extends Et2Widget(SlCard)
 		{
 			return;
 		}
+		this._clearContent();
+	}
+
+	/**
+	 * Clear the portlet's content: the etemplates loaded into the portlet element or into one of its
+	 * direct children
+	 *
+	 * A portlet's first content is loaded into its own element (a form) with the page and then moved
+	 * into the portlet; a reload loads it into the portlet element itself. Each is registered with
+	 * etemplate2 under its container's DOM id. Only etemplates whose container is that element are
+	 * cleared, not ones of another element with the same id.
+	 */
+	protected _clearContent()
+	{
+		if(this._clearingContent)
+		{
+			return;
+		}
 		this._clearingContent = true;
 		try
 		{
-			const domId = this.getAttribute("id");
-			let replaced : etemplate2 | null;
-			let last : etemplate2 | null = null;
-			while(domId && (replaced = etemplate2.getById(domId)) && replaced !== last)
+			for(const container of [this, ...Array.from(this.children)])
 			{
-				last = replaced;
-				replaced.clear();
+				const domId = container.getAttribute("id");
+				let loaded : etemplate2 | null;
+				let last : etemplate2 | null = null;
+				while(domId && (loaded = etemplate2.getById(domId)) && loaded !== last && loaded.DOMContainer === container)
+				{
+					last = loaded;
+					loaded.clear();
+				}
 			}
 		}
 		finally
@@ -157,6 +178,32 @@ export class Et2Portlet extends Et2Widget(SlCard)
 
 		Promise.all([/* any others here...*/ this.updateComplete])
 			.then(() => this._setupMoveResize());
+	}
+
+	/**
+	 * Release the portlet once it is removed from the page for good
+	 *
+	 * Two global registries keep a removed portlet alive, with its widgets and its content:
+	 * - interact.js keeps every element set up for moving and resizing until it is unset
+	 * - etemplate2 keeps the etemplate loaded into the portlet until it is cleared. Nothing else
+	 *   clears it when the portlet goes away: closing Home clears only Home's own templates, while a
+	 *   portlet's content can be another app's template (eg. a calendar view).
+	 *
+	 * A portlet that is moved disconnects and connects again within the same task, so it is only
+	 * released if it is still out of the document after that.
+	 */
+	disconnectedCallback()
+	{
+		super.disconnectedCallback();
+
+		setTimeout(() =>
+		{
+			if(!this.isConnected)
+			{
+				interact(this).unset();
+				this._clearContent();
+			}
+		});
 	}
 
 	/**
