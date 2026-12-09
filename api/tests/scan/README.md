@@ -88,7 +88,7 @@ What a run does:
 - **Apps** come from the running instance: the framework's application list (every app with a
   tab), minus `mail`, which this version does not cover (no mail server in the stack), and the apps
   left out on purpose (`NOT_COVERED` in `run.mts`: aitools has no page of its own, rag's list is not
-  seeded). They and the user's apps without a tab (eg. groupdav, importexport) are listed as "not
+  seeded, rocketchat only shows a server the instance does not run). They and the user's apps without a tab (eg. groupdav, importexport) are listed as "not
   covered" in the summary, with the reason. `--apps` / `SCAN_APPS` and `--scenarios` / `SCAN_SCENARIOS` filter.
 - **Scenarios** (`scenarios.mts`), 3 warm-up and 20 measured iterations each, a measurement every 5:
   - *list refresh*: `refresh()` of the app's list, wait until its rows are back

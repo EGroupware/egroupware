@@ -48,6 +48,7 @@ export const NOT_COVERED : Record<string, string> = {
 	mail: 'not covered: the scan\'s stack has no mail server (mail scenarios are a later step)',
 	aitools: 'not covered: left out on purpose, it has no page of its own to visit (its index.php does not exist)',
 	rag: 'not covered: left out on purpose, its list is not seeded',
+	rocketchat: 'not covered: left out on purpose, it only shows a Rocket.Chat server, which the instance does not run',
 };
 
 export interface ScenarioRecord
