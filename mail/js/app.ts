@@ -5197,7 +5197,12 @@ export class MailApp extends EgwApp
 						if (this.et2.getWidgetById('enddate') && this.et2.getWidgetById('enddate').get_value()) filters.enddate = this.et2.getWidgetById('enddate').value;
 					}
 			}
-			nm.applyFilters(filters); // this should refresh the active folder
+			// applyFilters() fetches only if a filter changed - otherwise reload the rows ourselves,
+			// every caller asks because the folder's messages changed
+			if (nm.applyFilters(filters) === false)
+			{
+				nm.refresh(null);
+			}
 		}
 		if (_refreshVacationNotice) this.callRefreshVacationNotice();
 	}
@@ -6281,6 +6286,13 @@ export class MailApp extends EgwApp
 				tree = this.et2.getWidgetById(this.nm_index+'[foldertree]');
 			}
 			folder = tree.value;
+			// The folder tree's context menu does not select the folder it was opened on, so a
+			// "readall" from there names its folder only in _elems - the message list's own
+			// "readall" (_elems are message rows, no tree node) means the displayed folder.
+			if (_action.id == 'readall' && _elems?.[0]?.id && tree.getNode?.(_elems[0].id))
+			{
+				folder = _elems[0].id;
+			}
 		}
 		if (data['all']=='cancel') return false;
 
@@ -6320,9 +6332,17 @@ export class MailApp extends EgwApp
 			// is always false here, set a few lines up), so it can go straight to a dedicated
 			// JMAP-native "every message in the folder" path instead of flagMessages()'s shared,
 			// filter-aware dispatch.
-			this.jmap.markAllRead(this.buildJmapQuery(data)).then(() =>
+			this.jmap.markAllRead(this.buildJmapQuery({activeFilters: {selectedFolder: folder}})).then(() =>
 			{
-				this.refreshMessageGrid(!!data.popup);
+				const owner = this.nmOwner();
+				// The server sends no counter for a folder without unread messages (an IMAP
+				// account's setFolderStatus() skips a 0), so clear the badge here - a mail
+				// arriving meanwhile still gets its count from refreshFolderStatus() below.
+				owner?.app.setFolderStatus({[folder]: 0});
+				if (owner && folder === owner.app.et2?.getWidgetById(owner.app.nm_index+'[foldertree]')?.getValue())
+				{
+					this.refreshMessageGrid(!!data.popup);
+				}
 				this.refreshFolderStatus(folder, 'thisfolderonly', false, true);
 			}).catch((error) =>
 			{
