@@ -27,6 +27,12 @@
 			"browser": "firefox",
 			"reason": "Closing a timesheet edit popup re-renders the Save & New dropdown's icon while the window unloads (destroying a widget sets its onclick, which requests an update), and Et2Image fetches its inline SVG on every render: Firefox reports the fetch the unload aborts. Harmless, the fetch's rejection is caught; it would go away if Et2Image did not fetch again for an unchanged image.",
 			"reviewed": true
+		},
+		{
+			"pattern": "Rocketchat\\\\Hooks::avatar_stat\\(\\).*Rocketchat is not configured",
+			"kind": "php",
+			"reason": "The test instance installs rocketchat without a Rocket.Chat server to configure it with. Its avatar hook is asked for every user avatar shown anywhere (contact lists, the status app, the avatar in the framework's header) and logs that it is not configured each time. Says nothing about the page that was scanned; a configured installation does not log it.",
+			"reviewed": false
 		}
 	]
 }
