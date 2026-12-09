@@ -105,16 +105,24 @@ export class Et2LayoutController implements ReactiveController
 	 * Measured in place, in one go: the host is given the preferred width and no height, read, and
 	 * put back before the browser paints.
 	 *
+	 * A layout holding a list has no such size: the list fills whatever room it gets and scrolls
+	 * inside it, so it has no width or height it would like.  The layout's own preference
+	 * (one --column-min-width wide column for a stack) would squeeze its columns, so there is none,
+	 * and whoever asked keeps the size it already has.
+	 * Only a list that is a child of the layout itself counts: one on a tab of an edit form does not
+	 * decide how big the form is.
+	 *
 	 * @param columns how many columns to ask for, the layout's own preference by default
 	 * @return the size of the host's content box, or null if it has no layout to measure (not
-	 *         laid out yet, or not rendered)
+	 *         laid out yet, or not rendered) or holds a list
 	 */
-	getPreferredSize(columns? : number) : Et2LayoutSize | null
+	getPreferredSize(columns?: number): Et2LayoutSize | null
 	{
 		// A shadow-DOM host exposes its wrapper as part "base"; a light-DOM host has it as a child
 		const base = this.host.shadowRoot?.querySelector<HTMLElement>('[part="base"]') ??
 			this.host.querySelector<HTMLElement>(':scope > [part~="base"]');
-		if(!this.activeStrategy || !base || !this.host.isConnected)
+		if(!this.activeStrategy || !base || !this.host.isConnected ||
+			this.host.querySelector(":scope > et2-nextmatch"))
 		{
 			return null;
 		}

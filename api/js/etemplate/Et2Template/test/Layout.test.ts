@@ -638,6 +638,28 @@ describe("Et2Template getPreferredSize()", () =>
 		assert.isAtLeast(preferred.height, 100, "the rows' height at that width, not the host's own");
 		assert.equal(element.getAttribute("style"), before, "the measuring left the host's style changed");
 	});
+
+	// eg. the ACL popup: a stack's one --column-min-width column shrank the popup around the list to 413px
+	it("has no preference when the layout holds a list, which fills whatever room it gets", async() =>
+	{
+		const element = await make(html`
+            <et2-template layout="stack" style="--column-min-width: 300px; display: block; height: 120px;">
+                <et2-nextmatch></et2-nextmatch>
+                <div style="height: 50px"></div>
+            </et2-template>`);
+
+		assert.isNull(element.getPreferredSize());
+	});
+
+	it("still has one when a list is only somewhere inside the layout, eg. on a tab", async() =>
+	{
+		const element = await make(html`
+            <et2-template layout="stack" style="--column-min-width: 300px; display: block; height: 120px;">
+                <div style="height: 50px"><et2-nextmatch></et2-nextmatch></div>
+            </et2-template>`);
+
+		assert.isNotNull(element.getPreferredSize());
+	});
 });
 
 /**
