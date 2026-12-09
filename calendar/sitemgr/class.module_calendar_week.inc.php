@@ -281,7 +281,9 @@ class module_calendar_week extends Module
 			if((int)$params['numWeeks'] != (int)$ui->cal_prefs['multiple_weeks'])
 			{
 				$anon_user = $GLOBALS['egw']->accounts->name2id($GLOBALS['Common_BO']->sites->current_site['anonymous_user'],'account_lid','u');
+				// save_repository() stores the whole in-memory set of the app, so read the stored preferences first
 				$pref = new Api\Preferences($anon_user);
+				$pref->read_repository(false);
 				$pref->add('calendar','multiple_weeks',(int)$params['numWeeks']);
 				$pref->save_repository();
 			}

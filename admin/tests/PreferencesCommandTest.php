@@ -25,8 +25,8 @@ class PreferencesCommandTest extends CommandBase
 
 	protected function setUp() : void
 	{
-		Api\Cache::unsetInstance(Api\Preferences::class, 'forced');
-		Api\Cache::unsetInstance(Api\Preferences::class, 'default');
+		Api\Cache::unsetInstance(Api\Preferences::class, Api\Preferences::FORCED_ID);
+		Api\Cache::unsetInstance(Api\Preferences::class, Api\Preferences::DEFAULT_ID);
 		Api\Cache::unsetInstance(Api\Preferences::class, $GLOBALS['egw_info']['user']['account_id']);
 	}
 	protected function tearDown() : void
@@ -38,8 +38,8 @@ class PreferencesCommandTest extends CommandBase
 			Api\Preferences::delete_preference(static::APP, $this->preference_name, 'forced');
 		}
 
-		Api\Cache::unsetInstance(Api\Preferences::class, 'forced');
-		Api\Cache::unsetInstance(Api\Preferences::class, 'default');
+		Api\Cache::unsetInstance(Api\Preferences::class, Api\Preferences::FORCED_ID);
+		Api\Cache::unsetInstance(Api\Preferences::class, Api\Preferences::DEFAULT_ID);
 		Api\Cache::unsetInstance(Api\Preferences::class, $GLOBALS['egw_info']['user']['account_id']);
 		parent::tearDown();
 	}
@@ -240,23 +240,35 @@ class PreferencesCommandTest extends CommandBase
 	 * Try to delete an existing preference
 	 *
 	 * We check the various combinations, such as deleting a default when the user
-	 * has a value.
-	 *
+	 * has a value: the value of the deleted level is gone, the one of the other
+	 * level stays and is the effective one.
 	 */
 	#[\PHPUnit\Framework\Attributes\DataProvider('typeChangeDataProvider')]
 	public function testDeletePreference($type, $check, $override)
 	{
 		// Set up
 		$log_count = $this->get_log_count();
-		$account = $type == 'group' ? $GLOBALS['egw']->accounts->name2id('Default') : $GLOBALS['egw_info']['user']['account_id'];
+		$account = $GLOBALS['egw_info']['user']['account_id'];
 
-		$set = array($this->config_name => null);
-		$old = array($this->config_name => 'It will log whatever');
+		$set = array($this->preference_name => null);
+		$old = array($this->preference_name => $type . ' original value');
+		$check_original = $check . ' original value';
 
+		// read_repository() first: save_repository() stores the object's whole set, not only what was added
 		$prefs = new Api\Preferences(in_array($type, array('default', 'forced')) ? $type : $account);
-		$prefs->add(static::APP, $this->config_name, $old[$this->config_name], in_array($type, array('default', 'forced')) ? $type : 'user');
+		$prefs->read_repository(false);
+		$prefs->add(static::APP, $this->preference_name, $old[$this->preference_name], $type);
 		$prefs->save_repository(false, $type);
 
+		$prefs = new Api\Preferences(in_array($check, array('default', 'forced')) ? $check : $account);
+		$prefs->read_repository(false);
+		$prefs->add(static::APP, $this->preference_name, $check_original, $check);
+		$prefs->save_repository(false, $check);
+
+		// Both levels have their value, the level with the higher priority gives the effective one
+		$pre_pref = new Api\Preferences($account);
+		$pre = $pre_pref->read_repository(false);
+		$this->assertEquals($override ? $old[$this->preference_name] : $check_original, $pre[static::APP][$this->preference_name]);
 
 		// Execute
 		$command = new admin_cmd_edit_preferences($account, $type, static::APP, $set, $old);
@@ -264,17 +276,20 @@ class PreferencesCommandTest extends CommandBase
 		$command->run();
 
 		// Check
-		$account = $check == 'group' ? $GLOBALS['egw']->accounts->name2id('Default') : $GLOBALS['egw_info']['user']['account_id'];
 		$post_pref = new Api\Preferences($account);
-		$post = $post_pref->read_repository();
+		$post = $post_pref->read_repository(false);
 
-		// At user level
-		$this->assertEquals($override ? $set[$this->preference_name] : $old[$this->preference_name], $post[static::APP][$this->preference_name]);
+		// At type level - the value is gone
+		$post_app = $post_pref->$type;
+		$this->assertArrayNotHasKey($this->preference_name, $post_app[static::APP] ?? [],
+			"$type preferences still has {$this->preference_name}");
 
-		// At type level
-		// Get type as an array since direct sub-access doesn't work in 5.6
+		// At the other level - untouched
 		$post_app = $post_pref->$check;
-		$this->assertNull($post_app[static::APP][$this->preference_name]);
+		$this->assertEquals($check_original, $post_app[static::APP][$this->preference_name] ?? null);
+
+		// At user level - the other level's value is the effective one now
+		$this->assertEquals($check_original, $post[static::APP][$this->preference_name] ?? null);
 
 		$this->assertGreaterThan($log_count, $this->get_log_count(), "Command ($command) did not log");
 	}
