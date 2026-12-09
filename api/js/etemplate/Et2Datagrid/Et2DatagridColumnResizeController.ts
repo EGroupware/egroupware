@@ -36,8 +36,16 @@ export class Et2DatagridColumnResizeController implements ReactiveController
 		host.addController(this);
 	}
 
+	/**
+	 * A grid connected again after it was rendered (eg. moved to another place) renders once more,
+	 * so its handles are bound again.
+	 */
 	hostConnected() : void
 	{
+		if(this.host.hasUpdated)
+		{
+			this.host.requestUpdate();
+		}
 	}
 
 	hostDisconnected() : void
@@ -47,13 +55,18 @@ export class Et2DatagridColumnResizeController implements ReactiveController
 	}
 
 	/**
-	 * Re-bind resize handles after every render - matches the unconditional call
-	 * this replaced from the host's own `updated()`, since `setupInteract()`
-	 * already no-ops when the handle set hasn't changed.
+	 * Re-bind resize handles after every render, since `setupInteract()` already
+	 * no-ops when the handle set hasn't changed.
+	 *
+	 * A grid out of the document binds none: interact.js keeps every bound
+	 * element in a global list until it is unset, and a render after the grid
+	 * was removed (any pending one, or the one `clearDragState()` requests)
+	 * would otherwise bind its handles again, keeping the grid with its rows
+	 * and everything around it alive.
 	 */
 	hostUpdated() : void
 	{
-		if(this.host._isColumnResizeDisabled())
+		if(!this.host.isConnected || this.host._isColumnResizeDisabled())
 		{
 			this.teardownInteract();
 		}

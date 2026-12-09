@@ -125,6 +125,62 @@ describe("Et2Datagrid tile view virtualizer connection recovery", () =>
 
 		host.remove();
 	});
+
+	/**
+	 * Behaviour under test: a virtualizer woken up by the grid itself (above) is disconnected when
+	 * the grid is removed, although Lit, which still considers the virtualize() directive
+	 * disconnected, does not do it.
+	 *
+	 * Why it matters: a connected virtualizer keeps scroll listeners on the window and on the
+	 * ancestors it was connected in, which keep the removed grid, its rows and everything around
+	 * it alive for as long as the page lives (eg. a list in a Home portlet, after Home is closed).
+	 *
+	 * Setup: the directive is disconnected the way Lit does it when a host is removed, through the
+	 * element's root part (Lit's private `__childPart`, `_$Do` in its production build), while the
+	 * grid stays in the document; the next update wakes the virtualizer up.
+	 *
+	 * Pass criteria: after removing the grid the virtualizer is disconnected and has no scroll
+	 * listener left; putting the grid back connects it again.
+	 */
+	it("disconnects a virtualizer it woke up when the grid is removed", async() =>
+	{
+		const host = document.createElement("div");
+		host.style.cssText = "height:400px;width:600px;";
+		document.body.appendChild(host);
+
+		const el = createTileDatagrid();
+		el.setInitialRows(makeItems(15));
+		el.total = 15;
+		host.appendChild(el);
+		try
+		{
+			await el.updateComplete;
+			assert.isNotNull(await waitForTileRow(el, "row-0"), "rows should render on initial mount");
+			const virtualizer = (el.shadowRoot!.querySelector("#rows") as any)[virtualizerRef];
+			const rootPart = (el as any).__childPart ?? (el as any)._$Do;
+			assert.isFunction(rootPart?.setConnected, "precondition: Lit's root part of the element");
+
+			rootPart.setConnected(false);
+			assert.isFalse(virtualizer._connected, "precondition: Lit disconnected the virtualizer");
+			el.requestUpdate();
+			await el.updateComplete;
+			await Promise.resolve();
+			assert.isTrue(virtualizer._connected, "precondition: the grid woke the virtualizer up");
+
+			el.remove();
+			assert.isFalse(virtualizer._connected, "the virtualizer of the removed grid is still connected");
+			assert.lengthOf(virtualizer._scrollEventListeners, 0, "scroll listeners left");
+
+			host.appendChild(el);
+			await el.updateComplete;
+			await Promise.resolve();
+			assert.isTrue(virtualizer._connected, "the virtualizer was not connected again with the grid");
+		}
+		finally
+		{
+			host.remove();
+		}
+	});
 });
 
 describe("Et2Datagrid tile view printing", () =>

@@ -123,3 +123,50 @@ describe("Et2Datagrid bottom pin", () =>
 		assert.isFalse((<any>grid)._bodyPinnedToEnd, "a new result set has its own end, unrelated to the old one");
 	});
 });
+
+/**
+ * Contract under test: the row body is observed for the bottom pin only while the grid is in the
+ * document, also when the grid renders after it was removed.
+ *
+ * Why it matters: removing the grid ends the observation. One started by a render after that is
+ * never ended, and in Firefox an observation holds its target strongly: the removed grid with all
+ * its rows stays in memory (eg. a list in a Home portlet, every time Home is closed).
+ *
+ * Setup: a real grid, mounted and rendered; whether the row body is observed is read from the
+ * grid's own observer and the body it records as observed. Assertions compare to booleans: a
+ * failing assertion on a DOM node does not finish formatting its message.
+ */
+describe("Et2Datagrid bottom pin observation", () =>
+{
+	it("does not observe the row body of a removed grid, and observes it again once connected", async() =>
+	{
+		const host = document.createElement("div");
+		host.style.cssText = "height:400px;width:600px;";
+		document.body.appendChild(host);
+		const grid = new Et2Datagrid();
+		grid.columns = [{key: "label", title: "Label", width: "100%"}] as any;
+		host.appendChild(grid);
+		try
+		{
+			await grid.updateComplete;
+			assert.isTrue((<any>grid)._rowsBody !== null, "precondition: the grid rendered its row body");
+			assert.isTrue((<any>grid)._bottomPinObservedBody === (<any>grid)._rowsBody, "precondition: the row body is observed");
+
+			grid.remove();
+			// a render after the grid was removed
+			grid.requestUpdate();
+			await grid.updateComplete;
+			assert.isTrue((<any>grid)._bottomPinResizeObserver === null, "an observer was started for the removed grid");
+			assert.isTrue((<any>grid)._bottomPinObservedBody === null, "the row body of the removed grid is recorded as observed");
+
+			host.appendChild(grid);
+			await grid.updateComplete;
+			assert.isTrue((<any>grid)._bottomPinResizeObserver !== null, "no observer once the grid is connected again");
+			assert.isTrue((<any>grid)._bottomPinObservedBody === (<any>grid)._rowsBody, "the row body is not observed again");
+		}
+		finally
+		{
+			host.remove();
+		}
+	});
+});

@@ -1430,6 +1430,17 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 		}
 		this._requestQueue.dispose();
 		super.disconnectedCallback();
+
+		// Lit disconnects the virtualizer only if it considers the virtualize() directive connected,
+		// which it does not after _reconnectStuckVirtualizer() woke the virtualizer up. One still
+		// connected here would keep its scroll listeners on the window and on the ancestors it was
+		// connected in, and with them this grid and everything around it, once the grid is gone.
+		// connectedCallback() connects it again when the grid comes back.
+		const virtualizer = this._virtualize as any;
+		if(virtualizer?._connected && typeof virtualizer.disconnected === "function")
+		{
+			virtualizer.disconnected();
+		}
 	}
 
 	/**
@@ -2046,11 +2057,16 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 	 * The extent reaches the DOM as a min-height on the row body, written both by the
 	 * virtualizer itself and by _syncRowsMinHeight(). Observing the element covers
 	 * both rather than trying to hook every writer.
+	 *
+	 * Only while the grid is in the document: disconnectedCallback() ends the observation, and
+	 * one started by a render after that would never end. In Firefox an observation holds its
+	 * target strongly, which would keep the removed grid with its rows alive. The first render
+	 * after the grid is connected again observes it again.
 	 */
 	private _observeBottomPin()
 	{
 		const rowsBody = this._rowsBody as HTMLElement | null;
-		if(!rowsBody || this.embeddedVirtualized || this._bottomPinObservedBody === rowsBody)
+		if(!rowsBody || !this.isConnected || this.embeddedVirtualized || this._bottomPinObservedBody === rowsBody)
 		{
 			return;
 		}
