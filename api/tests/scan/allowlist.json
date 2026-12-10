@@ -1,5 +1,5 @@
 {
-	"_comment": "Known errors of the scan (report.mts): an error matching no entry fails the run. One entry each: pattern (regular expression matched against \"<kind>: <message> <url>\"), kind (optional: console, pageerror, http, requestfailed, php), browser (optional), reason, reviewed (false: added without a developer's review, the summary lists it prominently until someone checks it and sets it true).",
+	"_comment": "Known errors of the scan (report.mts): an error matching no entry fails the run. One entry each: pattern (regular expression matched against \"<kind>: <message> <url>\"), kind (optional: console, pageerror, http, requestfailed, php), browser (optional), reason, temporary (optional, true: the error is going to go away, a complete run without a hit for the entry fails so it gets removed), reviewed (false: added without a developer's review, the summary lists it prominently until someone checks it and sets it true).",
 	"errors": [
 		{
 			"pattern": "contains an invalid source: ''trusted-types-eval''",
@@ -33,6 +33,13 @@
 			"kind": "php",
 			"reason": "The test instance installs rocketchat without a Rocket.Chat server to configure it with. Its avatar hook is asked for every user avatar shown anywhere (contact lists, the status app, the avatar in the framework's header) and logs that it is not configured each time. Says nothing about the page that was scanned; a configured installation does not log it.",
 			"reviewed": false
+		},
+		{
+			"pattern": "Mail\\\\Account::get_default\\(\\) acc_id=\\d+ selected as default SMTP account \\(async context\\)",
+			"kind": "php",
+			"reason": "Diagnostic logging in Api\\Mail\\Account::get_default(), added to find out which SMTP account a background job picks: it logs this for every notification sent outside a user's request, eg. for an entry the scan saves. Not an error. Temporary: the logging is to be removed again, the run then fails for this entry until it is removed too.",
+			"reviewed": false,
+			"temporary": true
 		}
 	]
 }

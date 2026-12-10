@@ -24,9 +24,12 @@
  * allowlist.json, one entry per known error:
  *
  *     {"pattern": "<regular expression>", "kind": "console|pageerror|http|requestfailed|php" (optional),
- *      "browser": "firefox|chromium" (optional), "reason": "...", "reviewed": false}
+ *      "browser": "firefox|chromium" (optional), "reason": "...", "reviewed": false,
+ *      "temporary": true (optional)}
  *
- * The pattern is matched against "<kind>: <message> <url>". expected-failures.json, one entry per
+ * The pattern is matched against "<kind>: <message> <url>". An entry marked temporary is for an
+ * error that is going to go away, eg. diagnostic logging: a complete run without a hit for it fails,
+ * so the entry gets removed and does not stay to hide the same message coming back. expected-failures.json, one entry per
  * known leak or broken scenario:
  *
  *     {"scenario": "<app> <kind>", "browser": "firefox|chromium" (optional),
@@ -57,6 +60,8 @@ export interface ExpectedFailure
 	verdict? : 'fail' | 'error';
 	reason : string;
 	reviewed : boolean;
+	/** the error is going to go away: a complete run without a hit fails, see the head of this file */
+	temporary? : boolean;
 }
 
 /** an error of the run, browser or PHP, with where it happened and whether it is allowlisted */
@@ -226,7 +231,11 @@ async function main()
 	const newFailures = outcomes.filter(o => o.failed && o.expectedIndex === undefined);
 	const newErrors = errors.filter(e => e.allowed === undefined);
 	const dataChanged = raw.scenarios.filter(r => r.totalAfter !== undefined && r.totalBefore !== r.totalAfter);
-	const pass = !raw.fatal && !newFailures.length && !newErrors.length;
+	// temporary entries the run could have hit, but did not: only a complete run tells, with the PHP log for PHP's
+	const gone = raw.fatal || raw.partial ? [] : allowlist.filter((entry, index) => entry.temporary &&
+		(!entry.browser || entry.browser === browser) && (entry.kind !== 'php' || phpLog) &&
+		!errors.some(e => e.allowed === index));
+	const pass = !raw.fatal && !newFailures.length && !newErrors.length && !gone.length;
 
 	const json = values.json || `${base}.json`;
 	writeFileSync(json, JSON.stringify({...raw, pass, errors, phpLog: !!phpLog,
@@ -241,6 +250,13 @@ async function main()
 	md.push(`Commit ${raw.commit}, ${raw.scenarios.filter(r => r.verdict !== 'skipped').length} scenarios run in ${seconds(raw.durationMs ?? 0)}` +
 		`, PHP log ${phpLog ? 'checked' : '**not available**'}.`, '');
 	if (raw.fatal) md.push('**The run broke off:**', '', '```', raw.fatal, '```', '');
+	if (gone.length)
+	{
+		md.push('### Temporary allowlist entries to remove', '',
+			'No error of this run matched them: what they were added for is gone. Remove them from allowlist.json.', '');
+		for (const entry of gone) md.push(`- \`${short(entry.pattern, 120)}\`: ${entry.reason}`);
+		md.push('');
+	}
 	const unreviewedAllow = allowlist.map((entry, index) => ({entry, index, hits: errors.filter(e => e.allowed === index).length})).filter(a => !a.entry.reviewed);
 	const unreviewedExpected = expected.map((entry, index) => ({entry, index})).filter(e => !e.entry.reviewed);
 	if (unreviewedAllow.length || unreviewedExpected.length)

@@ -86,6 +86,8 @@ export interface RunResults
 	apps : AppProbe[];
 	/** the user's apps the scan does not visit, with the reason */
 	notCovered : {app : string, reason : string}[];
+	/** the run was limited to some apps or scenarios (--apps, --scenarios) */
+	partial? : boolean;
 	/** errors reported while logging in and looking at the apps, before the first scenario */
 	startupErrors : ScanError[];
 	scenarios : ScenarioRecord[];
@@ -148,6 +150,7 @@ async function main()
 	const results : RunResults = {
 		browser, version: d.version, commit: process.env.SCAN_COMMIT || 'unknown', url: base, user,
 		startedAt: new Date(started).toISOString(), apps: [], notCovered: [], startupErrors: [], scenarios: [],
+		partial: !!(appFilter || filter),
 	};
 	const save = () =>
 	{

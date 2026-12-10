@@ -31,7 +31,7 @@ the same way locally (`ci.sh`). See "Run the scan" below.
 | `seed.php` | Runs every installed app's own `<app>/tests/scan/seed.php` as the test user: rows for the app's list, what its own scenarios open, its preferences for the scan; idempotent. |
 | `ci.sh` | Test instance (`doc/docker/ci/instance.sh`) plus the steps `users`, `seed`, `scan <browser>`, `all`. |
 | `thresholds.json` | Per-iteration thresholds of the size metrics, per scenario and browser. |
-| `allowlist.json` | Known errors: pattern, reason, `reviewed`. |
+| `allowlist.json` | Known errors: pattern, reason, `reviewed`, `temporary`. |
 | `expected-failures.json` | Known leaks or broken scenarios: scenario, browser, reason, `reviewed`. |
 
 ## Run the self-test
@@ -134,7 +134,9 @@ What a run does:
   the first scenario (login, probing the apps) count as "startup".
 - **Verdict**: the run fails on a confirmed leak, a scenario that broke (threw), or an error,
   unless `expected-failures.json` or `allowlist.json` lists it. Entries with `"reviewed": false`
-  were added without a developer's review; the summary lists them first, with their hits. A
+  were added without a developer's review; the summary lists them first, with their hits. An
+  allowlist entry with `"temporary": true` is for an error that is going to go away (eg. diagnostic
+  logging): a complete run without a hit for it fails, until the entry is removed. A
   scenario `expected-failures.json` lists as failing in this browser runs without the confirmation
   rerun (it would only double its time); the summary lists it if it passed.
 
