@@ -60,6 +60,12 @@ config:
 
 `EGW_URL="http://your-host/egroupware" vendor/bin/phpunit -c doc/phpunit.xml calendar/tests/CalDAV/YourTest.php`
 
+To run the suite the way CI does, on a freshly installed test instance in Docker with its own database, from a
+checkout no other EGroupware runs from (a git worktree):
+
+`doc/docker/ci/phpunit.sh all` (whole suite), `doc/docker/ci/phpunit.sh phpunit --filter YourTest` (again, on the
+instance that is up), `doc/docker/ci/phpunit.sh down` (remove it). The script's header lists its steps and settings.
+
 * Tests that extend EGroupware\Api\LoggedInTest will run tests as the logged-in 'demo' user configured in `phpunit.xml`.
 * Ask if you don't know the proper host.
 * Make sure tests clean up after themselves, even if they fail.
