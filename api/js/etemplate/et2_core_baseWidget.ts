@@ -18,6 +18,47 @@ import type {et2_inputWidget} from "./et2_core_inputWidget";
 import {egwIsMobile} from "../egw_action/egw_action_common";
 
 /**
+ * Click listener of each widget, so the same function can be added to and removed from its node
+ */
+const clickListeners = new WeakMap<et2_baseWidget, (_ev : MouseEvent) => any>();
+
+/**
+ * Get the click listener of a widget
+ *
+ * The listener calls the widget's click() method with the widget as `this` and the node as second
+ * argument.  A return value of false stops the event's default action and its propagation.
+ *
+ * A widget that binds click() itself (an own property, set before its node is attached) gets that
+ * function: such widgets also add it as listener themselves, and the same function is added only once.
+ *
+ * @param {et2_baseWidget} _widget
+ * @returns {Function}
+ */
+function clickListener(_widget : et2_baseWidget) : (_ev : MouseEvent) => any
+{
+	if(Object.prototype.hasOwnProperty.call(_widget, "click"))
+	{
+		return _widget.click;
+	}
+	let listener = clickListeners.get(_widget);
+	if(!listener)
+	{
+		listener = function(this : HTMLElement, _ev : MouseEvent)
+		{
+			const result = _widget.click(_ev, this);
+			if(result === false)
+			{
+				_ev.preventDefault();
+				_ev.stopPropagation();
+			}
+			return result;
+		};
+		clickListeners.set(_widget, listener);
+	}
+	return listener;
+}
+
+/**
  * Class which manages the DOM node itself. The simpleWidget class is derrived
  * from et2_DOMWidget and implements the getDOMNode function. A setDOMNode
  * function is provided, which attatches the given node to the DOM if possible.
@@ -197,7 +238,7 @@ export class et2_baseWidget extends et2_DOMWidget implements et2_IAligned
 		// Remove the binding to the click handler
 		if(this.node && typeof this.node.removeEventListener == "function")
 		{
-			this.node.removeEventListener("click", this.click);
+			this.node.removeEventListener("click", clickListener(this));
 		}
 
 		return super.detachFromDOM();
@@ -210,7 +251,7 @@ export class et2_baseWidget extends et2_DOMWidget implements et2_IAligned
 		// Add the binding for the click handler
 		if (this.node)
 		{
-			this.node.addEventListener("click", this.click);
+			this.node.addEventListener("click", clickListener(this));
 			if (typeof this.onclick == 'function') jQuery(this.node).addClass('et2_clickable');
 		}
 
@@ -251,9 +292,10 @@ export class et2_baseWidget extends et2_DOMWidget implements et2_IAligned
 	 * Click handler calling custom handler set via onclick attribute to this.onclick
 	 *
 	 * @param _ev
-	 * @returns
+	 * @param _node node the listener is on, passed on to the handler after the widget
+	 * @returns false to stop the event's default action and propagation
 	 */
-	click(_ev)
+	click(_ev, _node? : HTMLElement)
 	{
 		if(typeof this.onclick == 'function')
 		{

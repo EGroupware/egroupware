@@ -81,7 +81,8 @@ export class et2_progress extends et2_valueWidget implements et2_IDetachedDOM
 	{
 		super.click(e);
 
-		if(this.options.href)
+		// set_href() wraps the node in a link opening href itself
+		if(this.options.href && !this.node.parentElement?.matches("a"))
 		{
 			this.egw().open_link(this.options.href, this.options.extra_link_target, this.options.extra_link_popup);
 		}
