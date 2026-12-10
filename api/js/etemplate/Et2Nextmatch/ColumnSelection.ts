@@ -204,7 +204,7 @@ export class Et2ColumnSelection extends Et2InputWidget(LitElement)
 			}));
 		}
 		const widget = this._customfieldsWidget(column);
-		if(jQuery.isEmptyObject(widget?.customfields || {}))
+		if(Object.keys(widget?.customfields || {}).length === 0)
 		{
 			return [];
 		}
