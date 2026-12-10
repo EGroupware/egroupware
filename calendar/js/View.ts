@@ -120,12 +120,10 @@ export abstract class View
 		{
 			list = list.split(',');
 		}
-		if(!(<string><unknown>list).indexOf && jQuery.isPlainObject(list))
+		// The preference can arrive as an object keyed by index instead of an array
+		if(list && typeof list === "object" && !Array.isArray(list))
 		{
-			list = jQuery.map(list, function(el)
-			{
-				return el;
-			});
+			list = Object.values(list);
 		}
 		return (<string[]>list).indexOf(state.view) >= 0 ?
 			   0 :
