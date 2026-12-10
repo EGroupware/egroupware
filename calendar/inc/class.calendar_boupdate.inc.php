@@ -427,13 +427,12 @@ class calendar_boupdate extends calendar_bo
 													 'start' => $search_start,
 				                                     'end'   => $search_end,
 				'users' => $users,
-				'ignore_acl' => true,	// otherwise we get only events readable by the user
 				'enum_groups' => true,	// otherwise group-events would not block time
 				'query' => array(
 					'cal_non_blocking' => 0,
 				),
 				'no_integration' => true,	// do NOT use integration of other apps
-			));
+			), ignore_acl: true);	// otherwise we get only events readable by the user
 			if ($this->debug > 2 || $this->debug == 'conflicts')
 			{
 				$this->debug_message(__METHOD__ . '() checking for potential overlapping events for users %1 from %2 to %3', false, $users, $recurrence_start, $search_end);
