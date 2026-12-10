@@ -5191,7 +5191,7 @@ export class MailApp extends EgwApp
 		{
 			nm = this.et2.getWidgetById(this.nm_index);
 		}
-		const dates = this.et2.getWidgetById('mail.index.datefilter');
+		const dates = this.et2.getWidgetById('mail.index.dates');
 		const filter = this.et2.getWidgetById('cat_id');
 		if(nm && filter)
 		{
