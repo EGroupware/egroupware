@@ -155,6 +155,138 @@ class ImportHandler
 	}
 
 	/**
+	 * Save a message/rfc822 attachment (eg. a mail forwarded as attachment) as a message of its
+	 * own in the drafts folder of the account the containing message belongs to
+	 *
+	 * The attachment is written to a temporary file in the user's VFS home (same location
+	 * AttachmentHandler::vfsOpen() uses), imported via importMessageToFolder() and the temporary
+	 * file is removed again, whether the import succeeded or not.
+	 *
+	 * Refused, before anything is fetched, unless the id names the current user and a mail
+	 * account valid for them; refused, before anything is appended, unless the fetched part
+	 * parses as an RFC 822 message (it must have a header block with a From header).
+	 *
+	 * @param string $attachment_id '::' delimited app::user::profile::mailbox::uid::part-id::is_winmail::name
+	 * @return array with values for keys 'msg' (string) and 'success' (bool)
+	 */
+	public function saveAttachmentToDrafts(string $attachment_id) : array
+	{
+		$parts = explode('::', $attachment_id, 8);
+		$profileID = (int)($parts[2] ?? 0);
+		$denied = [
+			'msg' => lang('Permission denied!'),
+			'success' => false,
+		];
+		if (count($parts) < 8 || $parts[0] !== 'mail' ||
+			(int)$parts[1] !== (int)$GLOBALS['egw_info']['user']['account_id'] || $profileID <= 0)
+		{
+			return $denied;
+		}
+		try
+		{
+			// throws NotFound if the account does not exist or is not valid for the current user
+			Mail\Account::read($profileID);
+		}
+		catch (Api\Exception\NotFound $e)
+		{
+			return $denied;
+		}
+		$name = Mail::clean_subject_for_filename(str_replace('?', '_', $parts[7])) ?: 'message';
+		if (!preg_match('/\.eml$/i', $name))
+		{
+			$name .= '.eml';
+		}
+		$temp_dir = '/home/'.$GLOBALS['egw_info']['user']['account_lid'].'/.mail/';
+		if (!Api\Vfs::is_dir($temp_dir))
+		{
+			Api\Vfs::mkdir($temp_dir);
+		}
+		try
+		{
+			$saved = $this->ui->attachmentHandler()->vfsSaveAttachments([$attachment_id], $temp_dir.$name, 'rename');
+		}
+		catch (\Exception $e)
+		{
+			return [
+				'msg' => $e->getMessage(),
+				'success' => false,
+			];
+		}
+		$temp_path = $saved['savepath'][$attachment_id] ?? null;
+		if (empty($saved['success']) || empty($temp_path))
+		{
+			if ($temp_path && Api\Vfs::file_exists($temp_path))
+			{
+				Api\Vfs::unlink($temp_path);
+			}
+			return [
+				'msg' => $saved['msg'] ?? lang('Error saving %1!', $name),
+				'success' => false,
+			];
+		}
+
+		$preservedServerID = $this->ui->mail_bo->profileID;
+		try
+		{
+			if (!self::looksLikeMessage(file_get_contents(Api\Vfs::PREFIX.$temp_path, false, null, 0, 65536)))
+			{
+				return [
+					'msg' => lang('File rejected, no %2. Is:%1', lang('unknown'), 'message/rfc822'),
+					'success' => false,
+				];
+			}
+			if ($profileID != $preservedServerID)
+			{
+				$this->ui->changeProfile($profileID);
+			}
+			$draftFolder = $this->ui->mail_bo->getDraftFolder(false);
+			$this->importMessageToFolder([
+				'name' => Api\Vfs::basename($temp_path),
+				'type' => 'message/rfc822',
+				'file' => Api\Vfs::PREFIX.$temp_path,
+				'size' => filesize(Api\Vfs::PREFIX.$temp_path),
+			], $draftFolder, Mail::getRandomString());
+
+			return [
+				'msg' => lang('Message saved to folder %1', $draftFolder),
+				'success' => true,
+			];
+		}
+		catch (\Exception $e)
+		{
+			return [
+				'msg' => $e->getMessage(),
+				'success' => false,
+			];
+		}
+		finally
+		{
+			Api\Vfs::unlink($temp_path);
+			if ($preservedServerID != $this->ui->mail_bo->profileID)
+			{
+				$this->ui->changeProfile($preservedServerID);
+			}
+		}
+	}
+
+	/**
+	 * Whether the start of a file is an RFC 822 message: a header block, ended by an empty line,
+	 * that parses into headers including From
+	 *
+	 * @param string|false $head first bytes of the file
+	 * @return bool
+	 */
+	private static function looksLikeMessage($head) : bool
+	{
+		if (!is_string($head) || !preg_match('/^(.+?)\r?\n\r?\n/s', $head, $matches))
+		{
+			return false;
+		}
+		$headers = \Horde_Mime_Headers::parseHeaders($matches[1]);
+		return !empty($headers['From']);
+	}
+
+	/**
 	 * @param array $formData Array with information of name, type, file and size; file is
 	 *      required, name, type and size may be set here to meet the requirements
 	 *      Example: $formData['name'] = 'a_email.eml';

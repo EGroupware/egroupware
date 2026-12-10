@@ -2309,6 +2309,18 @@ class Ui
 	}
 
 	/**
+	 * Ajax function to save a message/rfc822 attachment as a message in the drafts folder
+	 *
+	 * Responds with an array with values for keys 'msg' and 'success'.
+	 *
+	 * @param string $attachment_id '::' delimited app::user::profile::mailbox::uid::part-id::is_winmail::name
+	 */
+	function ajax_saveAttachmentToDrafts($attachment_id)
+	{
+		Api\Json\Response::get()->data($this->importHandler()->saveAttachmentToDrafts((string)$attachment_id));
+	}
+
+	/**
 	 * Ajax function to save message(s)/attachment(s) in the vfs
 	 *
 	 * @param array $params array of mail ids and action name

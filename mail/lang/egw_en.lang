@@ -445,6 +445,7 @@ message learned as ham (not spam) and moved back to inbox	mail	en	Message learne
 message learned as spam and moved to spam folder	mail	en	Message learned as spam and moved to spam folder
 message preview area	mail	en	Message preview area
 message saved successfully.	mail	en	Message saved successfully.
+message saved to folder %1	mail	en	Message saved to folder %1
 message send failed: %1	mail	en	Message send failed: %1
 message send successfully.	mail	en	Message send successfully.
 message verified successfully but the signer’s certificate could not be verified.	mail	en	Message verified successfully but the signer’s certificate could not be verified.
@@ -650,6 +651,7 @@ save as tracker on send	mail	en	Check button to create as ticket after sending
 save attachment	mail	en	Save attachment
 save attachments	mail	en	Save attachments
 save email	mail	en	Save email
+save email to drafts folder	mail	en	Save email to drafts folder
 save message to disk	mail	en	Save message to disk
 save of message %1 failed. could not save message to folder %2 due to: %3	mail	en	Save of message %1 failed. Could not save message to folder %2 due to: %3
 save the drafted message as eml file into vfs	mail	en	Save the drafted message as eml file into File Manager

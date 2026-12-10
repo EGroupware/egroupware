@@ -3849,6 +3849,19 @@ export class MailApp extends EgwApp
 					sel_options.attachmentsBlock[_item.attachment_number + "[actions]"] = [collabora, ...actions];
 				}
 			}
+			// a mail attached to this one (eg. forwarded as attachment) can be saved as a message of its own
+			if(_item.type === 'message/rfc822' || /\.eml$/i.test(_item.filename ?? ''))
+			{
+				sel_options.attachmentsBlock[_item.attachment_number + "[actions]"] = [
+					...(sel_options.attachmentsBlock[_item.attachment_number + "[actions]"] ?? actions),
+					{
+						id: 'saveToDrafts',
+						label: 'Save email to drafts folder',
+						icon: 'envelope-arrow-down',
+						value: 'saveToDrafts'
+					}
+				];
+			}
 			// if mime-type is supported by invoices (or the EPL viewer), add it at the end
 			const invoices_app = this.egw.user('apps')['invoices'] ? 'invoices' : 'stylite';
 			if(egw.get_mime_info(_item.type, invoices_app))
@@ -7250,6 +7263,15 @@ export class MailApp extends EgwApp
 					(vfs_select as any).updateComplete.then(() => vfs_select.click());
 				// Single use only, remove when done
 				vfs_select.addEventListener("change", () => vfs_select.remove());
+				break;
+			case 'saveToDrafts':
+				attachment = attachments[row_id];
+				this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_saveAttachmentToDrafts', [
+					mail_id + '::' + attachment.partID + '::' + attachment.winmailFlag + '::' + attachment.filename
+				]).then((result) =>
+				{
+					this.egw.message(result?.msg, result?.success ? 'success' : 'error');
+				});
 				break;
 			case 'collabora':
 				attachment = attachments[row_id];

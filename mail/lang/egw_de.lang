@@ -439,6 +439,7 @@ message learned as ham (not spam) and moved back to inbox	mail	de	Nachricht wurd
 message learned as spam and moved to spam folder	mail	de	Nachricht wurde als Spam gelernt und in den Spam-Ordner verschoben
 message preview area	mail	de	Vorschaubereich
 message saved successfully.	mail	de	Nachricht wurde erfolgreich gespeichert.
+message saved to folder %1	mail	de	Nachricht im Ordner %1 gespeichert
 message send failed: %1	mail	de	Nachricht konnte nicht versendet werden: %1
 message send successfully.	mail	de	Nachricht wurde erfolgreich versendet.
 message verified successfully but the signer’s certificate could not be verified.	mail	de	Nachricht erfolgreich verifiziert, aber das Zertifikat des Unterzeichners konnte nicht verifiziert werden.
@@ -639,6 +640,7 @@ save as tracker on send	mail	de	Als Ticket speichern
 save attachment	mail	de	Anhang speichern
 save attachments	mail	de	Anhänge speichern
 save email	mail	de	E-Mail speichern
+save email to drafts folder	mail	de	E-Mail im Entwürfe-Ordner speichern
 save message to disk	mail	de	Nachricht speichern
 save of message %1 failed. could not save message to folder %2 due to: %3	mail	de	Das speichern der Nachricht %1 ist fehlgeschlagen. Sie konnte nicht im Ordner %2 abgelegt werden. Grund: %3
 save the drafted message as eml file into vfs	mail	de	Speichert diesen Entwurf im EGroupware Dateimanager ab
