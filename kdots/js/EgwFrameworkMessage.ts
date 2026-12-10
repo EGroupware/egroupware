@@ -91,11 +91,8 @@ export class EgwFrameworkMessage extends LitElement
 		super.willUpdate(changedProperties);
 		if (changedProperties.has("message"))
 		{
-			// Decode HTML entities in the message through textarea
-			// The browser automatically interprets and decodes the entities.
-			const textarea = document.createElement('textarea');
-			textarea.innerHTML = this.message;
-			this.message = textarea.value;
+			// Not innerHTML: see decodeEntities() for why this must stay free of HTML sinks
+			this.message = EgwFrameworkMessage.decodeEntities(this.message);
 		}
 		// An empty type is not one of the declared values, and render() only applies the 5s
 		// success default to "success" - so an empty type would give an sl-alert with no
@@ -119,6 +116,53 @@ export class EgwFrameworkMessage extends LitElement
 	{
 		const error = typeof window.egw?.lang == "function" ? window.egw.lang('error') : 'error';
 		return (_message ?? "").match(new RegExp('(error|' + error + ')', 'i')) ? 'error' : 'success';
+	}
+
+	// Named entities decodeEntities() knows: the ones translations and server messages use
+	private static NAMED_ENTITIES : {[name : string] : string} = {
+		amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0",
+		AMP: "&", LT: "<", GT: ">", QUOT: '"',
+	};
+
+	/**
+	 * Decode HTML entities in a message to plain text
+	 *
+	 * Messages arrive with entities, eg. translations stored as numeric character references or
+	 * server text passed through htmlspecialchars().  Decodes decimal and hex character references
+	 * and the named entities in NAMED_ENTITIES; any other "&name;" is left as it is.
+	 *
+	 * This is a string replacement on purpose.  Do NOT replace it with the usual browser trick of
+	 * assigning the message to a detached <textarea>'s innerHTML and reading back its value, or with
+	 * DOMParser.parseFromString(): both are Trusted Types sinks.  Once the Content-Security-Policy
+	 * enforces Trusted Types (require-trusted-types-for 'script', needed to drop 'unsafe-eval'), a
+	 * plain-string innerHTML assignment throws a TypeError and every framework message would fail.
+	 * The textarea trick cannot inject anything, but enforcement blocks the sink regardless of what
+	 * is written to it.
+	 *
+	 * The named-entity list is deliberately short.  Entities outside it (eg. &euml;, &auml;, &euro;)
+	 * are shown literally, the same as the rest of the UI shows them, which renders labels as text.
+	 * Translations should be stored as UTF-8, not as named entities.
+	 *
+	 * @param {string} _message
+	 * @returns {string}
+	 */
+	public static decodeEntities(_message : string) : string
+	{
+		if (typeof _message !== "string" || _message.indexOf("&") === -1)
+		{
+			return _message;
+		}
+		return _message.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g, (entity, dec, hex, name) =>
+		{
+			if (name)
+			{
+				return EgwFrameworkMessage.NAMED_ENTITIES[name] ?? entity;
+			}
+			const code = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+			// NUL, surrogates and out of range code points become U+FFFD, as an HTML parser does
+			return code > 0 && code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF) ?
+				String.fromCodePoint(code) : "\uFFFD";
+		});
 	}
 
 	/**

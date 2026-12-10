@@ -92,3 +92,43 @@ describe('EgwFrameworkMessage type & duration', () =>
 		});
 	});
 });
+
+/**
+ * Messages arrive with HTML entities (translations stored as character references, server text
+ * passed through htmlspecialchars()), which are decoded to plain text before rendering.
+ */
+describe('EgwFrameworkMessage entity decoding', () =>
+{
+	it('decodes character references and the common named entities', () =>
+	{
+		assert.equal(EgwFrameworkMessage.decodeEntities('Ti&#7871;ng Vi&#x1EC7;t'), 'Tiếng Việt');
+		assert.equal(EgwFrameworkMessage.decodeEntities('&lt;b&gt; &amp; &quot;x&quot; &apos;y&apos; a&nbsp;b'),
+			'<b> & "x" \'y\' a b');
+		assert.equal(EgwFrameworkMessage.decodeEntities('&#x1F600;'), '\u{1F600}');
+	});
+
+	it('leaves other text as it is', () =>
+	{
+		for(const s of ['R&D', 'a & b', '&unknown;', '&Amp;', '<a href="x">y</a>', ''])
+		{
+			assert.equal(EgwFrameworkMessage.decodeEntities(s), s);
+		}
+	});
+
+	it('replaces invalid code points with U+FFFD', () =>
+	{
+		assert.equal(EgwFrameworkMessage.decodeEntities('&#0;&#xD800;&#1114112;'), '���');
+	});
+
+	it('shows markup in the message as text, decoded entities included', async() =>
+	{
+		const el : EgwFrameworkMessage = await fixture(html`
+            <egw-message .message=${'Saved &lt;img src=x&gt; <b>x</b> &amp; more'} .type=${"info"}></egw-message>`);
+		const alert = el.shadowRoot.querySelector('sl-alert');
+
+		assert.equal(el.message, 'Saved <img src=x> <b>x</b> & more');
+		assert.isNull(alert.querySelector('img'));
+		assert.isNull(alert.querySelector('b'));
+		assert.include(alert.textContent, 'Saved <img src=x> <b>x</b> & more');
+	});
+});
