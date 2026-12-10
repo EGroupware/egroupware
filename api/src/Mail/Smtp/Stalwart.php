@@ -780,21 +780,79 @@ class Stalwart extends Sql
 					self::$warnings[] = $msg.' '.lang('Skipped.');
 					return;
 				}
-				$response = $this->jmapClient()->jmapCall([
-					['x:Account/set', [
-						'destroy' => [$groupId],
-					], 'a'],
-				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-				if (!in_array($groupId, $response['methodResponses'][0][1]['destroyed'] ?? []))
-				{
-					throw new \Exception("Could not delete group '$account_lid'!");
-				}
+				$this->destroyGroupPrincipal($groupId, $account_lid);
 			}
 		}
 		$this->db->delete(self::TABLE, [
 			'account_id' => $account_id,
 			'mail_type' => self::TYPE_ENABLED,
 		], __LINE__, __FILE__, self::APP);
+	}
+
+	/**
+	 * Delete a group principal, after removing it from the memberGroupIds of its members
+	 *
+	 * Stalwart refuses to delete a group still linked to accounts (objectIsLinked, listing them as linkedObjects).
+	 *
+	 * @param string $groupId
+	 * @param string $account_lid
+	 * @return void
+	 * @throws \Exception if the group could not be deleted
+	 */
+	protected function destroyGroupPrincipal(string $groupId, string $account_lid) : void
+	{
+		for ($try = 0; $try < 2; ++$try)
+		{
+			$response = $this->jmapClient()->jmapCall([
+				['x:Account/set', [
+					'destroy' => [$groupId],
+				], 'a'],
+			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+			if (in_array($groupId, $response['methodResponses'][0][1]['destroyed'] ?? []))
+			{
+				return;
+			}
+			$error = $response['methodResponses'][0][1]['notDestroyed'][$groupId] ?? [];
+			if ($try === 0 && ($error['type'] ?? null) === 'objectIsLinked')
+			{
+				$linked = [];
+				foreach($error['linkedObjects'] ?? [] as $object)
+				{
+					if (($object['object'] ?? null) !== 'Account' || empty($object['id']))
+					{
+						throw new \Exception("Could not delete group '$account_lid', it is linked to a ".($object['object'] ?? '?').': '.json_encode($error));
+					}
+					$linked[] = $object['id'];
+				}
+				foreach(array_chunk($linked, 25) as $chunk)
+				{
+					// memberGroupIds can only be replaced as a whole (a null-patch of one key is an invalidPatch, tested live 2026-12-10)
+					$response = $this->jmapClient()->jmapCall([
+						['x:Account/get', [
+							'ids' => $chunk,
+							'properties' => ['memberGroupIds'],
+						], 'g'],
+					], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+					$update = [];
+					foreach($response['methodResponses'][0][1]['list'] ?? [] as $member)
+					{
+						$update[$member['id']] = ['memberGroupIds' => (object)array_fill_keys(array_diff(array_keys((array)($member['memberGroupIds'] ?? [])), [$groupId]), true)];
+					}
+					$response = $this->jmapClient()->jmapCall([
+						['x:Account/set', [
+							'update' => $update,
+						], 'a'],
+					], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+					if (!empty($response['methodResponses'][0][1]['notUpdated']))
+					{
+						throw new \Exception("Could not remove the members of group '$account_lid': ".json_encode($response['methodResponses'][0][1]['notUpdated']));
+					}
+				}
+				continue;	// try again
+			}
+			break;
+		}
+		throw new \Exception("Could not delete group '$account_lid'!".(!empty($error) ? ' '.json_encode($error) : ''));
 	}
 
 	/**
@@ -1112,10 +1170,11 @@ class Stalwart extends Sql
 			{
 				$stalwartIds[$key] = $group['id'];
 				$this->db->insert(self::TABLE, [
+					'mail_value' => $group['id'],
+				], [
 					'account_id' => $key,
 					'mail_type' => self::TYPE_ENABLED,
-					'mail_value' => $group['id'],
-				], false,__LINE__, __FILE__);
+				], __LINE__, __FILE__, self::APP);	// update, else every run adds another row
 			}
 		}
 		// create still missing groups on Stalwart side - unless that group's own explicitly
@@ -1225,10 +1284,11 @@ class Stalwart extends Sql
 			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 			$groupId = $response['methodResponses'][0][1]['created']['new1']['id'] ?? throw new \Exception("Could not create group '$account_lid'!");
 			$this->db->insert(self::TABLE, [
+				'mail_value' => $groupId,
+			], [
 				'account_id' => $account_id,
 				'mail_type' => self::TYPE_ENABLED,
-				'mail_value' => $groupId,
-			], false,__LINE__, __FILE__);
+			], __LINE__, __FILE__, self::APP);
 		}
 		// ACL-only group: members must not find sent mails etc. in the folders of the group
 		if ($prefix !== '')
