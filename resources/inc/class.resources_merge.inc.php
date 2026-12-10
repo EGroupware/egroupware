@@ -24,7 +24,6 @@ class resources_merge extends Api\Storage\Merge
 	 * @var array
 	 */
 	var $public_functions = array(
-		'download_by_request'	=> true,
 		'show_replacements'		=> true,
 		'merge_entries'		=> true,
 	);

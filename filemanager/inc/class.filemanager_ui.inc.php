@@ -43,11 +43,6 @@ class filemanager_ui
 	);
 	public static $views_init = false;
 
-	/**
-	 * vfs namespace for document merge properties
-	 *
-	 */
-	public static $merge_prop_namespace = '';
 	protected $etemplate;
 	const LIST_TEMPLATE = 'filemanager.index';
 
@@ -69,7 +64,6 @@ class filemanager_ui
 		}
 
 		static::init_views();
-		static::$merge_prop_namespace = Vfs::DEFAULT_PROP_NAMESPACE.$GLOBALS['egw_info']['flags']['currentapp'];
 	}
 
 	/**
@@ -330,44 +324,6 @@ class filemanager_ui
 			}
 		}
 		return $actions;
-	}
-
-	/**
-	 * Get mergeapp property for given path
-	 *
-	 * @param string $path
-	 * @param string $scope (default) or 'parents'
-	 *    $scope == 'self' query only the given path
-	 *    $scope == 'parents' query only path parents for property (first parent in hierarchy upwards wins)
-	 *
-	 * @return string merge application or NULL if no property found
-	 */
-	private static function get_mergeapp($path, $scope='self')
-	{
-		$app = null;
-		switch($scope)
-		{
-			case 'self':
-				$props = Vfs::propfind($path, static::$merge_prop_namespace);
-				$app = empty($props) ? null : $props[0]['val'];
-				break;
-			case 'parents':
-				// search for props in parent directories
-				$currentpath = $path;
-				while($dir = Vfs::dirname($currentpath))
-				{
-					$props = Vfs::propfind($dir, static::$merge_prop_namespace);
-					if(!empty($props))
-					{
-						// found prop in parent directory
-						return $app = $props[0]['val'];
-					}
-					$currentpath = $dir;
-				}
-				break;
-		}
-
-		return $app;
 	}
 
 	/**
@@ -1298,8 +1254,8 @@ class filemanager_ui
 				$content = $stat;
 				// do NOT send URL to client-side, it can contain passwords
 				unset($content['url']);
-				$content['name'] = $content['itempicker_merge']['name'] = Vfs::basename($path);
-				$content['dir'] = $content['itempicker_merge']['dir'] = ($dir = Vfs::dirname($path)) ? Vfs::decodePath($dir) : '';
+				$content['name'] = Vfs::basename($path);
+				$content['dir'] = ($dir = Vfs::dirname($path)) ? Vfs::decodePath($dir) : '';
 				$content['path'] = $path;
 				$content['hsize'] = Vfs::hsize($stat['size']);
 				$content['mime'] = Vfs::mime_content_type($path);
@@ -1406,25 +1362,6 @@ class filemanager_ui
 						elseif ($name[0] == '#' || $name == 'comment')
 						{
 							$props[] = array('name' => $name, 'val' => $content[$name] ? $content[$name] : null);
-						}
-						elseif ($name == 'mergeapp')
-						{
-							$mergeprop = array(
-								array(
-									'ns'	=> static::$merge_prop_namespace,
-									'name'	=> 'mergeapp',
-									'val'	=> (!empty($content[$name]) ? $content[$name] : null),
-								),
-							);
-							if (Vfs::proppatch($path,$mergeprop))
-							{
-								$content['old'][$name] = $content[$name];
-								$msg .= lang('Setting for document merge saved.');
-							}
-							else
-							{
-								$msg .= lang('Saving setting for document merge failed!');
-							}
 						}
 						else
 						{
@@ -1616,31 +1553,6 @@ class filemanager_ui
 			$content[$date_field] = self::vfs_time2user($content[$date_field]);
 		}
 
-		// mergeapp
-		$content['mergeapp'] = static::get_mergeapp($path, 'self');
-		$content['mergeapp_parent'] = static::get_mergeapp($path, 'parents');
-		if(!empty($content['mergeapp']))
-		{
-			$content['mergeapp_effective'] = $content['mergeapp'];
-		}
-		elseif(!empty($content['mergeapp_parent']))
-		{
-			$content['mergeapp_effective'] = $content['mergeapp_parent'];
-		}
-		else
-		{
-			$content['mergeapp_effective'] = null;
-		}
-		// mergeapp select options
-		$mergeapp_list = Link::app_list('merge');
-		unset($mergeapp_list[$GLOBALS['egw_info']['flags']['currentapp']]); // exclude filemanager from list
-		$mergeapp_empty = !empty($content['mergeapp_parent'])
-			? $mergeapp_list[$content['mergeapp_parent']] . ' (parent setting)' : '';
-		$sel_options['mergeapp'] = array(''	=> $mergeapp_empty);
-		$sel_options['mergeapp'] = $sel_options['mergeapp'] + $mergeapp_list;
-		// mergeapp other gui options
-		$content['mergeapp_itempicker_disabled'] = $content['is_dir'] || empty($content['mergeapp_effective']);
-
 		$preserve = $content;
 		if (!isset($preserve['old']))
 		{
@@ -1650,7 +1562,6 @@ class filemanager_ui
 				'uid'   => $content['uid'],
 				'gid'   => $content['gid'],
 				'comment' => (string)$content['comment'],
-				'mergeapp' => $content['mergeapp']
 			);
 			if ($cfs) foreach($cfs as $name => $data)
 			{

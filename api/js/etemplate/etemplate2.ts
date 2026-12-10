@@ -166,7 +166,6 @@ import './et2_widget_ajaxSelect';
 import './et2_widget_video';
 import './et2_widget_audio';
 import './et2_widget_barcode';
-import './et2_widget_itempicker';
 import './et2_widget_script';
 import './et2_widget_countdown';
 import './et2_extension_nextmatch';

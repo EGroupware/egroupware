@@ -141,40 +141,6 @@
 			</rows>
 		</grid>
 	</et2-template>
-	<et2-template  id="filemanager.file.merge" template="" lang="" group="0" version="1.9.001">
-		<grid width="100%" spacing="10" overflow="auto">
-			<columns>
-				<column/>
-			</columns>
-			<rows>
-				<row disabled="@mergeapp_itempicker_disabled">
-					<et2-hbox>
-						<itempicker id="itempicker_merge" application="@mergeapp_effective" action="itempickerDocumentAction" action_label="Merge"/>
-					</et2-hbox>
-				</row>
-				<row>
-					<et2-groupbox  summary="Merge settings">
-						<grid>
-							<columns>
-								<column />
-								<column />
-							</columns>
-							<rows>
-								<row disabled="@is_dir">
-									<et2-description  value="Items of the selected application can be inserted into this document"></et2-description>
-									<et2-select  id="mergeapp"></et2-select>
-								</row>
-								<row disabled="!@is_dir">
-									<et2-description  value="Items of the selected application can be inserted into files of this directory"></et2-description>
-									<et2-select  id="mergeapp"></et2-select>
-								</row>
-							</rows>
-						</grid>
-					</et2-groupbox>
-				</row>
-			</rows>
-		</grid>
-	</et2-template>
 	<et2-template  id="filemanager.file" template="" lang="" group="0" version="1.9.002" layout="edit" style="--column-min-width:18em">
 		<et2-description  id="msg" class="redItalic" hidden="!@msg" span="all"></et2-description>
 		<et2-tabbox  id="tabs" tabHeight="auto">
