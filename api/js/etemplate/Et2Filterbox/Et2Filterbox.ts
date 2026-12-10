@@ -469,7 +469,7 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 					if(!noReplaceClasses.includes(widget.localName))
 					{
 						const replacement = document.createElement("span");
-						replacement.innerHTML = widget.label || widget.ariaLabel || widget.placeholder || widget.emptyLabel;
+						replacement.textContent = widget.label || widget.ariaLabel || widget.placeholder || widget.emptyLabel;
 						widget.replaceWith(replacement);
 						break;
 					}

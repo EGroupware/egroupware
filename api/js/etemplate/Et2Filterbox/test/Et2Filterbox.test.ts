@@ -285,3 +285,78 @@ widgetSlotTests(async() =>
 	await element.updateComplete;
 	return element;
 }, ["label", "help-text", "prefix", "suffix"], {skipLabelFixed: true});
+
+/**
+ * Contract under test:
+ * - With `originalWidgets="replace"` (the default when the `keep_nm_header` preference is unset),
+ *   a nextmatch column filter header is swapped for a plain span showing its caption
+ *   (label, else ariaLabel, else placeholder, else emptyLabel).  The caption is text: whatever it
+ *   holds is shown as written, never parsed as markup, and building it writes no innerHTML.
+ *
+ * Setup strategy:
+ * - A filterbox in replace mode and a stand-in header: an attached element that reports
+ *   implementing et2_INextmatchHeader, carrying the caption properties a header filter has.
+ *   `_adoptNextmatchWidget()` is called directly, as `readNextmatchFilters()` does per header.
+ *
+ * Pass criteria:
+ * - The header is gone, a span sits in its place with the caption verbatim as its text, it has
+ *   no child elements, and the innerHTML setter was not called while replacing.
+ */
+describe("Et2Filterbox replacing nextmatch headers", () =>
+{
+	const replace = async(caption : Record<string, string>) =>
+	{
+		const element = new Et2Filterbox();
+		element.originalWidgets = "replace";
+		document.body.append(element);
+		await element.updateComplete;
+
+		const container = document.createElement("div");
+		const header = Object.assign(document.createElement("div"), caption) as any;
+		header.implements = (iface : string) => iface == "et2_INextmatchHeader";
+		container.append(header);
+		document.body.append(container);
+
+		const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+		let innerHTMLWrites = 0;
+		Object.defineProperty(Element.prototype, "innerHTML", {
+			...descriptor,
+			set(value)
+			{
+				innerHTMLWrites++;
+				descriptor.set.call(this, value);
+			}
+		});
+		try
+		{
+			(<any>element)._adoptNextmatchWidget(header);
+		}
+		finally
+		{
+			Object.defineProperty(Element.prototype, "innerHTML", descriptor);
+		}
+		const replacement = container.firstElementChild as HTMLElement;
+		container.remove();
+		element.remove();
+		return {header, replacement, innerHTMLWrites};
+	};
+
+	it("shows the caption as text, not markup", async() =>
+	{
+		const caption = `Status <img src="x" data-probe="1"> & <b>co</b>`;
+		const {header, replacement, innerHTMLWrites} = await replace({label: caption});
+
+		assert.isFalse(header.isConnected, "the header itself should be replaced");
+		assert.equal(replacement?.localName, "span", "a span takes the header's place");
+		assert.equal(replacement.textContent, caption, "the caption is shown as written");
+		assert.equal(replacement.childElementCount, 0, "nothing in the caption becomes an element");
+		assert.equal(innerHTMLWrites, 0, "replacing a header writes no innerHTML");
+	});
+
+	it("falls back through ariaLabel, placeholder and emptyLabel", async() =>
+	{
+		assert.equal((await replace({ariaLabel: "Owner", placeholder: "x", emptyLabel: "y"})).replacement.textContent, "Owner");
+		assert.equal((await replace({placeholder: "Search", emptyLabel: "y"})).replacement.textContent, "Search");
+		assert.equal((await replace({emptyLabel: "All"})).replacement.textContent, "All");
+	});
+});
