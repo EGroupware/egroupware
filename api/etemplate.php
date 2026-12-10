@@ -676,7 +676,7 @@ function send_template()
 			return str_replace($matches[3], stringAttrs($attrs).(substr($matches[3], -1) === '/' ? '/' : ''), $matches[0]);
 		}, $str);
 
-		// legacy <nextmatch> --> <et2-nextmatch>, unless it opts out with legacy="true"
+		// legacy <nextmatch> --> <et2-nextmatch>
 		$str = convertNextmatch($str, $fspath);
 
 		// legacy grid: the grid widget only takes pixels or percent as plain numbers, so a numeric column
@@ -780,7 +780,8 @@ function send_template()
  * keeps parsing the raw file and so keeps processing the row templates the legacy way, which is what
  * provides eg. the customfields data the rows need.
  *
- * <nextmatch legacy="true"> keeps the legacy widget, together with the row template it references.
+ * The legacy client-side widget is gone, so every <nextmatch> is converted; a legacy="true" left in a
+ * template is dropped.
  *
  * What gets converted:
  * - the nextmatch itself: options= becomes template=, header_left/header_row become a template in its
@@ -818,17 +819,12 @@ function convertNextmatch(string $str, string $path) : string
 	}
 	$xpath = new DOMXPath($dom);
 	$warnings = [];
-	$row_templates = $legacy_templates = [];
+	$row_templates = [];
 
 	foreach (iterator_to_array($xpath->query('//nextmatch')) as $nm)
 	{
 		$template = $nm->getAttribute('template') ?: $nm->getAttribute('options');
-		if ($nm->getAttribute('legacy') === 'true')
-		{
-			$nm->removeAttribute('legacy');
-			$legacy_templates[$template] = true;
-			continue;
-		}
+		$nm->removeAttribute('legacy');
 		$row_templates[$template] = true;
 		convertNextmatchWidget($nm, $template);
 	}
@@ -836,7 +832,7 @@ function convertNextmatch(string $str, string $path) : string
 	foreach (iterator_to_array($xpath->query('//template[@id]|//et2-template[@id]')) as $tpl)
 	{
 		$id = $tpl->getAttribute('id');
-		if (isset($legacy_templates[$id]) || !isset($row_templates[$id]) &&
+		if (!isset($row_templates[$id]) &&
 			!$xpath->query('.//nextmatch-sortheader|.//nextmatch-customfields', $tpl)->length)
 		{
 			continue;

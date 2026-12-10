@@ -10,22 +10,15 @@
  *   option or emptyLabel alone
  * - a `change` emits a composed, cancelable `et2-nextmatch-filter` carrying
  *   `{col_filter: {<id>: <value>}}`
- * - the legacy direct-nextmatch fallback (`applyFilters()`) only runs when nothing handled the
- *   event, and is skipped entirely when no nextmatch was ever bound
- * - `setNextmatch()` seeds the control from the nextmatch's already-active col_filter, so a header
- *   rendered into an already-filtered list shows the filter that is in effect
  * - Et2FilterHeader itself opts into hoisting and clearing
  *
  * Setup strategy:
- * Headers are appended to a throwaway host that listens for the bubbling filter event; a
- * recording `fakeNextmatch()` double captures the legacy fallback.  `change` is dispatched
+ * Headers are appended to a throwaway host that listens for the bubbling filter event.  `change` is dispatched
  * directly rather than driven through the Shoelace listbox, because the contract under test is
  * the mixin's handler, not Et2Select's own event plumbing.
  *
  * Pass criteria:
- * Explicit assertions on emptyLabel, on the emitted event detail, and on the recorded
- * `applyFilters()` calls.  The fallback is deferred through queueMicrotask(), so those assertions
- * await the microtask queue.
+ * Explicit assertions on emptyLabel and on the emitted event detail.
  *
  * @license http://opensource.org/licenses/gpl-license.php GPL - GNU General Public License
  * @package api
@@ -35,7 +28,7 @@ import {assert} from "@open-wc/testing";
 import "../Headers/FilterHeader";
 import {Et2FilterHeader} from "../Headers/FilterHeader";
 import {ET2_NEXTMATCH_FILTER_EVENT} from "../Headers/events";
-import {fakeNextmatch, inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
+import {inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
 
 installEgwStub();
 
@@ -159,7 +152,7 @@ describe("Et2FilterHeader", () =>
 				assert.isNotNull(event, "change should emit " + ET2_NEXTMATCH_FILTER_EVENT);
 				assert.isTrue(event!.composed, "event must cross the shadow boundary");
 				assert.isTrue(event!.bubbles, "event must bubble to the nextmatch host");
-				assert.isTrue(event!.cancelable, "event must be cancelable so a modern handler can suppress the legacy path");
+				assert.isTrue(event!.cancelable, "event must be cancelable");
 				assert.deepEqual(
 					event!.detail.filters,
 					{col_filter: {cat_id: "2"}},
@@ -213,101 +206,4 @@ describe("Et2FilterHeader", () =>
 		});
 	});
 
-	describe("legacy nextmatch fallback", () =>
-	{
-		it("applies the filter directly when nothing handles the event", async() =>
-		{
-			const {host, element} = await inHost(filterHeader("cat_id"));
-			try
-			{
-				const nextmatch = fakeNextmatch();
-				element.setNextmatch(nextmatch);
-
-				await changeAndCaptureFilter(element, host, "2");
-
-				assert.deepEqual(
-					nextmatch.calls.applyFilters,
-					[{col_filter: {cat_id: "2"}}],
-					"unhandled filter event should fall back to nextmatch.applyFilters()"
-				);
-			}
-			finally
-			{
-				host.remove();
-			}
-		});
-
-		it("skips the fallback when a modern handler cancels the event", async() =>
-		{
-			const {host, element} = await inHost(filterHeader("cat_id"));
-			try
-			{
-				const nextmatch = fakeNextmatch();
-				element.setNextmatch(nextmatch);
-
-				await changeAndCaptureFilter(element, host, "2", event => event.preventDefault());
-
-				assert.isEmpty(
-					nextmatch.calls.applyFilters,
-					"preventDefault() must suppress the legacy path, or the list would reload twice"
-				);
-			}
-			finally
-			{
-				host.remove();
-			}
-		});
-
-		it("emits without error when no nextmatch was bound", async() =>
-		{
-			const {host, element} = await inHost(filterHeader("cat_id"));
-			try
-			{
-				const event = await changeAndCaptureFilter(element, host, "2");
-				assert.isNotNull(event, "the event is the only contract under et2-nextmatch");
-			}
-			finally
-			{
-				host.remove();
-			}
-		});
-	});
-
-	it("seeds itself from the filter already active on the nextmatch", async() =>
-	{
-		const {host, element} = await inHost(filterHeader("cat_id"));
-		try
-		{
-			element.setNextmatch(fakeNextmatch({col_filter: {cat_id: "2"}}));
-			await element.updateComplete;
-
-			assert.equal(
-				element.value,
-				"2",
-				"a header rendered into an already-filtered list must show the active filter"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("leaves the value alone when the nextmatch has no filter for it", async() =>
-	{
-		const {host, element} = await inHost(filterHeader("cat_id"));
-		try
-		{
-			element.value = "1";
-			await element.updateComplete;
-			element.setNextmatch(fakeNextmatch({col_filter: {other_col: "9"}}));
-			await element.updateComplete;
-
-			assert.equal(element.value, "1", "an unrelated col_filter must not clear this header");
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
 });

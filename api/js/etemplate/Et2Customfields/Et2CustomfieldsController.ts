@@ -125,7 +125,7 @@ export function mergeCustomfieldSettingsFromSources(
 /**
  * Shared customfield filtering/visibility state used by widgets and nextmatch header.
  *
- * It intentionally mirrors legacy `et2_extension_customfields` filtering behaviour
+ * It mirrors the filtering behaviour of the removed legacy customfields widget
  * for field visibility decisions, but exposes clear plain-object state.
  */
 export class Et2CustomfieldsController

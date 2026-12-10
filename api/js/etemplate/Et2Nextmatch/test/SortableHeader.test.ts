@@ -8,21 +8,13 @@
  *   `sortmode="DESC"` cycles none -> desc -> asc -> none.  A click does NOT advance the header's
  *   own state - the owner echoes the applied mode back via `setSortmode()`, so the tests drive the
  *   cycle the same way nextmatch does.
- * - the legacy direct-nextmatch fallback only runs when nothing handled the event
- *   (`preventDefault()` suppresses it), and calls `resetSort()` rather than `sortBy()` when
- *   clearing
- * - `set_sortmode()` is ignored once bound to a nextmatch, per the legacy semantics the docblock
- *   documents
  * - the rendered caret reflects the current mode
  *
  * Setup strategy:
- * Headers are appended to a throwaway host which listens for the bubbling sort event; a recording
- * `fakeNextmatch()` double captures what the legacy fallback did.
+ * Headers are appended to a throwaway host which listens for the bubbling sort event.
  *
  * Pass criteria:
- * Explicit assertions on the emitted event detail, on the recorded nextmatch calls, and on the
- * rendered indicator class.  The fallback is dispatched from a queueMicrotask(), so assertions
- * about it are made after awaiting the microtask queue.
+ * Explicit assertions on the emitted event detail and on the rendered indicator class.
  *
  * @license http://opensource.org/licenses/gpl-license.php GPL - GNU General Public License
  * @package api
@@ -32,7 +24,7 @@ import {assert} from "@open-wc/testing";
 import "../Headers/SortableHeader";
 import {Et2NextmatchSortableHeader} from "../Headers/SortableHeader";
 import {ET2_NEXTMATCH_SORT_EVENT} from "../Headers/events";
-import {fakeNextmatch, inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
+import {inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
 
 installEgwStub();
 
@@ -99,7 +91,7 @@ describe("Et2NextmatchSortableHeader", () =>
 			assert.isNotNull(event, "clicking should emit " + ET2_NEXTMATCH_SORT_EVENT);
 			assert.isTrue(event!.composed, "event must cross the shadow boundary to reach nextmatch");
 			assert.isTrue(event!.bubbles, "event must bubble to the nextmatch host");
-			assert.isTrue(event!.cancelable, "event must be cancelable so a modern handler can suppress the legacy path");
+			assert.isTrue(event!.cancelable, "event must be cancelable");
 			assert.deepEqual(
 				{id: event!.detail.id, asc: event!.detail.asc, clear: event!.detail.clear},
 				{id: "n_family", asc: true, clear: false},
@@ -228,135 +220,4 @@ describe("Et2NextmatchSortableHeader", () =>
 		}
 	});
 
-	it("applies the legacy nextmatch sort when nothing handles the event", async() =>
-	{
-		const {host, element} = await inHost(sortHeader("n_family"));
-		try
-		{
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-
-			await clickAndCaptureSort(element, host);
-
-			assert.deepEqual(
-				nextmatch.calls.sortBy,
-				[{id: "n_family", asc: true, update: undefined}],
-				"unhandled sort event should fall back to nextmatch.sortBy()"
-			);
-			assert.equal(nextmatch.calls.resetSort, 0, "a directional sort should not reset");
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("resets instead of sorting when the cycle reaches clear", async() =>
-	{
-		const {host, element} = await inHost(sortHeader("n_family"));
-		try
-		{
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-			element.setSortmode("desc");
-			await element.updateComplete;
-
-			await clickAndCaptureSort(element, host);
-
-			assert.equal(nextmatch.calls.resetSort, 1, "clearing should call nextmatch.resetSort()");
-			assert.isEmpty(nextmatch.calls.sortBy, "clearing should not also call sortBy()");
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("skips the legacy fallback when a modern handler cancels the event", async() =>
-	{
-		const {host, element} = await inHost(sortHeader("n_family"));
-		try
-		{
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-
-			await clickAndCaptureSort(element, host, event => event.preventDefault());
-
-			assert.isEmpty(
-				nextmatch.calls.sortBy,
-				"preventDefault() must suppress the legacy direct-nextmatch sort, or it would sort twice"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("does nothing beyond emitting when no nextmatch is bound", async() =>
-	{
-		const {host, element} = await inHost(sortHeader("n_family"));
-		try
-		{
-			// No setNextmatch() - the modern et2-nextmatch never calls it
-			const event = await clickAndCaptureSort(element, host);
-			assert.isNotNull(event, "the event is the only contract when unbound");
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("persists the resulting sort order as a user preference", async() =>
-	{
-		const preferences : any[] = [];
-		installEgwStub({
-			set_preference: (...args : any[]) => preferences.push(args)
-		});
-		const {host, element} = await inHost(sortHeader("n_family"));
-		try
-		{
-			const nextmatch = fakeNextmatch({sort: {id: "n_family", asc: true}});
-			element.setNextmatch(nextmatch);
-
-			await clickAndCaptureSort(element, host);
-
-			assert.lengthOf(preferences, 1, "sorting should store a preference");
-			assert.deepEqual(
-				preferences[0].slice(0, 2),
-				["addressbook", "addressbook.index.rows_sort"],
-				"preference should be keyed by app and the nextmatch template name"
-			);
-		}
-		finally
-		{
-			host.remove();
-			installEgwStub();
-		}
-	});
-
-	it("ignores set_sortmode() once bound to a nextmatch", async() =>
-	{
-		const {host, element} = await inHost(sortHeader());
-		try
-		{
-			element.set_sortmode("asc");
-			await element.updateComplete;
-			assert.include(indicator(element), "bi-caret-up-fill", "unbound set_sortmode() should apply");
-
-			element.setNextmatch(fakeNextmatch());
-			element.set_sortmode("desc");
-			await element.updateComplete;
-			assert.include(
-				indicator(element),
-				"bi-caret-up-fill",
-				"once bound, nextmatch owns the sort mode and set_sortmode() is a no-op"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
 });

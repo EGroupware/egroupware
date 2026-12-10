@@ -1,11 +1,9 @@
 /**
  * Shared helpers for the nextmatch header tests.
  *
- * The header widgets all sit on the same two seams - the `et2_INextmatchHeader` /
- * `et2_INextmatchSortable` contract (`setNextmatch()`, `set_sortmode()`) and the composed
- * `et2-nextmatch-sort` / `et2-nextmatch-filter` events - so every header test needs the same
- * three things: a callable egw stub, a nextmatch double recording what the legacy fallback did,
- * and a way to let the queueMicrotask()-deferred fallback run.
+ * The header widgets talk to their nextmatch only through the composed `et2-nextmatch-sort` /
+ * `et2-nextmatch-filter` events, so every header test needs the same things: a callable egw stub,
+ * a live host to connect the header to, and a way to let bubbling listeners run.
  *
  * Keeping them here rather than in each file means a change to the header/nextmatch contract is
  * one edit, not five.
@@ -64,40 +62,13 @@ export function installEgwStub(overrides : Partial<typeof egwStub> = {})
 }
 
 /**
- * Both header families emit their event synchronously but defer the legacy
- * nextmatch fallback into a queueMicrotask(), so assertions about `sortBy()` /
- * `applyFilters()` have to yield the microtask queue first.
+ * Yield the microtask queue a few times, so listeners and updates triggered by an event have run.
  */
 export async function waitForBubblingHandlers()
 {
 	await Promise.resolve();
 	await Promise.resolve();
 	await Promise.resolve();
-}
-
-/**
- * Recording double for the legacy et2_nextmatch widget.
- *
- * Only the members the headers actually touch are implemented; anything else the headers start
- * using should fail loudly here rather than silently no-op.
- */
-export function fakeNextmatch(activeFilters : any = {})
-{
-	const calls : {sortBy : any[], resetSort : number, applyFilters : any[]} = {
-		sortBy: [],
-		resetSort: 0,
-		applyFilters: []
-	};
-	const nextmatch : any = {
-		activeFilters: {col_filter: {}, ...activeFilters},
-		options: {template: "addressbook.index.rows"},
-		_get_appname: () => "addressbook",
-		sortBy: (id : string, asc : boolean, update : boolean) => calls.sortBy.push({id, asc, update}),
-		resetSort: () => calls.resetSort++,
-		applyFilters: (filters : any) => calls.applyFilters.push(filters),
-		calls
-	};
-	return nextmatch;
 }
 
 /**

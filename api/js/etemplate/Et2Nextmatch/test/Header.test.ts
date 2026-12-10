@@ -6,7 +6,6 @@
  *   (`.label`, plus `.et2_label_empty` when there is no caption to show)
  * - the `set_label()` legacy wrapper still drives the reactive `label` property, including
  *   normalising null/undefined to "" so the empty-label class stays correct
- * - `setNextmatch()` accepts and stores the owning nextmatch (`et2_INextmatchHeader` contract)
  *
  * Setup strategy:
  * Each test creates the element through `document.createElement` and appends it to a throwaway
@@ -24,7 +23,7 @@
 import {assert} from "@open-wc/testing";
 import "../Headers/Header";
 import {Et2NextmatchHeader} from "../Headers/Header";
-import {fakeNextmatch, inHost, installEgwStub} from "./headerHelpers";
+import {inHost, installEgwStub} from "./headerHelpers";
 
 installEgwStub();
 
@@ -119,23 +118,4 @@ describe("Et2NextmatchHeader", () =>
 		}
 	});
 
-	it("stores the owning nextmatch handed over by the header bar", async() =>
-	{
-		const {host, element} = await inHost(header());
-		try
-		{
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-
-			assert.strictEqual(
-				(<any>element).nextmatch,
-				nextmatch,
-				"setNextmatch() should keep the reference for later sort/filter interactions"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
 });

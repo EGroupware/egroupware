@@ -23,21 +23,6 @@ import {et2_IInput} from "../et2_core_interfaces";
 import {Et2Widget, loadWebComponent} from "../Et2Widget/Et2Widget";
 
 /**
- * Members only the legacy `et2_nextmatch` widget has.
- *
- * A filterbox drives both nextmatches, so it can not simply require these - it checks for them
- * at runtime.  Naming them rather than falling back to `any` keeps each remaining legacy-only
- * reach greppable; all of them go when the legacy widget does.
- */
-type LegacyNextmatchInternals = {
-	/** Header bar widget, whose `header_div` holds the filter controls built from the template. */
-	header? : { header_div? : any, [key : string] : any },
-
-	/** Resolves once the legacy widget has loaded its row template - the webComponent has updateComplete instead. */
-	template_promise? : Promise<any>
-};
-
-/**
  * @summary A list of filters ( from a nextmatch )
  *
  *
@@ -122,7 +107,7 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 	originalWidgets : "none" | "delete" | "hide" | "replace" = "none";
 
 	protected hasSlotController = new HasSlotController(this, "label", "help-text", "prefix", "suffix");
-	protected _nextmatch : NextmatchInterface & LegacyNextmatchInternals = null;
+	protected _nextmatch : NextmatchInterface = null;
 	protected _groups : {
 		[nextmatch_id : string] : { [name : string] : { filters : Filter[], order : number, dataId? : string } }
 	} = {};
@@ -384,9 +369,7 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 	 * The nextmatch's own DOM node - where the filterbox's CSS classes and its "et2-filter"
 	 * listener go, and what the column-header filters are queried out of.
 	 *
-	 * Kept as one helper because the answer differs per nextmatch: the legacy widget builds a
-	 * div and hands it over, while the webComponent is its own node.  Anything that turned out
-	 * not to be a widget at all falls through as itself, which is still the right element.
+	 * A widget's getDOMNode() where it has one, otherwise the nextmatch element itself.
 	 */
 	protected _nextmatchNode() : HTMLElement
 	{
@@ -425,10 +408,8 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 		if(this._nextmatch)
 		{
 			const nextmatchNode = this._nextmatchNode();
-			// Don't bind now, nextmatch probably isn't loaded yet.  template_promise is the legacy
-			// widget's "row template loaded" signal; the webComponent has none and resolves at once,
-			// readNextmatchFilters() waits on its updateComplete instead.
-			(this._nextmatch.template_promise ?? Promise.resolve()).then(() => this.readNextmatchFilters());
+			// Don't bind now, nextmatch probably isn't loaded yet - readNextmatchFilters() waits for it
+			Promise.resolve().then(() => this.readNextmatchFilters());
 
 			nextmatchNode?.addEventListener?.("et2-filter", this.handleNextmatchFilter);
 			nextmatchNode?.classList?.add("et2-filterbox--loaded");
@@ -461,19 +442,7 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 		}
 		await Promise.all(waitForWebComponents);
 
-		// Legacy widget only - the webComponent has no separate header bar widget, its header
-		// filters are found by the column-header query below instead.
-		if(this._nextmatch?.header?.header_div?.[0])
-		{
-			this._nextmatch.header.header_div[0]
-				.querySelectorAll(".et2-input-widget")
-				.forEach((widget : HTMLElement) =>
-				{
-					this._adoptNextmatchWidget(widget);
-				});
-		}
-
-		// Now for column headers
+		// Column header filters
 		const filters = Array.from(nextmatchNode?.querySelectorAll?.("et2-nextmatch-header-filter, et2-nextmatch-header-account, et2-nextmatch-header-entry, et2-nextmatch-header-custom") ?? []);
 		filters.forEach((widget : HTMLElement) =>
 		{
@@ -482,28 +451,6 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 
 		nextmatchNode?.classList?.add("et2-filterbox--" + this.originalWidgets);
 
-		// Legacy widget only - the webComponent has no sub-header templates or settings.lettersearch,
-		// and Et2Widget's options getter would build a throwaway object just to be checked here.
-		if(this._nextmatch?.header && this._nextmatch.options)
-		{
-			// If the nextmatch has sub-headers and we didn't grab everything from them, mark the NM so we don't hide them
-			const subHeaders = ["header_left", "header_right", "header_row", "header2"];
-			subHeaders.forEach(subHeader =>
-			{
-				if(this._nextmatch.options[subHeader])
-				{
-					const subTemplate = this._nextmatch.getWidgetById(this._nextmatch.options[subHeader]);
-					if(subTemplate && subTemplate.childElementCount > 0)
-					{
-						nextmatchNode?.classList?.add("et2-filterbox--has-header");
-					}
-				}
-			});
-			if(this._nextmatch.options.settings?.lettersearch)
-			{
-				nextmatchNode?.classList?.add("et2-filterbox--has-lettersearch");
-			}
-		}
 		this.requestUpdate();
 	}
 
@@ -517,13 +464,9 @@ export class Et2Filterbox extends Et2InputWidget(LitElement)
 				case "none":
 					break;
 				case "replace":
-					// Passed as a literal rather than importing et2_extension_nextmatch's const of the
-					// same name: implements() takes a string, and that import is the one thing that
-					// would drag the whole legacy nextmatch module in wherever a filterbox loads.
-					// The registry entry it looks up is registered by that module, which etemplate2
-					// always loads - so this is only ever true for a legacy header anyway, and it
-					// goes when the legacy widget does.
-					if(!noReplaceClasses.includes(widget.localName) && widget.implements("et2_INextmatchHeader"))
+					// Every widget adopted here is a filter header found by its tag, so all but the
+					// ones in noReplaceClasses leave their label behind in the column header
+					if(!noReplaceClasses.includes(widget.localName))
 					{
 						const replacement = document.createElement("span");
 						replacement.innerHTML = widget.label || widget.ariaLabel || widget.placeholder || widget.emptyLabel;

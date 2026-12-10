@@ -219,8 +219,8 @@ class admin_ui
 					}
 					if (empty($item['icon'])) $item['icon'] = $app.'/navbar';
 					if (empty($item['group'])) $item['group'] = $group;
-					if (empty($item['onExecute'])) $item['onExecute'] = !empty($item['popup']) ?
-						'javaScript:nm_action' : 'javaScript:app.admin.iframe_location';
+					// a popup needs no onExecute: the nextmatch opens url in a popup of that size by itself
+					if (empty($item['onExecute']) && empty($item['popup'])) $item['onExecute'] = 'javaScript:app.admin.iframe_location';
 					if (!isset($item['allowOnMultiple'])) $item['allowOnMultiple'] = false;
 
 					$actions[$item['id']] = $item;
@@ -328,7 +328,6 @@ class admin_ui
 					if (!empty($item['options']) && preg_match('/(egw_openWindowCentered2?|window.open)\([^)]+,(\d+),(\d+).*(title="([^"]+)")?/', $item['options'], $matches))
 					{
 						$item['popup'] = $matches[2].'x'.$matches[3];
-						$item['onExecute'] = 'javaScript:nm_action';
 						if (isset($matches[5])) $item[Tree::TOOLTIP] = $matches[5];
 						unset($item['options']);
 					}

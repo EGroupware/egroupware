@@ -1373,6 +1373,23 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	}
 
 	/**
+	 * Run an action object of this nextmatch the way a context-menu click would
+	 *
+	 * Use it when you already hold the action, eg. in a handler that does its own work first and then
+	 * hands the action on; with only an action id, use executeAction().
+	 *
+	 * @param action an action of this nextmatch
+	 * @param senders the selected action objects, used for their ids when nothing is selected in the list
+	 * @param target the action target, if any
+	 * @param selection the rows to run it on, default the current selection
+	 */
+	runAction(action : EgwAction, senders : EgwActionObject[] = [], target : any = null,
+		selection? : { ids : string[]; all : boolean }) : boolean | void
+	{
+		return this._actionController.runAction(action, senders, target, selection ?? this.getSelection());
+	}
+
+	/**
 	 * Fetch matching ids up to the requested maximum, showing a cancelable wait dialog.
 	 */
 	async fetchAllIds(pageSize : number = 200, maxRows : number = Number.POSITIVE_INFINITY) : Promise<string[]>
@@ -4003,10 +4020,9 @@ export class Et2Nextmatch extends Et2Widget(LitElement) implements et2_IInput, N
 	}
 
 	/**
-	 * Legacy Nextmatch's print preference base, reproduced only far enough to find
-	 * an existing value - see et2_extension_nextmatch.ts `beforePrint()`, which
-	 * builds the same (oddly re-prefixed) base before appending `_print`/
-	 * `_print_orientation`. Nothing in this widget writes to those keys anymore.
+	 * Print preference base the legacy nextmatch used, reproduced only far enough to
+	 * find an existing value: it is the (oddly re-prefixed) base that `_print`/
+	 * `_print_orientation` were appended to. Nothing writes to those keys anymore.
 	 */
 	private get _legacyPrintPreferenceBase() : string
 	{

@@ -938,7 +938,7 @@ class AddressbookApp extends EgwApp
 		// The legacy fetchAll() this replaced (cd326f99042, 2026-06-25) guarded against a null/
 		// undefined nextmatch (`if(!nextmatch || !nextmatch.controller) return false;`) - restored
 		// here since a caller can legitimately be handed one (addEmail()'s own `nm` param is
-		// `et2_nextmatch|null` by design, and EgwAction.execute()'s default `_target=null` means a
+		// `Et2Nextmatch|null` by design, and EgwAction.execute()'s default `_target=null` means a
 		// plain, non-drop context-menu action always arrives that way).
 		if(!nm)
 		{
@@ -1253,7 +1253,7 @@ class AddressbookApp extends EgwApp
 	 * @param egwAction action Action user selected.  Should have ID of either
 	 *  'email_business' or 'email_home', from server side definition of actions.
 	 * @param egwActionObject[] selected Selected rows
-	 * @param et2_nextmatch|null nm
+	 * @param Et2Nextmatch|null nm
 	 * @param "business-or-home"|"both"|"business"|"home"|null which email to add, default use checkboxes in context menu
 	 * @param function(window, content) setCompose app.mail.setCompose function, default use open_link('mailto:...')
 	 */
@@ -1458,7 +1458,7 @@ class AddressbookApp extends EgwApp
 	 * Normally we let the framework handle this, but in addressbook we want to
 	 * interfere and customize things a little to save to infolog.
 	 *
-	 * @param {Et2Nextmatch|et2_nextmatch} nm - Nextmatch the merge action came from, or null
+	 * @param {Et2Nextmatch} nm - Nextmatch the merge action came from, or null
 	 * @param {egwAction} action - The document they clicked
 	 * @param {egwActionObject[]} selected - Rows selected
 	 */

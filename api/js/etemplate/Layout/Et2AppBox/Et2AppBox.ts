@@ -5,8 +5,7 @@ import {property} from "lit/decorators/property.js";
 import {state} from "lit/decorators/state.js";
 import {Et2Widget} from "../../Et2Widget/Et2Widget";
 import type {Et2Filterbox} from "../../Et2Filterbox/Et2Filterbox";
-import type {et2_nextmatch} from "../../et2_extension_nextmatch";
-import type {Et2Template} from "../../Et2Template/Et2Template";
+import type {Et2Nextmatch} from "../../Et2Nextmatch/Et2Nextmatch";
 import {etemplate2} from "../../etemplate2";
 import {waitForEvent} from "../../Et2Widget/event";
 import styles from "./Et2AppBox.styles";
@@ -95,17 +94,9 @@ export class Et2AppBox extends Et2Widget(LitElement)
 	 * Used to specify how this component can find its current / active nextmatch.
 	 */
 	@property({type: Function})
-	getNextmatch : () => et2_nextmatch = () : et2_nextmatch =>
+	getNextmatch : () => Et2Nextmatch = () : Et2Nextmatch =>
 	{
-		let nm = null;
-		const nmDiv = this.querySelector(".et2_nextmatch");
-		if(nmDiv)
-		{
-			const template = <Et2Template>nmDiv.closest("et2-template");
-			const widgetId = nmDiv.id.replace(template?.getInstanceManager().uniqueId + "_", "");
-			nm = template.getWidgetById(widgetId);
-		}
-		return nm;
+		return this.querySelector("et2-nextmatch");
 	};
 
 	/**
@@ -176,7 +167,7 @@ export class Et2AppBox extends Et2Widget(LitElement)
 		return this.name;
 	}
 
-	get nextmatch() : et2_nextmatch
+	get nextmatch() : Et2Nextmatch
 	{
 		return this.getNextmatch();
 	}

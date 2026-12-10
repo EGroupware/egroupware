@@ -5241,7 +5241,7 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 	{
 		const headerColumns = Array.from(this.shadowRoot?.querySelectorAll(".dg-header .dg-col") || []) as HTMLElement[];
 		const totalVisibleWidthPx = headerColumns.reduce((sum, element) => sum + element.getBoundingClientRect().width, 0);
-		return this._columnManager.visibleColumnWidthMetrics(visibleColumns, totalVisibleWidthPx);
+		return this._columnManager.visibleColumnWidthMetrics(visibleColumns, totalVisibleWidthPx, this._columnResizeFloorPx());
 	}
 
 	/**

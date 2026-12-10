@@ -207,36 +207,32 @@ lives in `doc/ai/projects/` - check there directly for anything not shown here.
   new-upload eviction grace period).
 - `doc/ai/projects/et2-nextmatch-conversion.md` - per-app migration from the legacy
   `et2_extension_nextmatch` widget (`<nextmatch>`) to the `Et2Nextmatch` web component
-  (`<et2-nextmatch>`). Covers the template-rename checklist, the legacy-widget-API-to-`Et2Nextmatch`
-  replacement table for app JS/TS, lifecycle timing pitfalls, and the `columnselection_pref` ->
-  `columnPreferenceName` audit/fix for apps already converted. Admin is now converted (all nine of
-  its lists, desktop + mobile), which added: a nextmatch in a *popup* gets no filterbox at all
-  (`Nextmatch::beforeSendToClient()` returns early for `output_mode === 2`), `num_rows => 0` no
-  longer defers the initial fetch, `class="hide"` no longer survives `set_disabled(false)`, a `<row
-  class="$field">` direct binding fails where `$row_cont[field]` works, and a list sharing its page
-  with another widget needs `layout="stack"` - whose `grow="1"` companion does not survive `.xet`
-  parsing, because `transformAttributes()` only reflects attributes a widget declares. Unconverted
-  templates now fall back to `Et2Nextmatch` automatically (`api/etemplate.php`, opt out with
-  `legacy="true"`) - a stopgap, not a conversion.
+  (`<et2-nextmatch>`). DONE for every list in the product; only out-of-scope templates stay on
+  `<nextmatch>` (Addressbook's Sitemgr-only `display.xet`, aiassistant, phpbrain, schulmanager), and
+  they run on `Et2Nextmatch` anyway through `api/etemplate.php`'s automatic fallback - a stopgap,
+  not a conversion. The legacy client-side widget and the `et2_dataview*` stack are deleted;
+  `et2_extension_nextmatch.ts` (refresh constants) and `et2_extension_nextmatch_actions.js` (old
+  `nm_action` and popup globals, handing over to `Et2Nextmatch`) are compatibility stubs for external
+  apps; our code must not use them. Read it before touching any list: the checklist (template renames, app JS against the
+  legacy API, the `ALLOWED_SETTINGS` allow-list, filters that no widget accepts being dropped since
+  2026-12-01, actions over ajax), the status table with what was and was not verified per app, the
+  lessons by topic (layout, row widgets, several lists on a page, filters, popups, Home's favourite
+  portlet), and lifecycle timing pitfalls. A nextmatch in a popup gets no generated filterbox; with
+  its own `filterTemplate=` it keeps one in its own drawer behind the grid's ⋮ menu.
 - `doc/ai/projects/nextmatch-action-ajax-conversion.md` - moving nextmatch context-menu actions off
   the full eTemplate submit they silently fall through to (no `onExecute`/`url`/`egw_open` ->
   `nm_action: "submit"` -> `index()` re-runs -> a brand new nextmatch, losing scroll, selection and
   row state), plus picker dialogs replacing the actions that render one sub-menu entry per row of
-  user data (categories, distribution lists, addressbooks, share targets). Phases 0-6 DONE
-  (addressbook, infolog, tracker, calendar, timesheet, filemanager, projectmanager; the generic
-  overflow dialog and its `…` affordance; the category and distribution-list dialogs; the
-  `open_popup` bucket). Phase 7 is empty and the rest is blocked on `et2-nextmatch-conversion.md`,
-  because the legacy `nm_action()` dispatcher is deliberately NOT touched - an app is only
-  reachable once its list template uses `<et2-nextmatch>`. Master only, no 26 backport; spans 4
-  repos (tracker, projectmanager and records are separate). Read it for the measured per-app
-  inventory (three passes, because a source scan alone gives both false positives and negatives),
-  the `onExecute`-inheritance lever that converts a whole dynamic submenu in one line, the
-  submenu-vs-dialog rule and per-app category cardinality, and the 2026-09-23 in-browser
-  verification run - which found three bugs no code-reading pass would have: `csv_export` sticking
-  in the stored nextmatch value and silently freezing the session's cached query (so "select all"
-  and `delete_list` used page-load-time filters), popup inputs resolved against the whole template
-  instead of their own popup (infolog's Start date shares an id with a filter, so setting it
-  cleared it), and calendar's endpoint living on `calendar_uilist` with no `menuaction` declared.
+  user data (categories, distribution lists, addressbooks, share targets). DONE for every app except
+  esyncpro (`policy/*`, `wipe`, `delete` still submit); master only, no 26 backport. The pattern:
+  `'onExecute' => 'javaScript:app.<app>.ajax_action'` (inherited by child actions), and an
+  `ajax_action($exec_id, ...)` endpoint that opens with `Nextmatch::validateExecId()`. Read it for
+  the measured per-app inventory (three passes, because a source scan alone gives both false
+  positives and negatives), the submenu-vs-dialog rule, what the exec id used to provide (an action
+  sending a field map needs its own allow-list), and the per-app notes - including the 2026-09-23
+  in-browser run that found three bugs no code-reading pass would have: `csv_export` sticking in the
+  stored nextmatch value and freezing the session's cached query, popup inputs resolved against the
+  whole template instead of their own popup, and calendar's endpoint living on `calendar_uilist`.
 - `doc/ai/projects/knowledgebase-app.md` - design of a brand-new `knowledgebase` app to supersede
   the deprecated `phpbrain` (Knowledge Base) and `wiki` apps, built on `Api\Storage`/
   `Api\Storage\Tracking`/`Api\Categories`/`Api\Acl` rather than either legacy app's bespoke

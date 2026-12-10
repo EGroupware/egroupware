@@ -1093,7 +1093,7 @@ class DataStorage implements DataStorageModule
 						// with. dataFetch() uses its context as scratch space - it writes the
 						// refreshed uids onto _context.refresh and a copy of the filters onto
 						// _context.filters - while what gets registered here is routinely a live
-						// object: the Et2Nextmatch/et2_nextmatch element itself, or a calendar
+						// object: the Et2Nextmatch element itself, or a calendar
 						// day column/event widget. Handing one over replaced the widget's own
 						// refresh() method with an array of uids, after which every later
 						// egw.refresh() or push update aimed at that nextmatch died with

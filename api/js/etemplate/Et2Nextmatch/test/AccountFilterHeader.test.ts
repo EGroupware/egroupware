@@ -10,7 +10,6 @@
  * - opts into hoisting and clearing like the plain filter header
  * - pre-fills its options from the account list on connect
  * - a change still emits `et2-nextmatch-filter` with the selected account id under the header id
- * - `setNextmatch()` still seeds from an already-active col_filter
  *
  * Setup strategy:
  * The egw stub is extended with the two account entry points Et2SelectAccount uses - `accounts()`
@@ -28,7 +27,7 @@ import {assert} from "@open-wc/testing";
 import "../Headers/AccountFilterHeader";
 import {Et2AccountFilterHeader} from "../Headers/AccountFilterHeader";
 import {ET2_NEXTMATCH_FILTER_EVENT} from "../Headers/events";
-import {fakeNextmatch, inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
+import {inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
 
 const ACCOUNTS = [
 	{value: "5", label: "Demo User"},
@@ -126,46 +125,4 @@ describe("Et2AccountFilterHeader", () =>
 		}
 	});
 
-	it("applies the filter through the legacy nextmatch when unhandled", async() =>
-	{
-		const {host, element} = await inHost(accountHeader("owner"));
-		try
-		{
-			await element.fetchComplete;
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-			element.value = "6";
-			await element.updateComplete;
-
-			element.dispatchEvent(new Event("change", {bubbles: true}));
-			await waitForBubblingHandlers();
-
-			assert.deepEqual(
-				nextmatch.calls.applyFilters,
-				[{col_filter: {owner: "6"}}],
-				"unhandled account filter should fall back to nextmatch.applyFilters()"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
-
-	it("seeds itself from the account filter already active on the nextmatch", async() =>
-	{
-		const {host, element} = await inHost(accountHeader("owner"));
-		try
-		{
-			await element.fetchComplete;
-			element.setNextmatch(fakeNextmatch({col_filter: {owner: "5"}}));
-			await element.updateComplete;
-
-			assert.equal(element.value, "5", "an already-filtered list must show its active account filter");
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
 });

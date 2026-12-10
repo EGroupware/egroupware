@@ -595,8 +595,7 @@ export class EgwAction {
      */
     public _check_confirm(_senders, _target) {
         // check if actions needs to be confirmed first
-        if (this.data && (this.data.confirm || this.data.confirm_multiple) &&
-            this.onExecute.functionToPerform != window.nm_action && typeof window.Et2Dialog != 'undefined')	// let old eTemplate run its own confirmation from nextmatch_action.js
+        if (this.data && (this.data.confirm || this.data.confirm_multiple) && typeof window.Et2Dialog != 'undefined')
         {
             let msg = this.data.confirm || '';
             if (_senders.length > 1) {

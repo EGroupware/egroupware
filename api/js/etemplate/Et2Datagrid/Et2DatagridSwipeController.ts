@@ -10,8 +10,7 @@ export interface Et2DatagridSwipeControllerHost extends HTMLElement
 
 /**
  * Detects a horizontal touch swipe across a row and toggles that row's
- * selection, matching legacy nextmatch's mobile swipe-to-mark/unmark gesture
- * (`et2_dataview_view_aoi.ts`) - either direction toggles the row into/out of
+ * selection, the mobile swipe-to-mark/unmark gesture - either direction toggles the row into/out of
  * the current selection, it does not distinguish mark vs. unmark by direction.
  *
  * Stays passive like the legacy implementation: it never calls

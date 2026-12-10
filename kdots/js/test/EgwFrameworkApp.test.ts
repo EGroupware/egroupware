@@ -331,7 +331,6 @@ describe("EgwFrameworkApp filter indicator", () =>
 	it("fills the filter icon on et2-filter from a nextmatch", async() =>
 	{
 		const nmNode = document.createElement("div");
-		nmNode.classList.add("et2_nextmatch");
 		element.append(nmNode);
 
 		filterValues = {cat_id: "42"};

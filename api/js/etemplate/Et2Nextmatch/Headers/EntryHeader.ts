@@ -1,4 +1,3 @@
-import {et2_INextmatchHeader} from "../../et2_extension_nextmatch";
 import {FilterMixin} from "./FilterMixin";
 import {Et2LinkEntry} from "../../Et2Link/Et2LinkEntry";
 import {customElement} from "lit/decorators/custom-element.js";
@@ -10,7 +9,7 @@ import {customElement} from "lit/decorators/custom-element.js";
  * `app:id` filter value expected by nextmatch.
  */
 @customElement("et2-nextmatch-header-entry")
-export class Et2EntryFilterHeader extends FilterMixin(Et2LinkEntry) implements et2_INextmatchHeader
+export class Et2EntryFilterHeader extends FilterMixin(Et2LinkEntry)
 {
 
 	/**

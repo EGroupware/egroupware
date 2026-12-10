@@ -12,8 +12,7 @@ import {et2_IPrint} from "../../api/js/etemplate/et2_core_interfaces";
 import {repeat} from "lit/directives/repeat.js";
 import {until} from "lit/directives/until.js";
 import {Favorite} from "../../api/js/etemplate/Et2Favorites/Favorite";
-import type {Et2Template} from "../../api/js/etemplate/Et2Template/Et2Template";
-import type {et2_nextmatch} from "../../api/js/etemplate/et2_extension_nextmatch";
+import type {Et2Nextmatch} from "../../api/js/etemplate/Et2Nextmatch/Et2Nextmatch";
 import type {Et2Filterbox} from "../../api/js/etemplate/Et2Filterbox/Et2Filterbox";
 import {waitForEvent} from "../../api/js/etemplate/Et2Widget/event";
 import {egw_getAppObjectManager} from "../../api/js/egw_action/egw_action";
@@ -122,29 +121,12 @@ export class EgwFrameworkApp extends LitElement
 	 * A function that gets the application's nextmatch so we can generate the filter drawer.
 	 * If the application has multiple nextmatches, it can override this to return the "current" nextmatch
 	 *
-	 * @return {et2_nextmatch}
+	 * @return {Et2Nextmatch}
 	 */
 	@property({type: Function})
-	getNextmatch : () => et2_nextmatch = () : et2_nextmatch =>
+	getNextmatch : () => Et2Nextmatch = () : Et2Nextmatch =>
 	{
-		let nm = null;
-		// Find the widget
-		nm = this.querySelector("et2-nextmatch");
-		if(nm)
-		{
-			return nm;
-		}
-
-		// Look for a nextmatch by finding the DOM node by CSS class
-		const nm_div = this.querySelector(".et2_nextmatch");
-		if(nm_div)
-		{
-			// Found DOM node, get the widget
-			const template = (<Et2Template>nm_div.closest("et2-template"));
-			const widget_id = nm_div.id.replace(template?.getInstanceManager().uniqueId + "_", "");
-			nm = template.getWidgetById(widget_id);
-		}
-		return nm;
+		return this.querySelector("et2-nextmatch");
 	}
 
 	/**
@@ -889,7 +871,7 @@ export class EgwFrameworkApp extends LitElement
 		return this.name;
 	}
 
-	get nextmatch() : et2_nextmatch
+	get nextmatch() : Et2Nextmatch
 	{
 		return this.getNextmatch()
 	}

@@ -13,7 +13,6 @@ import {Et2DropdownButton} from "../Et2DropdownButton/Et2DropdownButton";
 import {html, PropertyValues, TemplateResult} from "lit";
 import {property} from "lit/decorators/property.js";
 import {SelectOption} from "../Et2Select/FindSelectOptions";
-import {et2_INextmatchHeader} from "../et2_extension_nextmatch";
 import type {NextmatchInterface} from "../Et2Nextmatch/NextmatchInterfaces";
 import {Et2Image} from "../Et2Image/Et2Image";
 import {Et2Dialog} from "../Et2Dialog/Et2Dialog";
@@ -48,7 +47,7 @@ import styles from "./Et2Favorites.styles";
  *
  * @event et2-load Fires when the favourites are loaded.  The favourite list is in event.detail, and can be filtered.
  */
-export class Et2Favorites extends Et2DropdownButton implements et2_INextmatchHeader
+export class Et2Favorites extends Et2DropdownButton
 {
 	static get styles()
 	{
@@ -360,25 +359,6 @@ export class Et2Favorites extends Et2DropdownButton implements et2_INextmatchHea
 		return false;
 	}
 
-	/**
-	 * Set the nextmatch to filter
-	 * From et2_INextmatchHeader interface
-	 *
-	 * @param {NextmatchInterface} nextmatch
-	 */
-	setNextmatch(nextmatch : NextmatchInterface)
-	{
-		this._nextmatch = nextmatch;
-
-		if(this.nm_filter)
-		{
-			this.set_value(this.nm_filter);
-			this.nm_filter = false;
-		}
-
-		// Re-generate filter list so we can add 'Add current'
-		this._load_favorites(this.app);
-	}
 }
 
 customElements.define("et2-favorites", Et2Favorites);

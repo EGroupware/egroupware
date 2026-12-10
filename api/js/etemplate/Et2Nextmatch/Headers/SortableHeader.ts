@@ -1,6 +1,5 @@
 import {html} from "lit";
 import {property} from "lit/decorators/property.js";
-import {et2_INextmatchSortable} from "../../et2_extension_nextmatch";
 import {Et2NextmatchHeader} from "./Header";
 import {customElement} from "lit/decorators/custom-element.js";
 import {ET2_NEXTMATCH_SORT_EVENT, Et2NextmatchSortEventDetail} from "./events";
@@ -11,9 +10,7 @@ type SortMode = "none" | "asc" | "desc";
 /**
  * @summary Sortable nextmatch header.
  *
- * This is the webComponent counterpart of legacy `et2_nextmatch_sortheader`.
- * It emits `et2-nextmatch-sort` on user click and falls back to legacy direct
- * sorting when no modern listener handles the event.
+ * It emits `et2-nextmatch-sort` on user click, which the nextmatch handles.
  *
  * @event {CustomEvent<Et2NextmatchSortEventDetail>} et2-nextmatch-sort - Emitted when the user activates the header.
  *
@@ -22,7 +19,7 @@ type SortMode = "none" | "asc" | "desc";
  * @csspart sort-indicator - Visual sort direction marker.
  */
 @customElement("et2-nextmatch-sortheader")
-export class Et2NextmatchSortableHeader extends Et2NextmatchHeader implements et2_INextmatchSortable
+export class Et2NextmatchSortableHeader extends Et2NextmatchHeader
 {
 	static get styles()
 	{
@@ -50,11 +47,6 @@ export class Et2NextmatchSortableHeader extends Et2NextmatchHeader implements et
 	 */
 	set_sortmode(mode : SortMode)
 	{
-		if(this.nextmatch)
-		{
-			// Keep legacy semantics: when actively bound to nextmatch, external setter is ignored.
-			return;
-		}
 		this.setSortmode(mode);
 	}
 
@@ -110,38 +102,6 @@ export class Et2NextmatchSortableHeader extends Et2NextmatchHeader implements et
 			}
 		});
 		this.dispatchEvent(sortEvent);
-		queueMicrotask(() =>
-		{
-			// Legacy fallback: if no listener handled the event and we are attached to legacy nextmatch,
-			// apply the old direct sort behavior.
-			if(sortEvent.defaultPrevented)
-			{
-				return;
-			}
-			if(!this.nextmatch)
-			{
-				return;
-			}
-			if(sortEvent.detail.clear && typeof this.nextmatch.resetSort === "function")
-			{
-				this.nextmatch.resetSort();
-			}
-			else
-			{
-				this.nextmatch.sortBy(sortId, sortEvent.detail.asc, sortEvent.detail.update);
-			}
-			try
-			{
-					this.egw().set_preference(
-					(this.nextmatch as any)._get_appname(),
-					this.nextmatch.options.template + "_sort",
-					this.nextmatch.activeFilters["sort"]
-				);
-			}
-			catch(e)
-			{
-			}
-		});
 		return true;
 	}
 

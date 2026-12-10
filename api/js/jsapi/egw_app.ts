@@ -12,13 +12,11 @@
 
 import {etemplate2} from "../etemplate/etemplate2";
 import type {Et2Template} from "../etemplate/Et2Template/Et2Template";
-import {et2_nextmatch} from "../etemplate/et2_extension_nextmatch";
 import {et2_createWidget} from "../etemplate/et2_core_widget";
 import type {IegwAppLocal} from "./egw_global";
 import {egw_getFramework} from "./egw_global";
 import Sortable from 'sortablejs/modular/sortable.complete.esm.js';
 import {et2_valueWidget} from "../etemplate/et2_core_valueWidget";
-import {fetchAll, nm_action} from "../etemplate/et2_extension_nextmatch_actions";
 import {selectAllFlag} from "../etemplate/Et2Nextmatch/selectAllFlag";
 import {Et2Dialog} from "../etemplate/Et2Dialog/Et2Dialog";
 import {Et2Favorites} from "../etemplate/Et2Favorites/Et2Favorites";
@@ -184,7 +182,7 @@ export abstract class EgwApp
 	/**
 	 * reference to nextmatch with id="nm"
 	 */
-	nm : Et2Nextmatch | et2_nextmatch = null;
+	nm : Et2Nextmatch = null;
 
 	/**
 	 * Initialization and setup goes here, but the etemplate2 object
@@ -326,7 +324,7 @@ export abstract class EgwApp
 				// target: the "0 rows -> open the filter drawer" rule in nmFilterChange() reads
 				// _ev.target, so without it that rule never applies on load - only oldFilters stays
 				// deliberately absent, that is what marks this as a sync rather than a user change
-				this.nmFilterChange({target: this.nm.getDOMNode(), detail: { activeFilters: this.nm.activeFilters}});
+				this.nmFilterChange(<any>{target: this.nm.getDOMNode(), detail: {activeFilters: this.nm.activeFilters}});
 			});
 		}
 
@@ -559,7 +557,7 @@ export abstract class EgwApp
 		}
 
 		// Nextmatch does the hard part of updating.  Try to find one.
-		let nm = <et2_nextmatch>this.et2?.getDOMWidgetById('nm');
+		let nm = <Et2Nextmatch><unknown>this.et2?.getDOMWidgetById('nm');
 		if(!nm)
 		{
 			return;
@@ -574,7 +572,7 @@ export abstract class EgwApp
 		}
 
 		// Pass actual refresh on to just nextmatch
-		nm.refresh(pushData.id, pushData.type);
+		nm.refresh(<any>pushData.id, <any>pushData.type);
 	}
 
 	/**
@@ -625,7 +623,7 @@ export abstract class EgwApp
 	 * @param filter_fields List of filter field names eg: [owner, cat_id]
 	 * @return boolean True if the nextmatch filters might include the entry, false if not
 	 */
-	_push_field_filter(pushData : PushData, nm : et2_nextmatch, filter_fields : string[]) : boolean
+	_push_field_filter(pushData : PushData, nm : Et2Nextmatch, filter_fields : string[]) : boolean
 	{
 		let filters = {};
 		for(let i = 0; i < filter_fields.length; i++)
@@ -975,10 +973,6 @@ export abstract class EgwApp
 		{
 			et2[i].widgetContainer.querySelectorAll("et2-nextmatch")
 				.forEach(nmSetState);
-			et2[i].widgetContainer.iterateOver(function(_widget)
-			{
-				nmSetState(_widget);
-			}, this, et2_nextmatch);
 			if(nextmatched) return false;
 		}
 
@@ -1100,10 +1094,6 @@ export abstract class EgwApp
 		for(var i = 0; i < et2.length; i++)
 		{
 			Object.assign(state, (<Et2Nextmatch>et2[i].widgetContainer.querySelector("et2-nextmatch"))?.value ?? {});
-			et2[i].widgetContainer.iterateOver(function(_widget)
-			{
-				state = _widget.getValue();
-			}, this, et2_nextmatch);
 		}
 
 		// Copy col_filter - it's still the same object as the nextmatch's live _filters.col_filter
@@ -1475,16 +1465,9 @@ export abstract class EgwApp
 				{
 					if(all)
 					{
-						if(nm instanceof Et2Nextmatch)
-						{
-							nm.fetchAllIds()
-								.then(idsArr => resolve(vars.options.individual ? idsArr : [idsArr]))
-								.catch(() => {});
-						}
-						else
-						{
-							fetchAll(ids, nm, idsArr => resolve(vars.options.individual ? idsArr : [idsArr]));
-						}
+						nm.fetchAllIds()
+							.then(idsArr => resolve(vars.options.individual ? idsArr : [idsArr]))
+							.catch(() => {});
 					}
 					else
 					{
@@ -1604,7 +1587,7 @@ export abstract class EgwApp
 	/**
 	 * Merge into an email, then open it in compose for a single, send directly for multiple
 	 *
-	 * @param {Et2Nextmatch|et2_nextmatch} nm nextmatch the merge action came from, or null
+	 * @param {Et2Nextmatch} nm nextmatch the merge action came from, or null
 	 * @param {object} data
 	 * @protected
 	 */
@@ -1626,20 +1609,14 @@ export abstract class EgwApp
 		if(data['select_all'] || ids.length > 1)
 		{
 			data['menuaction'] += "&document=" + data.document + "&merge=" + data.merge;
-			if(nm instanceof Et2Nextmatch)
-			{
-				// executeAction() re-reads the action fresh from the actionManager, which would
-				// discard the menuaction/egw_open/message etc. set above - run the long-task
-				// step directly instead, same as Et2NextmatchActionController.executeLongTaskAction()
-				const idsPromise = data['select_all'] ? nm.fetchAllIds() : Promise.resolve(ids);
-				idsPromise.then(idsArr => Et2Dialog.long_task(
-					null, data['message'] || action.caption, data['title'], data['menuaction'], idsArr, this.egw
-				)).catch(() => {});
-			}
-			else
-			{
-				nm_action(action, null, data['target'], {all: data['select_all'], ids: ids});
-			}
+			// executeAction() re-reads the action fresh from the actionManager, which would
+			// discard the menuaction/egw_open/message etc. set above - run the long-task
+			// step directly instead, same as Et2NextmatchActionController.executeLongTaskAction().
+			// select_all only comes from a nextmatch, so nm is there when it is needed.
+			const idsPromise = data['select_all'] ? (<Et2Nextmatch>nm).fetchAllIds() : Promise.resolve(ids);
+			idsPromise.then(idsArr => Et2Dialog.long_task(
+				null, data['message'] || action.caption, data['title'], data['menuaction'], idsArr, this.egw
+			)).catch(() => {});
 		}
 		else
 		{
@@ -1808,7 +1785,7 @@ export abstract class EgwApp
 		(<any>window).nm_hide_popup?.(button, null);
 
 		const checkboxes = {};
-		const manager = nm?.["_actionController"]?.actionManager;
+		const manager = (<any>nm)?.["_actionController"]?.actionManager;
 		for(const checkbox of (manager?.getActionsByAttr?.("checkbox", true) || []))
 		{
 			checkboxes[checkbox.id] = (<any>checkbox).checked || false;
@@ -2835,8 +2812,13 @@ export abstract class EgwApp
 		Promise.all(promises.map(function(p) {p.catch(function(e) {console.log(e)})}))
 			.then(function(values)
 			{
-				// Process document after all shares created
-				return nm_action(_action, _senders, _target);
+				// Process document after all shares created, as the nextmatch would have without us
+				let nm = null;
+				for(let action = _action; action && !nm; action = action.parent)
+				{
+					nm = action.data?.nextmatch;
+				}
+				return (<Et2Nextmatch>nm)?.runAction(_action, _senders, _target);
 			});
 	}
 

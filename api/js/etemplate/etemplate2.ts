@@ -16,7 +16,6 @@ import {EgwApp} from "../jsapi/egw_app";
 import {et2_IInput, et2_IPrint, et2_IResizeable, et2_ISubmitListener} from "./et2_core_interfaces";
 import {egw} from "../jsapi/egw_global";
 import {et2_arrayMgr, et2_readonlysArrayMgr} from "./et2_core_arrayMgr";
-import {et2_nextmatch, et2_nextmatch_header_bar} from "./et2_extension_nextmatch";
 import '../jsapi/egw_json';
 import {egwIsMobile} from "../egw_action/egw_action_common";
 import './Layout/Et2AppBox/Et2AppBox';
@@ -168,7 +167,6 @@ import './et2_widget_audio';
 import './et2_widget_barcode';
 import './et2_widget_script';
 import './et2_widget_countdown';
-import './et2_extension_nextmatch';
 import {Et2Tabs} from "./Layout/Et2Tabs/Et2Tabs";
 import {Et2Dialog} from "./Et2Dialog/Et2Dialog";
 import {Et2Template} from "./Et2Template/Et2Template";
@@ -1431,12 +1429,8 @@ export class etemplate2
 			// Check whether the entry is really undefined
 			if(typeof _target[id] != "undefined" && (typeof _target[id] != 'object' || typeof value != 'object'))
 			{
-				// Don't warn about children of nextmatch header - they're part of nm value
-				if(!_widget.getParent().instanceOf(et2_nextmatch_header_bar))
-				{
-					egw.debug("warn", _widget, "Overwriting value of '" + _widget.id +
-						"', id exists twice!");
-				}
+				egw.debug("warn", _widget, "Overwriting value of '" + _widget.id +
+					"', id exists twice!");
 			}
 
 			// Store the value of the widget and reset its dirty flag
@@ -1494,12 +1488,6 @@ export class etemplate2
 		let refresh_done = false;
 
 		// Refresh nextmatches
-		this._widgetContainer.iterateOver(function(_widget)
-		{
-			// Trigger refresh
-			_widget.refresh(id, type);
-			refresh_done = true;
-		}, this, et2_nextmatch);
 		this._widgetContainer.querySelectorAll('et2-nextmatch').forEach((nm) =>
 		{
 			nm.refresh(id, type);

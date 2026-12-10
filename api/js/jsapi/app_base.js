@@ -13,7 +13,6 @@ import './egw_inheritance.js';
 import {etemplate2} from "../etemplate/etemplate2";
 import {et2_createWidget} from "../etemplate/et2_core_widget";
 import {Et2Dialog} from "../etemplate/Et2Dialog/Et2Dialog";
-import {et2_nextmatch} from "../etemplate/et2_extension_nextmatch";
 import "sortablejs/Sortable.min.js";
 import {Et2Favorites} from "../etemplate/Et2Favorites/Et2Favorites";
 import {egw_globalObjectManager} from "../egw_action/egw_action";
@@ -380,7 +379,7 @@ export const AppJS = (function(){ "use strict"; return Class.extend(
 		var et2 = template ? etemplate2.getByTemplate(template) : etemplate2.getByApplication(this.appname);
 		for(var i = 0; i < et2.length; i++)
 		{
-			et2[i].widgetContainer.iterateOver(function(_widget) {
+			et2[i].widgetContainer.querySelectorAll("et2-nextmatch").forEach(function(_widget) {
 				// Firefox has trouble with spaces in search
 				if(state.state && state.state.search) state.state.search = unescape(state.state.search);
 
@@ -396,7 +395,7 @@ export const AppJS = (function(){ "use strict"; return Class.extend(
 				}
 				_widget.applyFilters(state.state || state.filter || {});
 				nextmatched = true;
-			}, this, et2_nextmatch);
+			});
 			if(nextmatched) return false;
 		}
 
@@ -438,9 +437,9 @@ export const AppJS = (function(){ "use strict"; return Class.extend(
 		var et2 = etemplate2.getByApplication(this.appname);
 		for(var i = 0; i < et2.length; i++)
 		{
-			et2[i].widgetContainer.iterateOver(function(_widget) {
+			et2[i].widgetContainer.querySelectorAll("et2-nextmatch").forEach(function(_widget) {
 				state = _widget.getValue();
-			}, this, et2_nextmatch);
+			});
 		}
 
 		return state;
@@ -1664,8 +1663,13 @@ export const AppJS = (function(){ "use strict"; return Class.extend(
 		// But merge into email can handle several
 		Promise.all(promises.map(function(p){p.catch(function(e){console.log(e)})}))
 			.then(function(values) {
-				// Process document after all shares created
-				return nm_action(_action, _senders, _target);
+				// Process document after all shares created, as the nextmatch would have without us
+				var nm = null;
+				for(var action = _action; action && !nm; action = action.parent)
+				{
+					nm = action.data && action.data.nextmatch;
+				}
+				return nm && nm.runAction(_action, _senders, _target);
 			});
 	},
 

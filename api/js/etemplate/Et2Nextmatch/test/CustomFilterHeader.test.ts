@@ -41,7 +41,7 @@ import "../../Et2Date/Et2Date";
 import {Et2CustomFilterHeader} from "../Headers/CustomFilterHeader";
 import {ET2_NEXTMATCH_FILTER_EVENT} from "../Headers/events";
 import {et2_arrayMgr} from "../../et2_core_arrayMgr";
-import {fakeNextmatch, inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
+import {inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
 
 installEgwStub();
 
@@ -248,8 +248,6 @@ describe("Et2CustomFilterHeader", () =>
 		const {host} = await inHost(header);
 		try
 		{
-			const nextmatch = fakeNextmatch();
-			header.setNextmatch(nextmatch);
 			header.value = "2";
 			await header.filter_node.updateComplete;
 
@@ -262,11 +260,6 @@ describe("Et2CustomFilterHeader", () =>
 				detail?.filters,
 				{col_filter: {cat_id: "2"}},
 				"the custom header filters by its hosted widget's value"
-			);
-			assert.deepEqual(
-				nextmatch.calls.applyFilters,
-				[{col_filter: {cat_id: "2"}}],
-				"unhandled custom filter should still fall back to nextmatch.applyFilters()"
 			);
 		}
 		finally

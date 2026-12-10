@@ -1,19 +1,10 @@
 /**
  * EGroupware eTemplate2 - contracts between a nextmatch and the widgets around it
  *
- * There are two nextmatch implementations - the legacy `et2_nextmatch` widget
- * (`et2_extension_nextmatch.ts`, tag `<nextmatch>`) and the `Et2Nextmatch` web component
- * (tag `<et2-nextmatch>`) - and the same header, filter and favourite widgets are used with
- * both.  Those widgets need to name the thing they are attached to and to declare which
- * callbacks a nextmatch may make on them, but they must not depend on either implementation:
- * importing the legacy widget for a type annotation drags its entire dependency tree (dataview,
- * row provider, controller, jQuery UI, ...) into every module that only wanted a method
- * signature, and makes the legacy file undeletable.  This module holds those contracts instead,
- * and imports nothing at all, so it is safe to import from anywhere.
- *
- * The legacy widget's own header contracts (`et2_INextmatchHeader`, `et2_INextmatchSortable`)
- * are NOT here - they are legacy-only and live in LegacyNextmatchInterfaces.ts, to be deleted
- * with the widget they serve.  What stays here is what describes a nextmatch either way.
+ * The header, filter and favourite widgets around an `Et2Nextmatch`, and `Et2Historylog`'s
+ * filterbox, name the thing they are attached to through these types rather than the component
+ * class, so they do not pull in the whole nextmatch.  This module imports nothing at all, so it is
+ * safe to import from anywhere.
  *
  * @license http://opensource.org/licenses/gpl-license.php GPL - GNU General Public License
  * @package etemplate
@@ -25,8 +16,8 @@
  * The filter state a nextmatch sends to the server with every row request.
  *
  * Declared as a type alias rather than an interface on purpose: only aliases get TypeScript's
- * implicit index signature, which is what lets both nextmatch implementations - one typed with
- * named filter keys, one with a plain `Record<string, any>` - satisfy it without a cast.
+ * implicit index signature, which is what lets an implementation return a plain
+ * `Record<string, any>` and still satisfy it without a cast.
  *
  * Keys beyond the named ones are the app's own `col_filter` siblings and extra settings, so the
  * index signature is part of the contract, not a shortcut.
@@ -45,11 +36,8 @@ export type NextmatchActiveFilters = {
 /**
  * What a header, filter or favourite widget may rely on from the nextmatch it is attached to.
  *
- * Both `et2_nextmatch` and `Et2Nextmatch` declare `implements NextmatchInterface`, so anything
- * added here has to exist on both - which is the point: it is the only part of a nextmatch the
- * surrounding widgets are allowed to reach for, and the compiler now says so instead of a
- * comment.  Members only one of the two has - the legacy widget's `header` and
- * `template_promise` - deliberately stay out, in LegacyNextmatchInterfaces.ts.
+ * `Et2Nextmatch` and `Et2Historylog` declare `implements NextmatchInterface`.  It is the only part of a nextmatch the
+ * surrounding widgets are allowed to reach for, and the compiler says so instead of a comment.
  */
 export interface NextmatchInterface
 {

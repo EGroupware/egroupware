@@ -465,6 +465,23 @@ export class Et2NextmatchActionController implements ReactiveController
 	}
 
 	/**
+	 * Run an action object the way a click in this nextmatch's context menu would
+	 *
+	 * For callers that already hold the action, eg. a handler that does its own work first and then
+	 * hands the action on.
+	 *
+	 * @param action an action of this nextmatch
+	 * @param senders the selected action objects, used for their ids when nothing is selected in the list
+	 * @param target the action target, if any
+	 * @param selection the rows to run it on, default this nextmatch's current selection
+	 */
+	runAction(action : EgwAction, senders : EgwActionObject[] = [], target : any = null,
+		selection : { ids : string[]; all : boolean } = this.getSelection()) : boolean | void
+	{
+		return this.executeNextmatchAction(action, senders || [], target, selection);
+	}
+
+	/**
 	 * Remove all row action objects and reset mirrored selection state.
 	 */
 	clearRowActionObjects()
@@ -1070,7 +1087,7 @@ export class Et2NextmatchActionController implements ReactiveController
 			// children.length == selectedChildren.length comparison is trivially true as soon
 			// as any child exists, wrongly reporting "all selected" after e.g. a shift-click
 			// multi-select on a freshly (re)loaded list. Use our own authoritative allSelected
-			// flag instead, mirroring et2_dataview_controller_selection.ts's legacy override.
+			// flag instead.
 			this.objectManager.getAllSelected = () => this.allSelected;
 		}
 	}
@@ -1577,18 +1594,8 @@ export class Et2NextmatchActionController implements ReactiveController
 	 * declare it as a plain, CSS-toggled element (eg. `<et2-box class="action_popup prompt">`)
 	 * left over from the legacy `<nextmatch>` widget. For those, delegate to nm_open_popup()
 	 * (et2_extension_nextmatch_actions.js), which upgrades the element into a real dialog in
-	 * place - the same upgrade already relied on by the handful of actions whose onExecute
-	 * calls nm_open_popup() directly. This keeps both paths behaving identically instead of
-	 * silently falling through to a real form submit when the popup never opens.
-	 *
-	 * nm_open_popup() is deliberately given `selectedIds` (plain row id strings) rather than
-	 * richer `EgwActionObject` senders: it treats an object sender as a legacy
-	 * `et2_dataview_controller_selection`-style row with a `_context._widget` back-reference,
-	 * which modern Et2Nextmatch row objects don't have (`_context` is the row element itself) -
-	 * passing real senders would silently clobber the `action.data.nextmatch` we just set below
-	 * and break the resulting submit. A plain id array is exactly what the legacy `<nextmatch>`
-	 * widget's own default open_popup handling already passes it, so this matches existing,
-	 * working behaviour.
+	 * place, so the action does not fall through to a form submit when the popup never opens.
+	 * Its buttons then submit through nm_submit_popup(), which hands the action back to us.
 	 */
 	private openActionPopup(action : EgwAction, selectedIds : string[]) : boolean
 	{

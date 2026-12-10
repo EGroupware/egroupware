@@ -31,7 +31,7 @@ import {assert} from "@open-wc/testing";
 import "../Headers/EntryHeader";
 import {Et2EntryFilterHeader} from "../Headers/EntryHeader";
 import {ET2_NEXTMATCH_FILTER_EVENT} from "../Headers/events";
-import {fakeNextmatch, inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
+import {inHost, installEgwStub, waitForBubblingHandlers} from "./headerHelpers";
 
 installEgwStub();
 
@@ -173,28 +173,4 @@ describe("Et2EntryFilterHeader", () =>
 		}
 	});
 
-	it("applies the filter through the legacy nextmatch when unhandled", async() =>
-	{
-		const {host, element} = await inHost(entryHeader("link_id"));
-		try
-		{
-			const nextmatch = fakeNextmatch();
-			element.setNextmatch(nextmatch);
-			element.value = {app: "infolog", id: "123"};
-			await element.updateComplete;
-
-			element.dispatchEvent(new Event("change", {bubbles: true}));
-			await waitForBubblingHandlers();
-
-			assert.deepEqual(
-				nextmatch.calls.applyFilters,
-				[{col_filter: {link_id: "infolog:123"}}],
-				"unhandled entry filter should fall back to nextmatch.applyFilters()"
-			);
-		}
-		finally
-		{
-			host.remove();
-		}
-	});
 });

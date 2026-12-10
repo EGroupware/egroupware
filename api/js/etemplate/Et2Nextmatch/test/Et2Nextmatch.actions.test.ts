@@ -1484,6 +1484,103 @@ describe("Et2Nextmatch action setup", () =>
 
 	/**
 	 * Contract under test:
+	 * - The global nm_action() kept for old app code (eg. 'onExecute' => 'javaScript:nm_action')
+	 *   hands the action to the nextmatch it belongs to - found through `data.nextmatch` on the
+	 *   action or one of its parents - which runs it with the ids nm_action() was given.
+	 *
+	 * Setup strategy:
+	 * - A child action whose parent carries the nextmatch, run as "submit" through window.nm_action.
+	 *
+	 * Pass criteria:
+	 * - The instance manager submits, with the given ids and the child action's id.
+	 */
+	it("runs the global nm_action() through the nextmatch the action belongs to", () =>
+	{
+		const el = new Et2Nextmatch();
+		el.id = "nm";
+		const submit = sinon.spy();
+		el.setInstanceManager({
+			submit,
+			DOMContainer: document.body,
+			app: "addressbook",
+			uniqueId: "nm_global_action_uid"
+		} as any);
+		(el as any)._actionController.actionManager = {getActionsByAttr: () => []};
+		const parent : any = {id: "menu", data: {nextmatch: el}};
+		const action : any = {id: "archive", parent, data: {nm_action: "submit"}};
+
+		(<any>window).nm_action(action, [], null, {ids: ["addressbook::5"], all: false});
+
+		assert.isTrue(submit.calledOnce, "nm_action() should submit through the nextmatch");
+		assert.deepEqual(el.value.selected, ["5"], "the ids given to nm_action() should be submitted");
+		assert.equal(el.value.action, "archive", "the action id should be submitted");
+	});
+
+	/**
+	 * Contract under test:
+	 * - A button in a plain action popup box (upgraded to a dialog at runtime) calls
+	 *   nm_submit_popup(this), which submits the popup's action for the rows the popup was opened
+	 *   for - not open the popup again, which is what its nm_action "open_popup" alone would do.
+	 *
+	 * Setup strategy:
+	 * - A plain "<action>_popup" box with one button whose onclick is nm_submit_popup(this); open it
+	 *   through the action, then click the button.
+	 *
+	 * Pass criteria:
+	 * - The instance manager submits once, with the popup's rows and action, and the action's own
+	 *   nm_action is unchanged afterwards.
+	 */
+	it("submits a legacy action popup through nm_submit_popup()", async() =>
+	{
+		const el = new Et2Nextmatch();
+		el.id = "nm";
+		const submit = sinon.spy();
+		el.setInstanceManager({
+			submit,
+			DOMContainer: document.body,
+			app: "tracker",
+			uniqueId: "nm_legacy_submit_uid"
+		} as any);
+
+		const popup = document.createElement("div");
+		popup.id = "assign_popup";
+		popup.className = "action_popup prompt";
+		// a function, as loading a template compiles an onclick attribute into one
+		const button = document.createElement("et2-button");
+		button.id = "assign_action[ok]";
+		button.onclick = function() { return (<any>window).nm_submit_popup(this); };
+		popup.append(button);
+		document.body.append(popup);
+
+		const action : any = {id: "assign", data: {}};
+		const controller : any = (el as any)._actionController;
+		controller.actionManager = {
+			getActionById: (id) => id === "assign" ? action : null,
+			getActionsByAttr: () => []
+		};
+
+		try
+		{
+			action.data.nm_action = "open_popup";
+			el.executeAction("assign", {ids: ["tracker::10"], all: false});
+			assert.isFalse(submit.called, "opening the popup must not submit");
+
+			await (<any>button).updateComplete;
+			button.click();
+
+			assert.isTrue(submit.calledOnce, "the popup's button should submit the action");
+			assert.deepEqual(el.value.selected, ["10"], "the popup's rows should be submitted");
+			assert.equal(el.value.action, "assign", "the popup's action should be submitted");
+			assert.equal(action.data.nm_action, "open_popup", "the action's nm_action should be restored");
+		}
+		finally
+		{
+			document.body.querySelector("#assign_popup")?.remove();
+		}
+	});
+
+	/**
+	 * Contract under test:
 	 * - Nextmatch action manager wiring must work without relying on window global action getter functions.
 	 *
 	 * Setup strategy:

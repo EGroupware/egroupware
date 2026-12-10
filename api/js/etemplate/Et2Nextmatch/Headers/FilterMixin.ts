@@ -1,6 +1,4 @@
 import {egw} from "../../../jsapi/egw_global";
-import {et2_INextmatchHeader} from "../../et2_extension_nextmatch";
-import type {NextmatchInterface} from "../NextmatchInterfaces";
 import {LitElement, PropertyValues} from "lit";
 import {ET2_NEXTMATCH_FILTER_EVENT, Et2NextmatchFilterEventDetail} from "./events";
 
@@ -13,10 +11,8 @@ type Constructor<T = LitElement> = new (...args : any[]) => T;
  *
  * Currently I assume we're extending an Et2Select, so changes may need to be made for better abstraction
  */
-export const FilterMixin = <T extends Constructor>(superclass : T) => class extends superclass implements et2_INextmatchHeader
+export const FilterMixin = <T extends Constructor>(superclass : T) => class extends superclass
 {
-	private nextmatch : NextmatchInterface;
-
 	willUpdate(changedProperties : PropertyValues)
 	{
 		super.willUpdate?.(changedProperties);
@@ -71,31 +67,5 @@ export const FilterMixin = <T extends Constructor>(superclass : T) => class exte
 			}
 		});
 		this.dispatchEvent(filterEvent);
-		queueMicrotask(() =>
-		{
-			// Legacy fallback for pages still relying on direct nextmatch coupling.
-			if(filterEvent.defaultPrevented || !this.nextmatch)
-			{
-				return;
-			}
-			this.nextmatch?.applyFilters(filterEvent.detail.filters);
-		});
-	}
-
-	/**
-	 * Set nextmatch is the function which has to be implemented for the
-	 * et2_INextmatchHeader interface.
-	 *
-	 * @param {NextmatchInterface} _nextmatch
-	 */
-	setNextmatch(_nextmatch : NextmatchInterface)
-	{
-		this.nextmatch = _nextmatch;
-
-		// Set current filter value from nextmatch settings
-		if(this.nextmatch.activeFilters.col_filter && this.nextmatch.activeFilters.col_filter[this.id])
-		{
-			(this as any).set_value(this.nextmatch.activeFilters.col_filter[this.id]);
-		}
 	}
 }

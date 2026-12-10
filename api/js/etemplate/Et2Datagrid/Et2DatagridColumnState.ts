@@ -8,14 +8,10 @@ import {Et2DatagridColumn} from "./Et2Datagrid.types";
  * INVISIBLE are the two states the user toggles between, and DISABLED means the
  * column is not offered at all.
  *
- * The dialog is shared by this datagrid and the legacy `et2_dataview` grid, so
- * these numbers are a wire vocabulary between the two rather than something
- * either grid is expected to store: the datagrid models column state as the
- * booleans `hidden`/`disabled` on `Et2DatagridColumn` and only speaks these
- * values where it hands columns to the dialog. Defined here, not in
- * `et2_dataview_model_columns.ts` where they used to live, so the dialog no
- * longer has to import the legacy grid to name them; that file now takes its
- * `et2_dataview_column.ET2_COL_VISIBILITY_*` statics from here.
+ * These numbers are the column selection dialog's vocabulary, not something the
+ * grid stores: the datagrid models column state as the booleans
+ * `hidden`/`disabled` on `Et2DatagridColumn` and only speaks these values where
+ * it hands columns to the dialog.
  */
 export const Et2DatagridColumnVisibility = {
 	ALWAYS: 0,

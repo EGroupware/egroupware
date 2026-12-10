@@ -48,6 +48,8 @@ describe("Et2DatagridColumnManager", () =>
 		assert.equal(manager.normalizeColumnWidth("12.5%"), "12.5fr", "decimal percentage widths should normalize to fr");
 		assert.equal(manager.normalizeColumnWidth("2.2fr"), "2.2fr", "decimal fr widths should be preserved");
 		assert.equal(manager.normalizeColumnWidth("44.5"), "44.5px", "unitless decimal widths should normalize to px");
+		assert.equal(manager.normalizeColumnWidth("6em"), "6em", "em widths should keep their unit, not become px");
+		assert.equal(manager.normalizeColumnWidth("4.5em"), "4.5em", "decimal em widths should keep their unit");
 	});
 
 	/**
@@ -88,6 +90,25 @@ describe("Et2DatagridColumnManager", () =>
 	 *   floor instead of the intended one, and the resize-limit indicator
 	 *   would only appear once a column was already far too narrow.
 	 */
+	/**
+	 * Contract under test:
+	 * - An em width counts towards the fixed width at the datagrid's font-size, not as its bare number.
+	 *
+	 * Pass criteria:
+	 * - 6em at 14px plus 10px gives 94px fixed width; the fr column only adds relative units.
+	 */
+	it("counts em widths as fixed width at the given font-size", () =>
+	{
+		const manager = new Et2DatagridColumnManager();
+		const metrics = manager.visibleColumnWidthMetrics([
+			{key: "a", width: "6em"} as Et2DatagridColumn,
+			{key: "b", width: "10px"} as Et2DatagridColumn,
+			{key: "c", width: "2fr"} as Et2DatagridColumn
+		], 500, 14);
+		assert.equal(metrics.fixedWidthPx, 94, "6em at 14px should count as 84px");
+		assert.equal(metrics.relativeWidthUnits, 2, "only the fr column is relative");
+	});
+
 	it("resolves em minWidth lengths using the root font-size factor", () =>
 	{
 		const manager = new Et2DatagridColumnManager();

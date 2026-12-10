@@ -110,7 +110,9 @@ export class Et2DatagridColumnManager
 		{
 			return `${parsed.value}fr`;
 		}
-		return `${parsed.value}px`;
+		// px or em: header and rows are grid containers with the datagrid's font-size, so an em
+		// track resolves to the same width in each of them
+		return `${parsed.value}${parsed.unit}`;
 	}
 
 	/**
@@ -192,8 +194,9 @@ export class Et2DatagridColumnManager
 	 * Aggregate fixed and relative width totals for current visible columns.
 	 *
 	 * Relative <-> px conversions need both fixed px sum and relative unit sum.
+	 * `emPx` is the datagrid's font-size in px, which an `em` width resolves against.
 	 */
-	visibleColumnWidthMetrics(visibleColumns : Et2DatagridColumn[], totalVisibleWidthPx : number) : {
+	visibleColumnWidthMetrics(visibleColumns : Et2DatagridColumn[], totalVisibleWidthPx : number, emPx : number = 16) : {
 		totalVisibleWidthPx : number;
 		fixedWidthPx : number;
 		relativeWidthUnits : number;
@@ -210,7 +213,7 @@ export class Et2DatagridColumnManager
 			}
 			if(parsed.kind === "pixel")
 			{
-				fixedWidthPx += parsed.value;
+				fixedWidthPx += parsed.unit === "em" ? parsed.value * emPx : parsed.value;
 			}
 			else
 			{

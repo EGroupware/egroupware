@@ -11,7 +11,6 @@
 import {EgwApp} from "../../api/js/jsapi/egw_app";
 import type {PushData} from "../../api/js/jsapi/egw_app";
 import type {Et2Nextmatch} from "../../api/js/etemplate/Et2Nextmatch/Et2Nextmatch";
-import type {et2_nextmatch} from "../../api/js/etemplate/et2_extension_nextmatch";
 import type {Et2DatagridUpdateType, Et2DatagridView} from "../../api/js/etemplate/Et2Datagrid/Et2Datagrid.types";
 import {etemplate2} from "../../api/js/etemplate/etemplate2";
 import type {EgwFrameworkApp, FilterInfo} from "../../kdots/js/EgwFrameworkApp";
@@ -417,7 +416,7 @@ export class filemanagerAPP extends EgwApp
 	 * @param filter_fields List of filter field names eg: [owner, cat_id]
 	 * @return boolean True if the nextmatch filters might include the entry, false if not
 	 */
-	_push_field_filter(pushData : PushData, nm : et2_nextmatch | Et2Nextmatch, filter_fields : string[]) : boolean
+	_push_field_filter(pushData : PushData, nm : Et2Nextmatch, filter_fields : string[]) : boolean
 	{
 		return pushData.id && this.dirname(<string>pushData.id) === this.get_path();
 	}

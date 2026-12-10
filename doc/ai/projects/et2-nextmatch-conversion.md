@@ -1,7 +1,7 @@
 # Converting an app from `et2_extension_nextmatch` to `Et2Nextmatch`
 
 A checklist for moving one app's list view from the legacy `nextmatch` widget
-(`api/js/etemplate/et2_extension_nextmatch.ts`, tag `<nextmatch>`) to the `Et2Nextmatch` web
+(tag `<nextmatch>`; its client-side implementation has been deleted) to the `Et2Nextmatch` web
 component (`api/js/etemplate/Et2Nextmatch/Et2Nextmatch.ts` + `Et2Datagrid.ts`, tag
 `<et2-nextmatch>`). For widget usage (attributes, row bindings, styling, row expansion), see the
 generated component docs for
@@ -13,7 +13,8 @@ How this document is organised: the [checklist](#conversion-checklist) is the pr
 links to the reference and lessons it depends on. [Status by app](#status-by-app) says what is
 converted. [Lessons learned](#lessons-learned) collects what earlier conversions taught, by topic, so
 read the topics that apply to the app in hand. The reference sections hold the lookup tables. The
-[appendix](#appendix-removing-the-legacy-widget) is for whoever eventually deletes the legacy widget.
+[appendix](#appendix-the-legacy-widget-is-gone) records what went with the legacy widget and the API
+that replaced it.
 
 ## Conversion checklist
 
@@ -65,12 +66,22 @@ these in order, in one commit, then expect follow-up fixups.
    sent to the client, `no_filter`/`no_filter2`/`no_cat` being the ones most likely to get pruned by
    mistake; see [the filterbox and `filter-template.php`](#reference-the-filterbox-and-filter-templatephp).
 
+   **Every filter the list sends has to be accepted by a widget.** Since 2026-12-01 (`098ddf2a13`)
+   `Nextmatch::validate()` drops a standard filter or `col_filter` entry that no widget accepts, and
+   logs `Nextmatch filter validation dropped: ...` to the PHP error log and the browser console. A
+   filter is accepted by a widget of the filter template, a widget in the nextmatch's `header`/`footer`
+   slot or a filter header of the row template, or if it is in `$content['nm']['extra_attributes']` or
+   is the value the list was rendered with. There is no setting to switch this off. So a filter the
+   app's JS sets with no matching widget (a hidden view switch, a link parameter) needs a widget or
+   an `extra_attributes` entry, or it silently stops filtering. Watch the console for that line in
+   step 7.
+
 4. **If the app needs a per-request-varying column-preference key** (e.g. different visible columns
    for two different views of the same row template), set `$content['nm']['columnselection_pref']` to
    that key server-side, same as before. `Et2Nextmatch`'s `settings` setter forwards this to
    `columnPreferenceName` automatically, re-deriving it on every settings update (not just first
    load), so no special handling is needed on the app side for the persistence itself. Just confirm in
-   the browser (step 6) that column visibility persists correctly across a reload for each variant of
+   the browser (step 7) that column visibility persists correctly across a reload for each variant of
    the view.
 
    **If the app's own PHP also reads that same preference back** (e.g. to decide whether an expensive
@@ -84,7 +95,13 @@ these in order, in one commit, then expect follow-up fixups.
 5. **Add row CSS via `<et2-styles>`** if the app doesn't already have `rows.css`/`rows.less` loaded
    this way. `app.css` never reaches the rows, so every row rule has to move there.
 
-6. **Verify in a browser**, watching the console the whole time (`.controller`/`.options` access
+6. **Run the list's actions over ajax.** An action with no `onExecute`, `url` or `egw_open` still
+   falls through to a full template submit, which rebuilds the list and loses scroll position and
+   selection. Give it `'onExecute' => 'javaScript:app.<app>.ajax_action'` and add an
+   `ajax_action($exec_id, $action, $selected, $all_selected)` endpoint that opens with
+   `Nextmatch::validateExecId($exec_id)`. See [Actions and popups](#actions-and-popups).
+
+7. **Verify in a browser**, watching the console the whole time (`.controller`/`.options` access
    failures throw at first use, not at page load, so a quiet page load proves nothing):
    - list loads, sorts, filters, selects rows
    - bulk actions (delete, move, whatever the app has) work on both a partial selection and "select
@@ -125,7 +142,7 @@ these in order, in one commit, then expect follow-up fixups.
    - keep [Startup/lifecycle timing pitfalls](#reference-startuplifecycle-timing-pitfalls) in mind
      while doing this — several of these bugs only show up on interaction, not on load
 
-7. **Budget for 1-3 follow-up fixup commits.** Every real conversion so far needed at least one; treat
+8. **Budget for 1-3 follow-up fixup commits.** Every real conversion so far needed at least one; treat
    the first commit as "converted, pending fixups," not "done."
 
 ## Why template + app-JS must land together
@@ -143,13 +160,13 @@ shows its list and data. It is a stopgap, not a conversion: an app running on it
 checklist.
 
 - **How to tell:** the `.xet` source still says `<nextmatch>`, but the page has an `et2-nextmatch`.
-  The server keeps parsing the raw file, so server-side it is still the legacy widget.
+  The server keeps parsing the raw file, so server-side it is still the legacy `Nextmatch` widget.
 - **What it converts:** the mechanical template patterns only — `options=` → `template=`,
   `header_left`/`header_right` → slots, `class="th"` on the header row, sortheader/customfields header
   renames, `$field` row classes, leftover `options=` on row widgets, and a grid nested in a header or
   row cell → `et2-vbox`/`et2-hbox` (row/column `disabled=` kept, column alignment lost).
-- **Opting out:** `<nextmatch legacy="true">` keeps the legacy widget for that nextmatch and its row
-  template — for an app whose JS breaks on the new widget and can't be converted yet.
+- **No opt-out:** the client-side legacy widget is gone, so every `<nextmatch>` is converted; a
+  `legacy="true"` left in a template is dropped.
 - **Known gaps:** app JS using the legacy API (`.controller`, `nm_action`, `.options.settings`, …) can
   fail on first use; `fetchAll()` is the exception, it hands over to `fetchAllIds()`. A repeating grid
   (`<grid id="${row}[…]">`, one row per array entry) can't be converted and its cell stays empty; the
@@ -173,7 +190,7 @@ checklist.
 
 | App | Status | Covers |
 |---|---|---|
-| Addressbook | converted, verified | main index (desktop + mobile), org/duplicate grouped views, CRM popup, contact picker. `display.xet` (Sitemgr content block) is parked on the legacy widget: it is only reachable with `sitemgr` installed, so it cannot be verified here |
+| Addressbook | converted, verified | main index (desktop + mobile), org/duplicate grouped views, CRM popup, contact picker. `display.xet` is left as `<nextmatch>` (it runs through the fallback): its only user is the Sitemgr website module (`addressbook/sitemgr/`), and Sitemgr is neither installed here nor required by `composer.json` |
 | Infolog | converted, verified | main index (desktop + mobile) |
 | Filemanager | converted, verified | main index (desktop + mobile), tile view, `jobs.xet`, `shares.xet` |
 | Mail | converted, partly verified | main index (desktop + mobile); live push-triggered refresh not yet observed |
@@ -188,17 +205,22 @@ checklist.
 | Resources | converted, partly verified | resource list (incl. accessory links and the delete / un-delete dialogs) and category ACL list verified; mobile skin and Home's portlet row template not |
 | openid, webauthn | converted, partly verified | their "Security & Password" tabs and openid's client list in Admin; mobile skins and webauthn's Register (needs a real authenticator) not |
 | aitools, bookmarks, developer, esyncpro, invoices, kanban, news_admin, rag, records, smallpart | converted, verified | every list; esyncpro had no devices to show, smallpart's mobile courses list not checked |
-| policy | converted, not to be committed yet | popup printing fixed in kdots (`framework.print(window)` prints the popup); still needs its lists' `printOptions` set (replacing `_override_print_dialogs()`), and `Et2Tabs.beforePrint()` fixed, which throws for any template with tabs |
+| policy | converted | policy, ACL, applied-policies and history lists. Printing uses `printOptions` (all columns, portrait), and `Et2Tabs.beforePrint()` no longer throws for a template with tabs (`18caaab80d`) |
 | stylite | converted, partly verified | call history (empty here); Placetel VoIP destinations need a configured Placetel account |
 
-Still on the legacy widget: Addressbook's `display.xet` (Sitemgr only, see above), and
-Aiassistant's conversation list, skipped on purpose: nothing links to it, its row template fails
-server-side (`findLastRow()`) and its button handlers don't exist, with or without a conversion. Phpbrain
-(deprecated, to be replaced by the knowledgebase app) and Schulmanager (unused) are deliberately left
-out. They, and every customer template, *run* on `Et2Nextmatch` through the
-[automatic fallback](#automatic-fallback-for-unconverted-templates), but that is not a conversion.
-Related in-flight/reference docs in the same directory as the widget source: `ColumnSelectionNotes.md`,
-`Et2DatagridDirectoryMigrationPlan.md`, `NestedExpansion.md`.
+Out of scope and left on `<nextmatch>`: Addressbook's `display.xet` (Sitemgr only, see above),
+Aiassistant (external), Phpbrain (deprecated, to be replaced by the knowledgebase app) and
+Schulmanager (external, unused). They, and every customer template, *run* on `Et2Nextmatch`
+through the [automatic fallback](#automatic-fallback-for-unconverted-templates), but that is not a
+conversion. Every other list in the product is converted, and the legacy client-side widget has been
+deleted, see the [appendix](#appendix-the-legacy-widget-is-gone). Two compatibility stubs remain
+for code outside this repo: `et2_extension_nextmatch.ts` and `et2_extension_nextmatch_actions.js`.
+Our own code uses only the latter's `nm_open_popup()`, for box popups.
+
+Related docs: `Et2Nextmatch.md` and `Et2ColumnSelection.md` next to the widget source,
+`api/js/etemplate/Et2Datagrid/Et2Datagrid.md`, and
+[`nextmatch-action-ajax-conversion.md`](nextmatch-action-ajax-conversion.md) for how list actions
+run.
 
 The checklist is based on these conversions; expect it to grow as more apps convert.
 
@@ -278,7 +300,8 @@ repeating it.
 - **An `et2-link`/`et2-link-string` entry only opens with a string id.** `Et2Link._handleClick()`
   gives up when `entryId` is a number, so a server-built `[{app, id, title}]` list needs
   `'id' => (string)$id` (Resources' accessory links).
-- **`<column width="…em">` doesn't work yet**: the unit is dropped (`6em` becomes `6px`). Use px.
+- **`<column width="…em">` works**: the track keeps its unit and resolves against the datagrid's
+  font-size, which header and rows share. It used to become px (`6em` -> `6px`).
 - **`<et2-description value="#%s">` no longer formats**: the web component substitutes into its own
   value and renders `46`, not `#46` (Calendar). Not fixed; don't rely on it.
 
@@ -304,13 +327,18 @@ repeating it.
 
 ### Filters and the filter drawer
 
-- **A nextmatch in a popup gets no filterbox**: put its controls in the nextmatch's `header` slot,
-  see the [filterbox reference](#reference-the-filterbox-and-filter-templatephp) (Admin's ACL popup).
-  Or, if its row template already has filter headers, keep them in the column headers with
-  `replaceFilters="false"` on the `<et2-nextmatch>`: `api/etemplate.php` otherwise turns every filter
-  header into a plain label when serving the template, expecting the filterbox to take over. The
-  attribute is live, not legacy - it was dropped once as "unused" and the popup lost its filters
-  (Preferences' application passwords, openid's access tokens, Policy's history).
+- **A nextmatch in a popup gets no generated filterbox.** There are three ways to give it filters, see
+  the [filterbox reference](#reference-the-filterbox-and-filter-templatephp):
+  - Name a filter template of its own with `filterTemplate="<app>.<list>.filter"`. With no
+    `<egw-app>` to hold it, the nextmatch keeps the filterbox in its own drawer, opened from the
+    datagrid's ⋮ menu, with Clear filters in the drawer header. The filters stay editable even in a
+    read-only popup (`1c5016d6ec`, Preferences' tokens list).
+  - Put its controls in the nextmatch's `header` slot (Admin's ACL popup).
+  - If its row template already has filter headers, keep them in the column headers with
+    `replaceFilters="false"` on the `<et2-nextmatch>`: `api/etemplate.php` otherwise turns every
+    filter header into a plain label when serving the template, expecting the filterbox to take
+    over. The attribute is live, not legacy - it was dropped once as "unused" and the popup lost its
+    filters (openid's access tokens, Policy's history).
 - **A nextmatch in a tab added through `extraTabs`** (the hook-provided tabs of Preferences' "Security
   & Password" popup) used to fail every fetch after the page's own rows - sorting, paging, refresh -
   with "Unknown nextmatch/historylog widget": the tab is only attached to the template while it runs,
@@ -327,12 +355,30 @@ repeating it.
 
 ### Actions and popups
 
+**Plain actions run over ajax, not as a submit.** An action with no `onExecute`, `url` or
+`egw_open` gets `nm_action: "submit"` on the client, which submits the whole template: the app's
+`index()` runs again and a new nextmatch replaces the old one, so scroll position, selection and
+expanded rows are lost. Every converted app except esyncpro (`policy/*`, `wipe`, `delete` still
+submit) routes these through `'onExecute' => 'javaScript:app.<app>.ajax_action'` (`14f5b58ee8`). Set it on a parent action and
+`Nextmatch::egw_actions()` passes it down to every child, unless the parent is `default`.
+`EgwApp.ajax_action()` sends the eTemplate exec id, the action id, the selected ids and the "select
+all" flag to `<app>.<app>_ui.ajax_action`, or to `action.data.menuaction` where the class is named
+differently. The endpoint opens with `Nextmatch::validateExecId($exec_id)`, delegates to the app's
+existing `action()` and answers with `egw.refresh`, not a redraw. For "select all" it re-runs the
+query the list last ran, never an empty one. An action whose payload is a field map rather than an
+id needs a server-side allow-list of the fields it may set (Tracker's `MULTI_CHANGE_FIELDS`).
+Category actions use a shared picker dialog (`Et2Nextmatch/CategoryAction.ts`) once the list of
+categories gets too long for a sub-menu, Addressbook's distribution lists one of their own
+(`addressbook/js/DistributionListAction.ts`). The full design, per-app
+notes and pitfalls are in [`nextmatch-action-ajax-conversion.md`](nextmatch-action-ajax-conversion.md).
+
 An action with `'nm_action' => 'open_popup'` opens the element whose id contains `<action id>_popup`.
 `Et2NextmatchActionController.openActionPopup()` expects that element to **be an `<et2-dialog>`**: it
 sets `.selectedIds` and calls `.show()`. For a legacy box popup (`<et2-box class="action_popup prompt">`,
 shown and hidden by CSS) it delegates to the legacy `nm_open_popup()`, which upgrades the box into a
-dialog at runtime. That delegation is a stopgap that keeps `et2_extension_nextmatch_actions.js` in use;
-the goal is for every converted app to ship real dialogs. If no matching element exists at all, the
+dialog at runtime; its buttons' `nm_submit_popup(this)` then hands the action back to the nextmatch
+as a submit. That is compatibility for templates outside this repo (schulmanager, customer apps):
+every popup of ours is a real dialog, and that is the goal for any converted app. If no matching element exists at all, the
 action falls through to a plain form submit with whatever the fields hold, which is a silent no-op at
 best.
 
@@ -346,11 +392,11 @@ onclick has to submit without those globals (Tracker's `app.tracker.submit_popup
 the box version collapses the new dialog's body to nothing. Check the mobile skin too: if an
 `open_popup` action is not `hideOnMobile`, the mobile list template needs the dialog as well.
 
-**State of the converted apps (2026-10-01):** no legacy box popups and no `nm_submit_popup`/
+**State of the converted apps (2026-12-10):** no legacy box popups and no `nm_submit_popup`/
 `nm_hide_popup`/`nm_open_popup` calls are left in their list templates. Every `open_popup` action has a
 real dialog on desktop: InfoLog `startdate`/`enddate`/`responsible`, Tracker `admin`/`assigned`/`group`,
 ProjectManager `add_existing` (desktop and mobile), Admin categories `owner` (desktop and mobile),
-Importexport `owner`/`allowed`. On
+Importexport `owner`/`allowed`, Resources `delete`/`restore`. On
 mobile, InfoLog's and Tracker's "Change" submenus are `hideOnMobile`, so their dialogs are not needed
 there, and Tracker's top-level "Multiple changes" (`admin`) is `hideOnMobile` as well, since the mobile list
 has no `admin_popup_dialog`.
@@ -478,7 +524,7 @@ Portlet-specific things that do not come up when converting an app's own list:
 
 ### Testing a conversion
 
-Checklist step 6 has the full list. In addition:
+Checklist step 7 has the full list. In addition:
 
 - **Reach a sub-page the way the app's UI does** (Admin: through the tree, `app.admin.load(url)`), not
   by its own URL. A synthetic `app.admin.run()` is not a click either: it doesn't set the tree value
@@ -648,7 +694,7 @@ Legacy `et2_nextmatch` widget API usage that has no direct equivalent and must b
 
 | Legacy pattern | Replacement |
 |---|---|
-| `import {fetchAll, nm_action, nm_compare_field} from "et2_extension_nextmatch_actions"` | Removed. Use `nm.executeAction(actionId, {ids, all}, {nmAction})`, `nm.fetchAllIds()`, and an inline comparison closure. |
+| `import {fetchAll, nm_action, nm_compare_field} from "et2_extension_nextmatch_actions"` | Removed. Use `nm.executeAction(actionId, {ids, all}, {nmAction})` (or `nm.runAction(action, senders, target)` when you already hold the action), `nm.fetchAllIds()`, and an inline comparison closure. |
 | `nm._getPreferences()` | `nm.getValue().selectcols` (split on `,` if it comes back as a string). |
 | `_action.data.nm_action = "submit"/"popup"; nm_action(_action, _senders)` | `nm.executeAction(_action.id, {ids, all: nm.getSelection().all === true}, {nmAction: "submit"/"popup"})`. |
 | `selected[0].getAllSelected()` / `fetchAll(selected, nm, cb)` | `nm.getSelection().all` / `nm.fetchAllIds().then(cb)`. |
@@ -863,8 +909,11 @@ Where an app's filters actually come from under `Et2Nextmatch`, and the trap in 
 - **Its contents are generated server-side, from the app's own row template.**
   `Nextmatch.php::beforeSendToClient()` (~line 314) builds a `filter_template` URL pointing at
   `api/filter-template.php/$app/templates/$template_set/$rows.xet?...`, unless the app set
-  `filterTemplate`/`filter_template` itself. `api/filter-template.php` then regex-reads that `.xet` and
-  emits a filter template containing: a searchbox (`et2-searchbox`, or the `rag.search` template where
+  `filterTemplate`/`filter_template` itself or a `<rows template minus .rows>.filter` template exists.
+  `Nextmatch\FilterTemplate` (`api/src/Etemplate/Widget/Nextmatch/FilterTemplate.php`) regex-reads that
+  `.xet` and builds the filter template; `api/filter-template.php` only sends it. The same class gives
+  `Nextmatch::validate()` the widgets it checks the submitted filters with, so what is validated is
+  what is shown (`88f268c7e9`). The generated template contains: a searchbox (`et2-searchbox`, or the `rag.search` template where
   the app supports RAG), a "Sorting" select built from every `et2-nextmatch-sortheader`, the standard
   `cat_id`/`filter`/`filter2` controls (`et2-select-cat` for `cat_id` unless `cat_is_select` is passed),
   an `<et2-details summary="Column Filters">` holding the filtering headers — with ids rewritten to
@@ -889,13 +938,16 @@ Where an app's filters actually come from under `Et2Nextmatch`, and the trap in 
   and Timesheet each put an `et2-select-cat` in their `slot="main-header"` toolbar *and* get a category
   filter in the drawer from the mechanism above; both exist at once. Don't infer from "there's one in the
   toolbar" that the drawer has none — that misreading is what this section exists to prevent.
-- **A nextmatch in a popup gets no filterbox at all.** `Nextmatch::beforeSendToClient()` returns
+- **A nextmatch in a popup gets no generated filterbox.** `Nextmatch::beforeSendToClient()` returns
   early for `Api\Etemplate::$request->output_mode === 2`, before both the `filterTemplate` computation
   and the `no_search`/`no_filter`/`no_filter2`/`no_cat` suppression — correct while the legacy widget
-  drew its own header bar, silently filter-less once converted. Put the controls the popup needs in
-  the nextmatch's own `header` slot (they land in its namespace, so they read `$content['nm'][...]`,
-  and `nm.getWidgetById()` finds them, which is how per-fetch `sel_options` still reach them). Note
-  `EgwApp.changeNmFilter()` can not drive them: it resolves the nextmatch through `<egw-app>`, which
+  drew its own header bar, silently filter-less once converted. A `filterTemplate=` set on the
+  `<et2-nextmatch>` itself still arrives, and with no `<egw-app>` to append its filterbox to,
+  `Et2Nextmatch._ensureFilterbox()` keeps it in the nextmatch's own drawer (`Et2FilterDrawerController`),
+  opened from the datagrid's ⋮ menu. The other option is to put the controls in the nextmatch's own
+  `header` slot (they land in its namespace, so they read `$content['nm'][...]`, and
+  `nm.getWidgetById()` finds them, which is how per-fetch `sel_options` still reach them). Note
+  `EgwApp.changeNmFilter()` can not drive either: it resolves the nextmatch through `<egw-app>`, which
   a popup window has none of. See [Filters and the filter drawer](#filters-and-the-filter-drawer).
 - **To replace the generated filterbox entirely**, slot a template as `slot="filter"`. Calendar is the
   only app currently doing this (`calendar/templates/default/filter.xet`), and it did so before its own
@@ -1037,69 +1089,48 @@ Where an app's filters actually come from under `Et2Nextmatch`, and the trap in 
   where the rest of the widget tree may not have caught up yet - a case that either didn't exist or
   behaved differently under the legacy nextmatch's own filter-sync plumbing.
 
-## Appendix: removing the legacy widget
+## Appendix: the legacy widget is gone
 
-Notes for whoever deletes `et2_extension_nextmatch*.ts`.
+The client-side legacy widget was deleted on 2026-12-10, together with everything only it used:
+`et2_extension_nextmatch.ts`, its controller and row provider, the whole `et2_dataview*` stack, and
+`et2_extension_customfields.ts` (only the legacy widget's base class). What stays:
 
-### Legacy-only interfaces: `et2_INextmatchHeader` / `et2_INextmatchSortable`
+- `et2_extension_nextmatch_actions.js`, a compatibility stub, no longer the action dispatcher: the
+  global `nm_action` hands the action to its nextmatch's `runAction()` (or, with no nextmatch, opens
+  its url); `fetchAll()`/`doLongTask()` use `fetchAllIds()`; `nm_compare_field()` stays; and
+  `nm_open_popup()`/`nm_submit_popup()`/`nm_hide_popup()` keep old box popups working. Our own code
+  only uses `nm_open_popup()`, from `Et2NextmatchActionController.openActionPopup()`. Admin's
+  user/group hook actions no longer set `onExecute: javaScript:nm_action`, and `EgwAction` no longer
+  skips confirmation for that onExecute.
+- `api/etemplate.php`'s `convertNextmatch()`, which turns any remaining `<nextmatch>` into
+  `<et2-nextmatch>` for the client; there is no `legacy="true"` opt-out any more.
+- The server-side `Nextmatch` widget, which still processes the rows.
+- `et2_extension_nextmatch.ts` as a compatibility stub, for external apps (eg. schulmanager) that
+  still import `et2_nextmatch`: it only has the refresh type constants (`et2_nextmatch.UPDATE`, ...),
+  and as a type it is `Et2Nextmatch`. Without it their `app.ts` fails the whole rollup build.
 
-Both interfaces stay in `et2_extension_nextmatch.ts` and **are deleted along with it** - they are
-the legacy widget's contracts with its headers, and `Et2Nextmatch` drives neither. Verified, not
-assumed:
+Also gone: the `et2_INextmatchHeader` / `et2_INextmatchSortable` interfaces, and the
+`setNextmatch()` method and direct-nextmatch fallbacks on the header widgets. Headers talk to the
+nextmatch only through the `et2-nextmatch-sort` / `et2-nextmatch-filter` events. `Et2Filterbox`'s
+`originalWidgets="replace"` replaces every adopted header widget by its label, except the classes in
+`noReplaceClasses`. Before, it checked `implements("et2_INextmatchHeader")`, which every header
+satisfied because they all had `setNextmatch()`, so the behaviour is unchanged.
 
-- `Et2Nextmatch.ts` never mentions either interface, and never calls `implements()` or
-  `iterateOver()` at all. It finds its sort headers by tag name
-  (`querySelectorAll("et2-nextmatch-sortheader")`) and duck-types `setSortmode()`.
-- `setNextmatch()` has exactly one caller in the whole tree, in `et2_extension_nextmatch.ts`
-  itself. Every `setNextmatch()` implementation on an `Et2Nextmatch/Headers/*` widget, and the
-  `nextmatch` field each keeps, exists only so that header still works inside a legacy
-  `<nextmatch>`.
-- `et2_INextmatchSortable` has no consumer outside the legacy widget whatsoever.
-
-**They were deliberately not moved to a neutral module**, because moving them buys nothing. Seven
-of the eight `api/js` files that import them use them only in an `implements` clause, and the
-project's Babel pipeline (`@babel/preset-typescript`) erases an import that survives only in type
-positions - those files emit no import statement at all, so they never depended on the legacy
-module at runtime. (The same is true in reverse: `et2_extension_nextmatch.ts`'s own
-`import {Et2Filterbox}` is a type annotation plus a type *assertion*, so it is erased too.)
-
-The one exception was `Et2Filterbox`, whose `originalWidgets="replace"` branch used the `const` as
-a **value** - and that single import was enough to pull the entire ~4600-line legacy module in
-wherever a filterbox loads. Since `implements()` takes a plain string (see
-`et2_core_inheritance.ts`), that is now written as `widget.implements("et2_INextmatchHeader")` with
-no import, which is the whole of the real decoupling here. The registry entry it looks up is
-registered by `et2_extension_nextmatch.ts`, which `etemplate2.ts` always loads.
-
-**When the legacy widget is deleted**, delete with it: both interfaces and their
-`et2_implements_registry` entries; the `implements et2_INextmatchHeader` /
-`implements et2_INextmatchSortable` clauses and `setNextmatch()` implementations on
-`Headers/Header.ts`, `Headers/FilterMixin.ts`, `Headers/FilterHeader.ts`,
-`Headers/AccountFilterHeader.ts`, `Headers/EntryHeader.ts`, `Headers/SortableHeader.ts` and
-`Et2Favorites.ts`; `Et2Filterbox`'s `implements("et2_INextmatchHeader")` check (note that the
-`"replace"` case then falls through to `"delete"`, which is the intended end state - the widgets
-it finds by tag name are header widgets by construction, so the check only ever did real work for
-widgets scraped out of the legacy header bar); and `Et2Filterbox`'s local
-`LegacyNextmatchInternals` type with the `header` / `template_promise` guards that use it.
-
-What does **not** go is `Et2Nextmatch/NextmatchInterfaces.ts` - see below.
+Legacy `.et2_nextmatch` CSS selectors are still in many stylesheets; they match nothing now and can
+be removed whenever those files are touched.
 
 ### `NextmatchInterface`: what the widgets around a nextmatch may rely on
 
 `api/js/etemplate/Et2Nextmatch/NextmatchInterfaces.ts` holds `NextmatchInterface` and
-`NextmatchActiveFilters`, the shape a header, filter or favourite widget sees. Both
-`et2_nextmatch` and `Et2Nextmatch` declare `implements NextmatchInterface`, so anything added to
-it has to exist on both.
+`NextmatchActiveFilters`, the shape a header, filter or favourite widget sees. `Et2Nextmatch` and
+`Et2Historylog` declare `implements NextmatchInterface`, so anything added to it has to exist on both.
 
 This replaced `et2_nextmatch` type annotations in `Headers/Header.ts`, `Headers/FilterMixin.ts`,
-`Et2Favorites.ts` and `Et2Filterbox.ts`. Those annotations were not merely a needless import -
-they were **wrong**: `Et2Filterbox` genuinely drives both widgets, duck-typing `getDOMNode()`,
-`getChildren()` and `updateComplete`, and carried six `@ts-ignore`s papering over the mismatch.
-Three of those are now gone, along with two real pre-existing errors (`activeFilters.sort` did not
-exist on the legacy `ActiveFilters` type, which this replaced).
+`Et2Favorites.ts` and `Et2Filterbox.ts`. Those annotations were wrong for the web component.
 
 **Re-export it with `export type`, not a plain `export`.** `NextmatchInterface` and
 `NextmatchActiveFilters` are types, so Babel strips them and the compiled module has no runtime
-export of either name; `et2_extension_nextmatch.ts` re-exporting them as values fails the rollup
+export of either name; re-exporting them as values fails the rollup
 build with *"'NextmatchInterface' is not exported by ... NextmatchInterfaces.ts"*. `npm run
 typecheck` does **not** catch this - tsc is happy, because in TypeScript's view the names do exist.
 Only a real `npx rollup -c` finds it, which is worth remembering for any future type-only module.
@@ -1110,7 +1141,7 @@ Two things to know if you extend it:
   TypeScript's implicit index signature, and without it the two implementations - one typed with
   named filter keys, one returning a plain `Record<string, any>` - cannot both satisfy it without
   a cast.
-- `options` is on the interface but marked `@deprecated`. Both widgets have it (the webComponent
+- `options` is on the interface but marked `@deprecated`. `Et2Nextmatch` has it
   via `Et2Widget`'s compatibility getter, which rebuilds it on every access and logs a
   deprecation trace), and a couple of callers still index it by name. Prefer real properties.
 
