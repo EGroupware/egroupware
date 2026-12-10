@@ -141,12 +141,17 @@ export class Et2DatagridRowRenderer
 		{
 			const tr = document.createElement(this.host._isTileView() ? "div" : "tr");
 			tr.setAttribute("part", `${tr.getAttribute("part") || ""} row`.trim());
-			tr.innerHTML = this.host.columns
-				.filter((column) => !this.host._isColumnHidden(column))
-				.map((column) => this.host._isTileView()
-				                 ? `<div>${String(this.host._getFieldValue(rowData, column.key) ?? "")}</div>`
-				                 : `<td>${String(this.host._getFieldValue(rowData, column.key) ?? "")}</td>`)
-				.join("");
+			const cellTag = this.host._isTileView() ? "div" : "td";
+			for(const column of this.host.columns)
+			{
+				if(this.host._isColumnHidden(column))
+				{
+					continue;
+				}
+				const cell = document.createElement(cellTag);
+				cell.textContent = String(this.host._getFieldValue(rowData, column.key) ?? "");
+				tr.appendChild(cell);
+			}
 			this.ensureMetaCell(tr, row, rowIndex);
 			this.markRowElement(tr, row, rowIndex);
 			if(!this.host._isTileView())

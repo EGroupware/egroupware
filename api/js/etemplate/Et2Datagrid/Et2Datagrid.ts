@@ -4598,16 +4598,20 @@ export class Et2Datagrid extends Et2Widget(LitElement)
 			expander.className = "dg-row-expander";
 			expander.setAttribute("part", "row-expander");
 			expander.setAttribute("data-dg-row-expander", "1");
-			expander.innerHTML = `
-				<span class="dg-row-expander__icon" part="row-expander-icon" aria-hidden="true">
-					<slot name="expand-icon">
-						<span class="dg-row-expander__chevron"></span>
-					</slot>
-					<slot name="collapse-icon">
-						<span class="dg-row-expander__chevron"></span>
-					</slot>
-				</span>
-			`;
+			const icon = document.createElement("span");
+			icon.className = "dg-row-expander__icon";
+			icon.setAttribute("part", "row-expander-icon");
+			icon.setAttribute("aria-hidden", "true");
+			for(const name of ["expand-icon", "collapse-icon"])
+			{
+				const slot = document.createElement("slot");
+				slot.name = name;
+				const chevron = document.createElement("span");
+				chevron.className = "dg-row-expander__chevron";
+				slot.appendChild(chevron);
+				icon.appendChild(slot);
+			}
+			expander.appendChild(icon);
 			metaCell.insertBefore(expander, metaCell.firstChild);
 		}
 		metaCell.removeAttribute("aria-hidden");

@@ -627,6 +627,92 @@ describe("Et2Datagrid row rendering", () =>
 		);
 	});
 
+	/**
+	 * Count raw-string innerHTML writes made while `callback` runs.
+	 *
+	 * Under Trusted Types enforcement every such write throws, so row building must not make any.
+	 */
+	function countInnerHtmlWrites(callback : () => void) : number
+	{
+		const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+		let writes = 0;
+		Object.defineProperty(Element.prototype, "innerHTML", {
+			...descriptor,
+			set(value)
+			{
+				writes++;
+				descriptor.set!.call(this, value);
+			}
+		});
+		try
+		{
+			callback();
+		}
+		finally
+		{
+			Object.defineProperty(Element.prototype, "innerHTML", descriptor);
+		}
+		return writes;
+	}
+
+	/**
+	 * Contract: a row built without a row template shows its values as text.
+	 * Setup: a grid with columns but no templateData, one row whose value contains markup, in row and in tile view.
+	 * Pass: the mounted row has no element from the value, the cell text is the value verbatim, and building the
+	 * row made no innerHTML write.
+	 */
+	for(const view of ["row", "tile"])
+	{
+		it(`renders template-less ${view} cells as text, not markup`, () =>
+		{
+			const el = createDatagrid();
+			el.view = view as any;
+			el.columns = [{key: "name", title: "Name"}, {key: "note", title: "Note"}] as any;
+			const note = `A <b data-probe="1">bold</b> & <img data-probe="2" src="x"> co`;
+			const row = {id: "row-0", data: {name: "plain", note}};
+
+			assert.equal(countInnerHtmlWrites(() => (el as any)._buildRowElement(row, 0)), 0,
+				"building a template-less row should not write innerHTML");
+
+			const mounted = buildMountedRow(el, row, 0) as HTMLElement;
+			assertNoElement(mounted.querySelector("[data-probe]"), "row data must not become elements");
+			const cells = Array.from(mounted.children).filter((cell) => !cell.hasAttribute("data-dg-meta-cell"));
+			assert.deepEqual(cells.map((cell) => cell.textContent), ["plain", note]);
+		});
+	}
+
+	/**
+	 * Contract: the row expander keeps its icon structure, built without an HTML string.
+	 * Setup: an expandable row built through the template-less path.
+	 * Pass: the expander holds the icon wrapper with both icon slots, each with its chevron, and building the row
+	 * made no innerHTML write.
+	 */
+	it("builds the row expander icon without innerHTML", () =>
+	{
+		const el = createDatagrid();
+		el.columns = [{key: "label", title: "Label"}] as any;
+		el.expansionConfig = {
+			isExpandable: (row) => !!row?.data?.is_parent,
+			renderExpandedContent: () => "",
+			expandedRowIds: new Set()
+		};
+		const row = {id: "row-0", data: {label: "Row 0", is_parent: true}};
+
+		assert.equal(countInnerHtmlWrites(() => (el as any)._buildRowElement(row, 0)), 0,
+			"building an expandable row should not write innerHTML");
+
+		const mounted = buildMountedRow(el, row, 0) as HTMLElement;
+		const expander = mounted.querySelector(":scope > [data-dg-meta-cell] > button.dg-row-expander");
+		assert.isNotNull(expander, "expandable row should have an expander");
+		const icon = expander!.querySelector(":scope > .dg-row-expander__icon[part='row-expander-icon']");
+		assert.equal(icon?.getAttribute("aria-hidden"), "true");
+		assert.deepEqual(
+			Array.from(icon?.children ?? []).map((slot) => [slot.tagName, slot.getAttribute("name"), slot.querySelectorAll(":scope > .dg-row-expander__chevron").length]),
+			[["SLOT", "expand-icon", 1], ["SLOT", "collapse-icon", 1]]
+		);
+		assert.equal(expander!.getAttribute("aria-expanded"), "false");
+	});
+
 	it("keeps numeric virtualizer items until rows are expanded", () =>
 	{
 		const el = createDatagrid();
