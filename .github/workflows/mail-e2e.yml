@@ -20,6 +20,7 @@ on:
       - 'package-lock.json'
       - 'composer.lock'
       - '.github/workflows/mail-e2e.yml'
+      - '.github/actions/egw-instance/**'
   push:
     branches: [ master ]
     paths: *paths
@@ -50,10 +51,7 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'schedule' && 240 || 60 }}
     env:
       E2E_JOB_MINUTES: ${{ github.event_name == 'schedule' && 240 || 60 }}
-      COMPOSE_PROJECT_NAME: egwci
       E2E_DEPTH: ${{ github.event_name == 'schedule' && '2' || '1' }}
-      EGW_CI_ROOT: ${{ github.workspace }}/sources
-      EGW_CI_DOCKER_DIR: ${{ github.workspace }}/sources/doc/docker
     steps:
       # for the Playwright step, which stops in time to leave the report steps time to run
       - name: Note the job's start
@@ -64,55 +62,12 @@ jobs:
           submodules: true
           path: sources
 
-      # same composer install as testing.yml (see there for why the whole result is cached)
-      - name: Cache Composer downloads
-        uses: actions/cache@v6
+      # composer install, then the JS and CSS build (the browser runs the built bundles and CSS, which are not in
+      # git). The instance itself is started by ci.sh, with its overlay for Stalwart.
+      - name: PHP dependencies, JavaScript and CSS
+        uses: ./sources/.github/actions/egw-instance
         with:
-          path: ~/.composer/cache
-          key: composer-cache-${{ runner.os }}-${{ hashFiles('sources/composer.lock') }}
-          restore-keys: |
-            composer-cache-${{ runner.os }}-
-      - name: Cache composer install
-        id: composer-install-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/composer-install.tar
-          key: composer-install-${{ runner.os }}-${{ hashFiles('sources/composer.lock') }}
-      - name: Install PHP dependencies
-        run: |
-          set -euo pipefail
-          if [ "${{ steps.composer-install-cache.outputs.cache-hit }}" = "true" ]; then
-            tar -xf "${HOME}/composer-install.tar" -C "${GITHUB_WORKSPACE}/sources"
-          else
-            docker run --rm --user "$(id -u):$(id -g)" \
-              -v "${HOME}/.composer/cache":/tmp/composer-cache \
-              -v "${GITHUB_WORKSPACE}/sources":/app -w /app \
-              -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
-              composer install --no-interaction --ignore-platform-reqs
-            APPS=$(jq -r '.packages[] | select(.type=="egroupware-app") | .name | split("/")[1]' \
-              "${GITHUB_WORKSPACE}/sources/composer.lock")
-            tar -cf "${HOME}/composer-install.tar" -C "${GITHUB_WORKSPACE}/sources" vendor $APPS
-          fi
-          php "${GITHUB_WORKSPACE}/sources/install-cli.php" --git-apps pull
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: sources/package-lock.json
-
-      # the browser runs the built bundles and CSS, which are not in git
-      - name: Build JavaScript and CSS
-        working-directory: sources
-        run: |
-          npm ci --no-audit --no-fund
-          # rollup.config.mjs scans chunks/, which a fresh checkout does not have yet
-          mkdir -p chunks
-          npm run build
-          # the minified theme CSS: without it EGroupware serves the developer CSS, which does not
-          # include Shoelace's theme, and every widget renders unstyled
-          npm run css
+          steps: build
 
       - name: Start EGroupware and Stalwart
         run: sources/mail/tests/e2e/ci.sh up install
@@ -158,6 +113,12 @@ jobs:
 
       # failed and flaky tests with their errors on the run's page, linking the report above, and
       # the same as text in this step's log, which is what the job's "Details" link opens on a failure
+      - name: Setup Node
+        if: always()
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Summary
         if: always()
         env:

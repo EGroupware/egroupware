@@ -69,12 +69,13 @@ run in a checkout that has a `header.inc.php` of another install, eg. the one a 
 use a git worktree for that. The containers mount the checkout as `/var/www`, so in a git worktree everything they read has to
 be inside it, not symlinked out of it: `vendor/` (`composer install`, or `cp -al` from another
 checkout) and the `status` app (without it every page shows an error toast, which covers menus and
-makes tests time out). `node_modules` too: the Playwright container gets it mounted
+makes tests time out). `node_modules` too: the browser container gets it mounted
 (`EGW_CI_NODE_MODULES`), but nginx and PHP read it through the checkout (icons, CSS), so a symlink
 out of the worktree breaks every page. Add apps before `ci.sh up`: `install` disables `swoolepush`, the stack has
-no push server. Only one stack runs at a time (`egwci-*` containers): `ci.sh down` from the
-checkout that started it first. PHP edits take effect on the next request, a JS change needs
-`npm run build`.
+no push server. The stack is the test instance of `doc/docker/ci/instance.sh` with a Stalwart mail server added:
+its containers are named `egwmail-*` (`COMPOSE_PROJECT_NAME`), its data is in `doc/docker/ci/run/egwmail`, and it
+runs beside other test instances. PHP edits take effect on the next request, a JS change needs
+`ci.sh build` (or `npm run build`).
 
 `ci.sh` is also what `.github/workflows/mail-e2e.yml` runs. Failed runs keep a Playwright trace
 per test in `test-results/mail-e2e/` (`npx playwright show-trace <trace.zip>`).

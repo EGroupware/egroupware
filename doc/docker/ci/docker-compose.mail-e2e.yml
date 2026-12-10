@@ -1,0 +1,36 @@
+# Mail end-to-end tests: an overlay for doc/docker/ci/instance.sh (EGW_CI_OVERLAYS), with the service "stalwart"
+# to start (EGW_CI_SERVICES). mail/tests/e2e/ci.sh sets both and drives it, see there.
+#
+# Adds a Stalwart mail server, and to the instance's nginx the proxy for Stalwart's JMAP endpoints under the same
+# origin: the browser talks to Stalwart directly for JMAP accounts, and Stalwart sends no CORS headers, so it has
+# to be same-origin, as in production.
+#
+# Everything is addressed by service name from inside the project's network: the browser container and PHP in
+# the egroupware container both see EGroupware as http://nginx and Stalwart's JMAP as http://nginx/jmap, so the
+# URLs EGroupware hands the browser work for both.
+
+services:
+  egroupware:
+    volumes:
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/php-mail-e2e.ini:/usr/local/etc/php/conf.d/zz-mail-e2e.ini:ro
+
+  nginx:
+    volumes:
+      # the locations, included at the end of the instance's server, and what they need in the http block
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/nginx-mail-e2e-locations.conf:/etc/nginx/egw-ci.d/mail-e2e.conf:ro
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/nginx-mail-e2e-http.conf:/etc/nginx/conf.d/mail-e2e.conf:ro
+
+  stalwart:
+    # pinned: EGroupware relies on Stalwart's JMAP management API (x:Account/set etc.), which
+    # changes between releases - upgrade deliberately
+    image: stalwartlabs/stalwart:v1.2.2
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-stalwart
+    restart: "no"
+    environment:
+      # fixed admin for this throwaway test instance only - see mail/tests/e2e/ci.sh
+      - STALWART_RECOVERY_ADMIN=admin:${STALWART_ADMIN_PASSWORD:?set STALWART_ADMIN_PASSWORD}
+      # base URL Stalwart puts into its JMAP session (apiUrl, downloadUrl, ...): proxied by nginx
+      - STALWART_PUBLIC_URL=http://nginx
+    volumes:
+      # an existing config file skips Stalwart's interactive bootstrap/setup mode
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}/doc/docker/ci/stalwart-config.json:/etc/stalwart/config.json:ro

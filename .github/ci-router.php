@@ -1,6 +1,6 @@
 <?php
 /**
- * Router script for `php -S` used by the "Run PHPUnit" CI job (see .github/workflows/testing.yml).
+ * Router script for `php -S` PHPUnit runs its test webserver with (doc/docker/ci/phpunit.sh).
  *
  * Two things nginx normally does for us that php -S's built-in file/PATH_INFO resolution does not:
  *
