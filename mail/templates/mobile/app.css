@@ -338,14 +338,14 @@ pre {
 .mail-index_quotaDisplayNone {
   display: none !important;
 }
-.mail-index_QuotaGreen > div {
-  background-color: var(--sl-color-green-600, green) !important;
+et2-progress.mail-index_QuotaGreen {
+  --indicator-color: var(--sl-color-green-600, green);
 }
-.mail-index_QuotaYellow > div {
-  background-color: var(--sl-color-yellow-400, yellow) !important;
+et2-progress.mail-index_QuotaYellow {
+  --indicator-color: var(--sl-color-yellow-400, yellow);
 }
-.mail-index_QuotaRed > div {
-  background-color: var(--sl-color-red-600, red) !important;
+et2-progress.mail-index_QuotaRed {
+  --indicator-color: var(--sl-color-red-600, red);
 }
 /*
  influence the tree display and scrolling behavior

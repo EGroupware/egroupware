@@ -24,9 +24,9 @@
             max-height: 10em;
             overflow: auto;
             }
-            .long_task .et2_progress {
+            .long_task et2-progress {
             width: 100%;
-            height: 1em;
+            --height: 1em;
             }
         </et2-styles>
 	</et2-template>

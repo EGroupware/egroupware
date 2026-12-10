@@ -62,4 +62,4 @@ class Countdown extends Api\Etemplate\Widget
 	}
 
 }
-\EGroupware\Api\Etemplate\Widget::registerWidget(Countdown::class, 'countdown');
+\EGroupware\Api\Etemplate\Widget::registerWidget(Countdown::class, ['et2-countdown', 'countdown']);

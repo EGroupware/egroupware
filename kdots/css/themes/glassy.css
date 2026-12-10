@@ -11,6 +11,8 @@
   --upper-tint-active: inset 0 1.25em 0 0 rgba(0, 0, 0, 0.04);
   --lower-shade-active: inset 0 -1.125em 0 0 rgba(0, 0, 0, 0.02);
   --bottom-shadow-active: inset 0 -0.125rem 0 0 rgba(255, 255, 255, 0.04);
+  /* et2-progress track, inherited into shadow DOM */
+  --track-shadow: inset var(--sl-shadow-small);
   /* Rounded corners */
   --sl-border-radius-small: 1rem;
   /* Small radius */

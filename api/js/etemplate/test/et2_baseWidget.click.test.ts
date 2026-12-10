@@ -4,15 +4,11 @@
  */
 import {assert} from "@open-wc/testing";
 import {et2_baseWidget} from "../et2_core_baseWidget";
-import {et2_progress} from "../et2_widget_progress";
 
-// Links opened by progress widgets
-let openedLinks : string[] = [];
 const egwStub = {
 	lang: (label : string) => label,
 	tooltipBind: () => {},
-	tooltipUnbind: () => {},
-	open_link: (href : string) => {openedLinks.push(href);}
+	tooltipUnbind: () => {}
 };
 window.egw = function() { return egwStub; } as any;
 Object.assign(window.egw, egwStub);
@@ -61,7 +57,6 @@ describe("et2_baseWidget click", () =>
 		document.body.append(container);
 		widgets = [];
 		boundClicks = 0;
-		openedLinks = [];
 	});
 
 	afterEach(() =>
@@ -143,36 +138,5 @@ describe("et2_baseWidget click", () =>
 		widget.getDOMNode().click();
 
 		assert.equal(boundClicks, 1);
-	});
-
-	it("opens the href of a progress bar once", () =>
-	{
-		const widget = new et2_progress(null, {id: "progress", href: "/index.php?menuaction=test"});
-		widgets.push(widget);
-		container.append(widget.getDOMNode());
-
-		widget.getDOMNode().click();
-
-		assert.deepEqual(openedLinks, ["/index.php?menuaction=test"]);
-	});
-
-	it("leaves opening the href to the link set_href() wraps a progress bar in", () =>
-	{
-		const widget = new et2_progress(null, {id: "progress"});
-		widgets.push(widget);
-		container.append(widget.getDOMNode());
-		widget.isInTree = () => true;
-		widget.set_href("/index.php?menuaction=test");
-		const link = widget.getDOMNode().parentElement;
-		assert.equal(link.tagName, "A", "wrapped in a link");
-		// replace the link's own handler (it opens href through the egw object of its module) by a counter
-		jQuery(link).off("click");
-		let linkClicks = 0;
-		link.addEventListener("click", (_ev) => {linkClicks++; _ev.preventDefault();});
-
-		widget.getDOMNode().click();
-
-		assert.deepEqual(openedLinks, [], "click() opens nothing itself");
-		assert.equal(linkClicks, 1, "the click reaches the link");
 	});
 });
