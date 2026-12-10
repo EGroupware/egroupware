@@ -92,8 +92,23 @@ class Stalwart extends Sql
 		$account_email = $data['account_email'] ?? Api\Accounts::id2name($account_id, 'account_email');
 
 		$old_mode = $this->groupSyncMode($account_id, $account_email);
-		$mode = $data['stalwart_sync'] ?? $old_mode;
+		$this->applyGroupSyncMode($account_id, $account_lid, $account_email, $data['stalwart_sync'] ?? $old_mode, $old_mode);
 
+		parent::updateGroup($data);
+	}
+
+	/**
+	 * Make Stalwart match the sync mode of a group: create or delete its group principal, mailing-list and shares
+	 *
+	 * @param int $account_id
+	 * @param string $account_lid
+	 * @param ?string $account_email
+	 * @param string $mode new mode, one of self::GROUP_SYNC_*
+	 * @param string $old_mode previous mode
+	 * @return void
+	 */
+	protected function applyGroupSyncMode(int $account_id, string $account_lid, ?string $account_email, string $mode, string $old_mode) : void
+	{
 		switch ($mode)
 		{
 			case self::GROUP_SYNC_NONE:
@@ -105,7 +120,11 @@ class Stalwart extends Sql
 				break;
 
 			case self::GROUP_SYNC_LIST:
-				$this->group($account_id, $account_lid, $account_email);
+				// ONLY the mailing-list: a Group principal comes with INBOX/Sent/... folders, members get access to them and clients
+				// (eg. Samsung Mail) store sent mails there, visible to all members (RBZ, 2026-12). An existing principal is deleted,
+				// unless it is used in a mailbox ACL (data model of Dovecot allowed that) - then it stays and a warning is reported.
+				$this->syncGroupMailingList($account_id, $account_lid, $account_email);
+				$this->deleteGroupPrincipal($account_id, $account_lid, true);
 				break;
 
 			case self::GROUP_SYNC_MAILBOX:
@@ -124,8 +143,6 @@ class Stalwart extends Sql
 			$this->revokeAllMailboxShares($account_lid);
 		}
 		$this->saveGroupSyncMode($account_id, $mode);
-
-		parent::updateGroup($data);
 	}
 
 	/**
@@ -637,7 +654,7 @@ class Stalwart extends Sql
 	 */
 	const GROUP_SYNC_NONE = 'none';		// a) no sync to Stalwart at all
 	const GROUP_SYNC_ACL = 'acl';			// b) noreply-prefixed ACL/membership-only Group principal
-	const GROUP_SYNC_LIST = 'list';		// c) same Group principal, PLUS a real MailingList
+	const GROUP_SYNC_LIST = 'list';		// c) ONLY a real MailingList, NO Group principal (an existing, not ACL-used one is deleted)
 	const GROUP_SYNC_MAILBOX = 'mailbox';	// d) unprefixed Group used as a real shared mailbox (Phase B)
 
 	/**
@@ -710,15 +727,15 @@ class Stalwart extends Sql
 	 * @param string $account_lid
 	 * @return void
 	 */
-	protected function deleteGroupPrincipal(int $account_id, string $account_lid) : void
+	protected function deleteGroupPrincipal(int $account_id, string $account_lid, bool $keep_list=false) : void
 	{
 		$domainId = $this->domainId($this->defaultDomain);
 		$name = self::name2stalwart($account_lid);
 
 		// delete an existing mailing-list, if any - same lookup/delete shape as group()'s own
 		// "remove evtl. existing mailing-list" branch, which is never reached for this mode
-		$account_email = Api\Accounts::id2name($account_id, 'account_email') ?: $name.'@'.$this->defaultDomain;
-		foreach ($this->getMailingListByRecipient($account_email, false, true) as $list)
+		$account_email = $this->groupEmail($account_id, $name);
+		foreach ($keep_list ? [] : $this->getMailingListByRecipient($account_email, false, true) as $list)
 		{
 			if (strtolower($list['emailAddress']) === strtolower($account_email))
 			{
@@ -750,6 +767,19 @@ class Stalwart extends Sql
 			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 			if (($groupId = $response['methodResponses'][0][1]['ids'][0] ?? null))
 			{
+				// a group used in the ACL of a mailbox can not simply go: Dovecot allowed ACLs for groups without Stalwart group
+				if (($used = $this->groupAclUsage($groupId)))
+				{
+					$msg = lang("Group '%1' is used in the ACL of mailbox(es) %2, remove that first!", $account_lid, implode(', ', array_slice($used, 0, 5)).
+						(count($used) > 5 ? ', ...' : ''));
+					if (!$keep_list)
+					{
+						throw new \Exception($msg, 409);
+					}
+					// list mode: the list is the point, keep the principal for the ACL and report it
+					self::$warnings[] = $msg.' '.lang('Skipped.');
+					return;
+				}
 				$response = $this->jmapClient()->jmapCall([
 					['x:Account/set', [
 						'destroy' => [$groupId],
@@ -765,6 +795,156 @@ class Stalwart extends Sql
 			'account_id' => $account_id,
 			'mail_type' => self::TYPE_ENABLED,
 		], __LINE__, __FILE__, self::APP);
+	}
+
+	/**
+	 * Email address of a group, or the one its name would have on the default domain
+	 *
+	 * @param int $account_id
+	 * @param string $name Stalwart name of the group
+	 * @return string
+	 */
+	protected function groupEmail(int $account_id, string $name) : string
+	{
+		return $this->groupAddress($account_id) ?: $name.'@'.$this->defaultDomain;
+	}
+
+	/**
+	 * Email address of a group in EGroupware
+	 *
+	 * @param int $account_id
+	 * @return ?string
+	 */
+	protected function groupAddress(int $account_id) : ?string
+	{
+		return Api\Accounts::id2name($account_id, 'account_email') ?: null;
+	}
+
+	/**
+	 * Mailboxes of the users of the default domain, which share a folder with the given Group principal (ACL)
+	 *
+	 * @param string $groupId Stalwart id of the group principal
+	 * @return string[] "<user>:<folder>" for each ACL entry of the group
+	 */
+	public function groupAclUsage(string $groupId) : array
+	{
+		$domainId = $this->domainId($this->defaultDomain);
+		$response = $this->jmapClient()->jmapCall([
+			['x:Account/query', ['filter' => ['domainId' => $domainId]], 'a'],
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+		$users = [];
+		foreach(array_chunk($response['methodResponses'][0][1]['ids'] ?? [], 50) as $ids)
+		{
+			$response = $this->jmapClient()->jmapCall([
+				['x:Account/get', ['ids' => $ids, 'properties' => ['name', '@type']], 'a'],
+			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+			foreach($response['methodResponses'][0][1]['list'] ?? [] as $account)
+			{
+				if (($account['@type'] ?? 'User') !== 'Group') $users[$account['id']] = $account['name'];
+			}
+		}
+		$used = [];
+		foreach(array_chunk(array_keys($users), 15) as $chunk)	// maxCallsInRequest
+		{
+			$calls = [];
+			foreach($chunk as $n => $accountId)
+			{
+				$calls[] = ['Mailbox/get', ['accountId' => $accountId, 'properties' => ['name', 'shareWith']], 'm'.$n];
+			}
+			$response = $this->jmapClient()->jmapCall($calls, [...JmapHttp::JMAP_MAIL, JmapHttp::JMAP_MAIL_SHARE]);
+			foreach($response['methodResponses'] as $n => $method)
+			{
+				foreach($method[0] === 'Mailbox/get' ? $method[1]['list'] ?? [] : [] as $mailbox)
+				{
+					if (isset(((array)($mailbox['shareWith'] ?? []))[$groupId]))
+					{
+						$used[] = $users[$chunk[$n]].':'.$mailbox['name'];
+					}
+				}
+			}
+		}
+		return $used;
+	}
+
+	/**
+	 * Remove the roles Sent and Drafts from the folders of an ACL-only group principal
+	 *
+	 * Stalwart does NOT allow to change the role of the Inbox, Junk and Trash folders (invalidProperties, tested 2026-12-10).
+	 *
+	 * Stalwart creates the default folders with their roles for every Group principal and members get access to them: clients
+	 * (eg. Samsung Mail) then pick the group's Sent folder to store sent mails, visible for all members. The group's mailbox is
+	 * not used, it only needs to exist for the ACLs. Failures are only logged, a group must never fail to sync because of that.
+	 *
+	 * @param string $groupId
+	 * @return void
+	 */
+	public function stripGroupRoles(string $groupId) : void
+	{
+		try {
+			$response = $this->jmapClient()->jmapCall([
+				['Mailbox/get', ['accountId' => $groupId, 'properties' => ['name', 'role']], 'a'],
+			], JmapHttp::JMAP_MAIL);
+			$update = [];
+			foreach($response['methodResponses'][0][1]['list'] ?? [] as $mailbox)
+			{
+				if (in_array($mailbox['role'] ?? null, ['sent', 'drafts'], true))
+				{
+					$update[$mailbox['id']] = ['role' => null];
+				}
+			}
+			if ($update)
+			{
+				$response = $this->jmapClient()->jmapCall([
+					['Mailbox/set', ['accountId' => $groupId, 'update' => $update], 'a'],
+				], JmapHttp::JMAP_MAIL);
+				if (!empty($response['methodResponses'][0][1]['notUpdated']))
+				{
+					error_log(__METHOD__."('$groupId') could not remove all roles: ".json_encode($response['methodResponses'][0][1]['notUpdated']));
+				}
+			}
+		}
+		catch (\Throwable $e) {
+			error_log(__METHOD__."('$groupId') failed: ".$e->getMessage());
+		}
+	}
+
+	/**
+	 * Create the mailing-list of a group, if it does not exist yet (cheap check, members are synced by saving the group)
+	 *
+	 * @param int $account_id
+	 * @param string $account_lid
+	 * @return void
+	 */
+	protected function ensureGroupMailingList(int $account_id, string $account_lid) : void
+	{
+		if (!($email = $this->groupAddress($account_id)))
+		{
+			return;
+		}
+		foreach($this->getMailingListByRecipient($email, false, true) as $list)
+		{
+			if (strtolower($list['emailAddress']) === strtolower($email))
+			{
+				return;
+			}
+		}
+		$this->syncGroupMailingList($account_id, $account_lid, $email);
+	}
+
+	/**
+	 * Create or update the mailing-list of a group, with its members as recipients
+	 *
+	 * @param int $account_id
+	 * @param string $account_lid
+	 * @param ?string $account_email address of the list
+	 * @return void
+	 */
+	protected function syncGroupMailingList(int $account_id, string $account_lid, ?string $account_email) : void
+	{
+		if (empty($account_email)) return;
+		$this->mailingList($account_email, self::listRecipients(array_map(fn($account_id) => Api\Accounts::id2name($account_id, 'account_email'),
+				Api\Accounts::getInstance()->members($account_id, true)), $account_email, $this->archiveMailbox($account_email)),
+			null, [], lang('Group').' '.$account_lid);
 	}
 
 	/**
@@ -955,8 +1135,14 @@ class Stalwart extends Sql
 		{
 			foreach ($missing as $account_id => $account_lid)
 			{
+				// none: opted out, list: only a mailing-list (created here, if missing, as before the principal creation did), no group principal
 				if (($mode = $this->groupSyncMode((int)$account_id)) === self::GROUP_SYNC_NONE)
 				{
+					continue;
+				}
+				if ($mode === self::GROUP_SYNC_LIST)
+				{
+					$this->ensureGroupMailingList((int)$account_id, $account_lid);
 					continue;
 				}
 				$stalwartIds[$account_id] = $this->group($account_id, $account_lid,
@@ -1044,12 +1230,15 @@ class Stalwart extends Sql
 				'mail_value' => $groupId,
 			], false,__LINE__, __FILE__);
 		}
+		// ACL-only group: members must not find sent mails etc. in the folders of the group
+		if ($prefix !== '')
+		{
+			$this->stripGroupRoles($groupId);
+		}
 		// update mailing list, if required
 		if (!empty($account_email) && !$is_shared_mailbox)
 		{
-			$this->mailingList($account_email, self::listRecipients(array_map(fn($account_id) => Api\Accounts::id2name($account_id, 'account_email'),
-					Api\Accounts::getInstance()->members($account_id, true)), $account_email, $this->archiveMailbox($account_email)),
-				null, [], lang('Group').' '.$account_lid);
+			$this->syncGroupMailingList($account_id, $account_lid, $account_email);
 		}
 		// remove evtl. existing mailing-list
 		else
