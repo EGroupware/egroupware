@@ -9,6 +9,31 @@ The harness is generic; on top of it the scan runs EGroupware's generic scenario
 app of a freshly installed instance, once a week in CI (`.github/workflows/weekly-scan.yml`) and
 the same way locally (`ci.sh`). See "Run the scan" below.
 
+## Why it exists, and why it is built this way
+
+Users who keep EGroupware open for days, mostly in Firefox, report memory growing until the tab is
+unusable. Such a leak is invisible to unit and component tests and was only ever diagnosed by hand,
+after the report. The scan is the automated "everything is still good" check above those tests: only
+a new leak or a new error turns it red.
+
+- **Both browsers, every run.** Each finds leaks the other does not have or cannot see. Rows kept
+  alive by a `ResizeObserver` leak in Firefox only (about 6 MB of orphan nodes per addressbook list
+  refresh with the fix for it reverted, while Chromium stayed flat). Comment nodes piling up inside
+  a list were first found by Chromium's node count.
+- **Stock Firefox, not Playwright's.** Playwright's patched Firefox opens no Marionette port, and the
+  privileged memory reporter is only reachable through Marionette. Stock Firefox is also what users
+  run. The browser image (`doc/docker/ci/browser/Dockerfile`) installs Mozilla's current release, so
+  the version changes under the scan; every result records it.
+- **The browser's own accounting after forced garbage collection**, not `WeakRef` probes or heap
+  snapshots: both gave false positives and false negatives in the manual investigations.
+- **Headless, in a container**, so a local run and CI are the same. Headless pages are visible and
+  focused and run `requestAnimationFrame` in both browsers; no X server is needed.
+- **One job and one instance per browser in CI**: they must not share CPU while measuring, or a user.
+- **Generic scenarios from the running instance**, so a new app with a list or a popup is covered
+  without writing anything.
+- **Errors ride on the same visits.** The leak scenarios already open every app, list and popup, so
+  there is no separate crawl.
+
 ## Files
 
 | File | What it does |
@@ -210,3 +235,92 @@ per driver. Chromium's own "Failed to load resource" console messages are droppe
 reported instead. In Firefox, console arguments arrive as strings and failed requests carry
 Firefox's error name (`NS_ERROR_CONNECTION_REFUSED`) instead of Chromium's
 (`net::ERR_CONNECTION_REFUSED`).
+
+## What the scan can miss
+
+- **A leak that grows in steps.** A size metric fails only when the second half of the run grows at
+  least half as fast as the first. Growth that comes in a few jumps (eg. 26203, 26860, 28059, 28174,
+  28830 nodes) can pass as a cache that filled, and so can a single step in 20 iterations, in the
+  first run or in the confirmation rerun.
+- **Growth exactly at the threshold.** A scenario leaking as many nodes per iteration as its
+  threshold passes: this is why the floors in `thresholds.json` are low, a good build grows by 0.
+- **Leaks that need a slower or a faster user.** The scan repeats an iteration about once a second.
+  Listeners that were only kept when a list reloaded again within 1.5 s leaked on every iteration
+  here and never in a slower probe; the opposite case would not show.
+- **Firefox growth can be intermittent.** An element removed while it animates (a tooltip, popup or
+  dropdown torn down mid-transition) can stay referenced by Firefox's animation bookkeeping and keep
+  its subtree as orphan nodes in one run and not in the next.
+- **What no scenario does.** Changing and saving an entry, dialogs in the main window, reloading the
+  main window with a popup open, push and autorefresh over hours: see "Not built yet".
+
+## When a scenario fails
+
+1. **Run it alone**, with the stack of the failing run or a local one:
+   `api/tests/scan/ci.sh scan firefox --apps addressbook --scenarios "list refresh"`. The summary
+   gives the measurement series per metric; a real leak grows about linearly and doubles in the
+   confirmation rerun.
+2. **Use one browser at a time against one local stack.** Both logged in as the same user can
+   collide on the user's preferences at startup (MariaDB error 1020 from `egw_preferences`), and the
+   PHP errors of a time window may then belong to the other browser.
+3. **Find what grows.**
+   - Chromium `nodes`: count node types in the page with `evaluate()` before and after some
+     iterations (eg. `#comment` children of a list's `tbody`). `nodes` counts attached and detached
+     nodes together.
+   - Chromium `listeners`: look for listeners added per action on long-living targets (`window`,
+     `document`, the list widget) and removed by a timer or not at all.
+   - Firefox `orphanKB`: set `MOZ_CC_LOG_DIRECTORY` in the environment Firefox starts in, and in the
+     privileged context call `nsIMemoryInfoDumper.dumpGCAndCCLogsToFile(id, true, true)` once before
+     and once after the growth. Compare the node descriptions tagged `(orphan)` in the two logs,
+     then follow the edges backwards from a new orphan to what holds it, skipping
+     `WeakRefObject::target` edges.
+   - Firefox `detachedWindows` / Chromium `documents`: a closed popup something in the opener still
+     references, eg. a toast message, a listener on the popup's document or an entry in a list of
+     windows.
+4. **Prove the cause** by reverting the suspected change, building, and running the scenario again:
+   it has to fail without the fix and pass with it. After a build with a reverted file the `chunks/`
+   directories keep that build's chunks next to the new ones; delete them before measuring the
+   restored state.
+5. **If it is not going to be fixed now**, list it in `expected-failures.json` (a leak or a broken
+   scenario) or `allowlist.json` (an error), with the reason and `"reviewed": false` until a
+   developer has checked the entry.
+
+The scan's own check is the self-test (above): pages that leak in a known way have to fail, clean
+ones have to pass. Run it after any change to the drivers, the loop or the pass rule.
+
+## Dependencies the scan pinned
+
+`package.json` overrides the lit-html nested under `@lit-labs/virtualizer` to 3.3.0. From 3.3.1 on
+lit-html's keyed `repeat()` leaves one empty comment node behind for every item it replaces, which
+grew every list by 50 to 480 nodes per refresh, filter change or scroll, and slowed scrolling until
+the tab was unusable. A plain `repeat()` of 10 items with all keys replaced each round shows it
+without EGroupware: 23, 33, 43, 53 comment nodes with 3.3.1, a constant 23 with 3.3.0. Before
+removing the override, run the list scenarios in Chromium against the newer version.
+
+## Not built yet
+
+- **Mail**: the scan's stack has no mail server. The mail end-to-end tests' Stalwart overlay
+  (`doc/docker/ci/docker-compose.mail-e2e.yml`) could provide one. Wanted scenarios: preview a run
+  of messages (blob URLs, attachments; the preview keeps the blob URLs of the 10 most recent
+  messages, so the warm-up has to be above 10), and compose, type, save a draft, close (messages
+  pinning the popup).
+- **Further scenarios from past incidents**: change a field in an edit popup, apply, close and
+  revert the change (the save path and the push refresh back to the list); open and close a dialog
+  in the main window; reload the main window with a popup open (old main windows kept alive by the
+  popup's listeners).
+- **A soak run**: a random walk over all scenarios for one or two hours with push and autorefresh
+  running, a compressed week, reporting a trend before it fails anything. It needs a push server
+  overlay for the instance (`EGW_CI_PUSH=1`), which no test stack has yet.
+- **Telling whoever broke it.** A red weekly run names nobody. The idea: keep the last green commit
+  per scenario (main repository and each app repository) as a run artifact; rerun a newly failing
+  scenario at the current and at its last green commit (failing or passing at both means flaky or
+  environmental, eg. a Firefox update, and blames nobody); bisect only that scenario over the range;
+  then send one email per breakage to a tracker mail-import queue, which creates the ticket. What
+  the tracker's mail import imposes: the sender has to match an account or the queue needs a default
+  user; it never sets an assignee, so the author goes into the summary and body; a subject
+  containing `#` and digits is taken as a comment on that ticket, so commit hashes and pull request
+  numbers belong in the body; mail is one-way, the run never learns the ticket's number. GitHub
+  issues are disabled on the main repository, and a failure status on the breaking commit would
+  notify nobody.
+- **A component test for the cheap half**: connect and disconnect every registered custom element
+  repeatedly and assert that no listener or observer is left on `window` or `document`. It would
+  catch one class of leak long before the weekly run.

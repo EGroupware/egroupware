@@ -377,6 +377,23 @@ genuinely visible, focused tab** and are not real product bugs.
   extra suspicion until visibility is confirmed - the underlying bug, if any, may be much narrower (or different)
   than what a hidden tab first suggests.
 
+## Browser leak and error scan
+
+`api/tests/scan/` repeats what users do all day (refresh a list, filter, scroll, switch apps, open and
+close popups, plus each app's own scenarios) in stock Firefox and in Chromium on a freshly installed
+test instance, and fails on memory that keeps growing or on any new browser or PHP error. It runs
+weekly in CI (`.github/workflows/weekly-scan.yml`) and the same way locally.
+
+- Run the affected scenarios after changing anything that lives as long as the window or is created
+  and destroyed over and over: lists and their rows, popups, dialogs, listeners on `window` or
+  `document`, observers, timers. Component tests do not see these leaks.
+- From a git worktree, never from the checkout a development install runs from:
+  `api/tests/scan/ci.sh build up install users seed`, then eg.
+  `api/tests/scan/ci.sh scan firefox --apps infolog --scenarios "list refresh,popups"`, then `down`.
+- An app gets its rows and its own scenarios from `<app>/tests/scan/seed.php` and `scenarios.mts`.
+- `api/tests/scan/README.md` has the rest: the pass rule, what the scan can miss, how to investigate
+  a failure, and the rules for writing a scenario.
+
 ## When changing setup or schema code
 
 For changes involving setup, database schema, migrations, or upgrade paths:

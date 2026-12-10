@@ -106,7 +106,7 @@
     "sortablejs": "^1.14.0",
     "tinymce": "^8.10.0"
   },
-  "overridesNote": "jsdom is pinned to html-encoding-sniffer@4 because html-encoding-sniffer@6 requires ESM-only @exodus/bytes from CommonJS under Node 24. @11ty/recursive-copy is forced to the patched 5.0.2 (brace-expansion DoS, GHSA-mh99-v99m-4gvg) since @11ty/eleventy@3.1.6 still pins ^4.0.4.",
+  "overridesNote": "jsdom is pinned to html-encoding-sniffer@4 because html-encoding-sniffer@6 requires ESM-only @exodus/bytes from CommonJS under Node 24. @11ty/recursive-copy is forced to the patched 5.0.2 (brace-expansion DoS, GHSA-mh99-v99m-4gvg) since @11ty/eleventy@3.1.6 still pins ^4.0.4. The lit-html of @lit-labs/virtualizer is held at 3.3.0 because from 3.3.1 on a keyed repeat() leaves an empty comment node behind for every item it replaces, which grows every list without end (api/tests/scan/README.md, \"Dependencies the scan pinned\").",
   "overrides": {
     "jsdom": {
       "html-encoding-sniffer": "4.0.0"
