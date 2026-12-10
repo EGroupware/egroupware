@@ -557,21 +557,9 @@ class Cache
 			self::$closed_session_writes = [];	// no session (eg. async service) to write to
 			return;
 		}
-		// PHP's session_start() unconditionally refuses to (re)start a session once headers/output
-		// have been sent, regardless of session.use_cookies - so this must run before the response
-		// is flushed (Egw::__destruct() runs "session"-named on_shutdown callbacks, this one
-		// included, before Json\Response::sendResult() for exactly this reason). Cookie/cache-limiter
-		// header sending is still disabled here as defense in depth for the one legitimate case that
-		// genuinely reopens post-flush (importexport_import_ui::feedback()'s explicit
-		// fastcgi_finish_request()-then-keep-processing pattern, which only tells the webserver the
-		// response is complete - the PHP worker keeps running) - the session's cookie was already
-		// sent earlier for an existing session, so it doesn't need sending again, matching the same
-		// pattern Session::init_handler() uses for its own programmatic session_start() calls.
-		ini_set('session.use_cookies', 0);
-		session_cache_limiter('');
-		session_name(Session::EGW_SESSION_NAME);
-		session_id($GLOBALS['egw']->session->sessionid);
-		if (!session_start())
+		// reopening a closed session is shared with Session::__set('passwd'), see Session::reopen_closed() for why and how
+		$reopened = Session::reopen_closed($GLOBALS['egw']->session->sessionid);
+		if (!$reopened)
 		{
 			error_log(__METHOD__."() could NOT reopen session to write: ".json_encode(self::$closed_session_writes));
 			self::$closed_session_writes = [];

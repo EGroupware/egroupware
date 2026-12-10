@@ -144,6 +144,37 @@ class Stalwart extends Jmap
 	}
 
 	/**
+	 * Forget the cached access- and refresh-tokens of a user, eg. after his password changed
+	 *
+	 * Stalwart invalidates the tokens of an account when its password changes, but we cache them instance-wide
+	 * (keyed by acc_id and username, NOT by session or password) and use them without checking, so every request
+	 * failed with a 401 until the cache got cleared (ticket #129471). Without a cached token the next login
+	 * uses a new password grant.
+	 *
+	 * The username depends on acc_imap_logintype, so we drop the tokens of all usernames it could have produced.
+	 *
+	 * @param int $acc_id mail account id
+	 * @param int $account_id EGroupware account id of the user, whose password changed
+	 * @param ?string $acc_domain domain of the mail account
+	 */
+	public static function forgetTokens(int $acc_id, int $account_id, ?string $acc_domain=null) : void
+	{
+		$lid = Api\Accounts::id2name($account_id);
+		$usernames = array_filter([
+			$lid, Api\Accounts::id2name($account_id, 'account_email'),
+			$acc_domain ? $lid.'@'.$acc_domain : null, $acc_domain ? 'u'.$account_id.'@'.$acc_domain : null,
+			$acc_domain ? $acc_domain.'/'.$lid : null,
+		]);
+		foreach($usernames as $username)
+		{
+			foreach(['access', 'access_expires', 'refresh'] as $prefix)
+			{
+				Api\Cache::unsetInstance(__CLASS__, $prefix.':'.$acc_id.':'.$username);
+			}
+		}
+	}
+
+	/**
 	 * Cache access- and refresh-token from a Stalwart /auth/token response
 	 *
 	 * @param string $cache_key
