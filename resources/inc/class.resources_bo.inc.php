@@ -824,9 +824,8 @@ class resources_bo
 					'start' => $start,
 					'end'   => $end,
 					'users' => $resource_list,
-					'ignore_acl' => true,   // otherwise we get only events readable by the user
 					'enum_groups' => false,  // otherwise group-events would not block time
-				));
+				), ignore_acl: true);	// otherwise we get only events readable by the user
 
 				// parse theses overlapping events
 				foreach($overlapping_events as $event)
@@ -917,9 +916,8 @@ class resources_bo
 				'start' => $_starttime,
 				'end'   => $_endtime,
 				'users' => ['r'.$_res_id],
-				'ignore_acl' => true,   // otherwise we get only events readable by the user
 				'enum_groups' => false,  // otherwise group-events would not block time
-			));
+			), ignore_acl: true);	// otherwise we get only events readable by the user
 
 			foreach($overlapping_events as $event)
 			{

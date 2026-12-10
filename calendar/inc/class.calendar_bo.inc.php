@@ -580,21 +580,25 @@ class calendar_bo
 	 *  order column-names plus optional DESC|ASC separted by comma
 	 *  private_allowed array Array of user IDs that are allowed when clearing private
 	 *		info, defaults to users
-	 *  ignore_acl if set and true no check_perms for a general Acl::READ grants is performed
 	 *  enum_groups boolean if set and true, group-members will be added as participants with status 'G'
-	 *  cols string|array columns to select, if set an iterator will be returned
-	 *  append string to append to the query, eg. GROUP BY
 	 *  cfs array if set, query given custom fields or all for empty array, none are returned, if not set (default)
 	 *  master_only boolean default false, true only take into account participants/status from master (for AS)
 	 * @param string $sql_filter =null sql to be and'ed into query (fully quoted), default none
+	 * @param string $append =null raw SQL to append to the query, eg. 'GROUP BY ...' - trusted/hardcoded use only
+	 * @param string|array $cols =null columns to select, if set an iterator will be returned - trusted/hardcoded use only
+	 * @param boolean $ignore_acl =null if true no check_perms for a general Acl::READ grants is performed
 	 * @return iterator|array|boolean array of events or array with YYYYMMDD strings / array of events pairs (depending on $daywise param)
 	 *	or false if there are no read-grants from _any_ of the requested users or iterator/recordset if cols are given
 	 */
-	function &search($params,$sql_filter=null)
+	function &search($params,$sql_filter=null,$append=null,$cols=null,$ignore_acl=null)
 	{
 		$params_in = $params;
 
+		// sql_filter, append, cols and ignore_acl are reserved - never take them from caller-supplied $params
 		$params['sql_filter'] = $sql_filter;	// dont allow to set it via UI or xmlrpc
+		$params['append'] = $append;			// dont allow to set it via UI or xmlrpc
+		$params['cols'] = $cols;				// dont allow to set it via UI or xmlrpc
+		$params['ignore_acl'] = $ignore_acl;	// dont allow to set it via UI or xmlrpc
 
 		// check if any resource wants to hook into
 		foreach($this->resources as $data)

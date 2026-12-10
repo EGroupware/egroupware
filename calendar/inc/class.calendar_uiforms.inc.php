@@ -3144,8 +3144,7 @@ class calendar_uiforms extends calendar_ui
 			'start' => $start,
 			'end'	=> $end,
 			'users'	=> $participants,
-			'ignore_acl' => true,	// otherwise we get only events readable by the user
-		));
+		), ignore_acl: true);	// otherwise we get only events readable by the user
 		$busy[] = array(	// add end-of-search-date as event, to cope with empty search and get freetime til that date
 			'start'	=> $end,
 			'end'	=> $end,

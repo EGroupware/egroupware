@@ -138,6 +138,13 @@ class Placeholder extends Etemplate\Widget
 			$response->data('');
 			return;
 		}
+		// $entry['id'] must identify a single entry: a scalar id, or (calendar only) an id/recur_date pair
+		if(is_array($entry['id']) && count(array_diff(array_keys($entry['id']), ['id', 'recur_date'])))
+		{
+			$response->message(lang('Invalid id'), 'error');
+			$response->data('');
+			return;
+		}
 
 		$merge = Api\Storage\Merge::get_app_class($entry['app']);
 		$err = "";
