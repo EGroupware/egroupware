@@ -150,6 +150,9 @@ export class et2_calendar_timegrid extends et2_calendar_view implements et2_IDet
 
 		this.gridHover = jQuery('<div style="height:5px;" class="calendar_calAddEvent drop-hover">');
 
+		// Click listeners are added with this.click as it is, they need the widget as their `this`
+		this.click = this.click.bind(this);
+
 		// List of dates in Ymd
 		// The first one should be start_date, last should be end_date
 		this.day_list = [];
@@ -397,7 +400,7 @@ export class et2_calendar_timegrid extends et2_calendar_view implements et2_IDet
 
 		this.div.get(0).addEventListener("mousedown", this._mouse_down.bind(this));
 		this.div.get(0).addEventListener("mouseup", this._mouse_up.bind(this));
-		this.div.get(0).addEventListener("click", this.click.bind(this), true);
+		this.div.get(0).addEventListener("click", this.click, true);
 
 		return true;
 	}
