@@ -207,10 +207,11 @@ lives in `doc/ai/projects/` - check there directly for anything not shown here.
   new-upload eviction grace period).
 - `doc/ai/projects/et2-nextmatch-conversion.md` - per-app migration from the legacy
   `et2_extension_nextmatch` widget (`<nextmatch>`) to the `Et2Nextmatch` web component
-  (`<et2-nextmatch>`). DONE for every list in the product; only out-of-scope templates stay on
-  `<nextmatch>` (Addressbook's Sitemgr-only `display.xet`, aiassistant, phpbrain, schulmanager), and
-  they run on `Et2Nextmatch` anyway through `api/etemplate.php`'s automatic fallback - a stopgap,
-  not a conversion. The legacy client-side widget and the `et2_dataview*` stack are deleted;
+  (`<et2-nextmatch>`). COMPLETE: every list in the product is converted and there is nothing left
+  to convert. The only templates still written as `<nextmatch>` are out of scope by decision
+  (Addressbook's Sitemgr-only `display.xet`, aiassistant, phpbrain, schulmanager); they run on
+  `Et2Nextmatch` anyway through `api/etemplate.php`'s automatic fallback. The legacy client-side
+  widget and the `et2_dataview*` stack are deleted;
   `et2_extension_nextmatch.ts` (refresh constants) and `et2_extension_nextmatch_actions.js` (old
   `nm_action` and popup globals, handing over to `Et2Nextmatch`) are compatibility stubs for external
   apps; our code must not use them. Read it before touching any list: the checklist (template renames, app JS against the

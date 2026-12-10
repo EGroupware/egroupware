@@ -1,5 +1,11 @@
 # Converting an app from `et2_extension_nextmatch` to `Et2Nextmatch`
 
+**Status: complete.** Every list in the product runs on `Et2Nextmatch`, and the legacy client-side
+widget was deleted on 2026-12-10. Nothing is left to convert: the few templates still written as
+`<nextmatch>` are out of scope by decision (see [Status by app](#status-by-app)) and are served as
+`<et2-nextmatch>` anyway. The checklist below stays for anyone converting a template outside this
+repo, eg. a customer customisation or an external app, and the lessons stay as reference.
+
 A checklist for moving one app's list view from the legacy `nextmatch` widget
 (tag `<nextmatch>`; its client-side implementation has been deleted) to the `Et2Nextmatch` web
 component (`api/js/etemplate/Et2Nextmatch/Et2Nextmatch.ts` + `Et2Datagrid.ts`, tag
@@ -155,8 +161,9 @@ own JS calls one of those legacy methods.
 ## Automatic fallback for unconverted templates
 
 `convertNextmatch()` in `api/etemplate.php` rewrites every `<nextmatch>` to `<et2-nextmatch>` in the
-copy of the template sent to the client, so an app nobody converted — ours or a customer's — still
-shows its list and data. It is a stopgap, not a conversion: an app running on it still needs this
+copy of the template sent to the client, so a template nobody converted - a customer's, an external
+app's, or one of the out-of-scope ones - still shows its list and data. For a template someone still
+maintains it is a stopgap, not a conversion: an app whose JS calls the legacy API still needs this
 checklist.
 
 - **How to tell:** the `.xet` source still says `<nextmatch>`, but the page has an `et2-nextmatch`.
@@ -210,10 +217,10 @@ checklist.
 
 Out of scope and left on `<nextmatch>`: Addressbook's `display.xet` (Sitemgr only, see above),
 Aiassistant (external), Phpbrain (deprecated, to be replaced by the knowledgebase app) and
-Schulmanager (external, unused). They, and every customer template, *run* on `Et2Nextmatch`
-through the [automatic fallback](#automatic-fallback-for-unconverted-templates), but that is not a
-conversion. Every other list in the product is converted, and the legacy client-side widget has been
-deleted, see the [appendix](#appendix-the-legacy-widget-is-gone). Two compatibility stubs remain
+Schulmanager (external, unused). They are not open work: they, and every customer template, run on
+`Et2Nextmatch` through the [automatic fallback](#automatic-fallback-for-unconverted-templates), so
+the conversion is complete without them. Every other list in the product is converted, and the
+legacy client-side widget has been deleted, see the [appendix](#appendix-the-legacy-widget-is-gone). Two compatibility stubs remain
 for code outside this repo: `et2_extension_nextmatch.ts` and `et2_extension_nextmatch_actions.js`.
 Our own code uses only the latter's `nm_open_popup()`, for box popups.
 
@@ -222,7 +229,8 @@ Related docs: `Et2Nextmatch.md` and `Et2ColumnSelection.md` next to the widget s
 [`nextmatch-action-ajax-conversion.md`](nextmatch-action-ajax-conversion.md) for how list actions
 run.
 
-The checklist is based on these conversions; expect it to grow as more apps convert.
+The checklist is based on these conversions. Every app in this repo is done, so it now serves
+templates converted outside it.
 
 ## Lessons learned
 
