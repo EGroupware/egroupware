@@ -293,6 +293,68 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Instance-cache key of the list of locales Stalwart rejected (invalidPatch on "locale")
+	 */
+	const REJECTED_LOCALES = 'rejected-locales';
+
+	/**
+	 * Country of a language, if it is not just the upper-cased language ("de" --> "DE"), eg. "en-US", not "en-EN"
+	 */
+	const LANGUAGE_COUNTRY = [
+		'en' => 'US', 'ja' => 'JP', 'ko' => 'KR', 'zh' => 'CN', 'sv' => 'SE', 'da' => 'DK', 'cs' => 'CZ',
+		'el' => 'GR', 'uk' => 'UA', 'he' => 'IL', 'ar' => 'SA', 'hi' => 'IN', 'et' => 'EE', 'sl' => 'SI',
+	];
+
+	/**
+	 * Remember a locale Stalwart rejected, so we do not send it again with every save (ticket #129471: "en-DE" failed each time)
+	 *
+	 * @param ?string $locale
+	 */
+	protected static function rejectLocale(?string $locale) : void
+	{
+		if (!$locale) return;
+		$rejected = Api\Cache::getInstance(__CLASS__, self::REJECTED_LOCALES) ?: [];
+		if (!in_array($locale, $rejected, true))
+		{
+			Api\Cache::setInstance(__CLASS__, self::REJECTED_LOCALES, array_merge($rejected, [$locale]), 7*86400);
+		}
+	}
+
+	/**
+	 * Pick the locale to send to Stalwart from EGroupware's language and country (they are independent)
+	 *
+	 * Stalwart only knows a fixed set of BCP 47 tags (eg. "en-US", "de-DE", "de-AT"), which we can not query, so we
+	 * try like Api\Preferences::setlocale() the combination of language and country first, then the locale the account
+	 * already has (if it is for the same language), then the language's own country ("de-DE"), skipping tags Stalwart
+	 * already rejected earlier (see rejectLocale()).
+	 *
+	 * @param string $lang EGroupware language, eg. "en", "de" or "pt-br"
+	 * @param ?string $country EGroupware country, eg. "DE"
+	 * @param ?string $current locale the account currently has in Stalwart
+	 * @param string[] $rejected locales rejected by Stalwart
+	 * @return string
+	 */
+	public static function pickLocale(string $lang, ?string $country, ?string $current, array $rejected=[]) : string
+	{
+		[$lang, $lang_country] = explode('-', $lang)+[null, null];
+		$lang = strtolower($lang);
+		$candidates = [$lang.'-'.strtoupper($lang_country ?: $country ?: $lang)];
+		if ($current && str_starts_with(strtolower($current), $lang.'-'))
+		{
+			$candidates[] = $current;
+		}
+		$candidates[] = $lang.'-'.(self::LANGUAGE_COUNTRY[$lang] ?? strtoupper($lang));
+		foreach($candidates as $candidate)
+		{
+			if (!in_array($candidate, $rejected, true))
+			{
+				return $candidate;
+			}
+		}
+		return $current ?: 'en-US';
+	}
+
+	/**
 	 * Set the data of a given user
 	 *
 	 * @param int $_uidnumber numerical user-id
@@ -314,7 +376,8 @@ class Stalwart extends Sql
 		// only the forwards (saveSMTPForwarding(), eg. a user changing his own forward): that's just the Sieve rule of the account
 		if ($_forwarding_only)
 		{
-			if (($stalwartId = $this->getUserData($_uidnumber)['stalwart']['id'] ?? null))
+			// Stalwart ids can be "0", which is falsy
+			if (($stalwartId = $this->getUserData($_uidnumber)['stalwart']['id'] ?? '') !== '')
 			{
 				$this->forward($stalwartId, $_mailForwardingAddress, $_deliveryMode !== self::FORWARD_ONLY);
 			}
@@ -341,11 +404,12 @@ class Stalwart extends Sql
 			$aliases = self::expandAliases($aliases, $own['name'], $own['domainId'], array_values($fullDomains));
 		}
 		$prefs = (new Api\Preferences($_uidnumber))->read_repository();
-		// ToDo: make sure combination of language and country is a valid local BEFORE sending it to Stalwart
-		[$lang, $country] = explode('-', $prefs['common']['lang'])+[null, null];
 		// Stalwart's locale is a BCP 47 tag (eg. "en-US"), NOT a POSIX one ("en_US") - a hyphen, not
 		// an underscore, and Stalwart now rejects the POSIX form outright (used to tolerate it)
-		$locale = $lang.'-'.strtoupper($country ?: $prefs['common']['country']);
+		// language and country of EGroupware are independent, so not every combination (eg. "en-DE") is a locale Stalwart knows
+		$userData = $this->getUserData($_uidnumber);
+		$locale = self::pickLocale($prefs['common']['lang'], $prefs['common']['country'] ?? null,
+			$userData['stalwart']['locale'] ?? null, Api\Cache::getInstance(__CLASS__, self::REJECTED_LOCALES) ?: []);
 		$account = array_filter([
 			'@type' => 'User',
 			'name' => self::name2stalwart($account_lid),
@@ -364,7 +428,7 @@ class Stalwart extends Sql
 			'memberGroupIds' => JmapHttp::boolPatch($this->groupIds(Api\Accounts::getInstance()->memberships($_uidnumber))),
 		], fn($val) => isset($val));    // keep empty array
 		// update account in Stalwart
-		if (($userData = $this->getUserData($_uidnumber)) && ($userData['accountStatus'] ?? '') !== '' && (string)$_accountStatus !== '')
+		if ($userData && ($userData['accountStatus'] ?? '') !== '' && (string)$_accountStatus !== '')
 		{
 			if (!empty($userData['stalwart']['quotas'])) $account['quotas'] = array_merge($userData['stalwart']['quotas'], $account['quotas']);
 			// array_diff_assoc() does NOT work with non-scalar values!
@@ -427,6 +491,7 @@ class Stalwart extends Sql
 					if ($response['methodResponses'][0][1]['notUpdated'][$accountId]['type'] === 'invalidPatch' &&
 						in_array('locale', $response['methodResponses'][0][1]['notUpdated'][$accountId]['properties']))
 					{
+						self::rejectLocale($diff['locale'] ?? null);
 						// use to currently set one in Stalwart or "en-US" if nothing is set
 						$fallback = $userData['stalwart']['locale'] ?? 'en-US';
 						if (($diff['locale'] ?? null) === $fallback)
@@ -494,6 +559,7 @@ class Stalwart extends Sql
 				// check given locale is invalid (EGroupware language and country are independent!)
 				if (in_array('locale', $response['methodResponses'][0][1]['notCreated']['new1']['properties'] ?? []))
 				{
+					self::rejectLocale($account['locale'] ?? null);
 					// use "en-US" as fallback
 					$account['locale'] = 'en-US';
 					continue;
@@ -502,7 +568,7 @@ class Stalwart extends Sql
 			}
 		}
 		// forwards are stored as Sieve rule in the account's script, throws if there is a script we do not understand
-		if ($accountId ??= $userData['stalwart']['id'] ?? null)
+		if (($accountId ??= $userData['stalwart']['id'] ?? null) !== null && $accountId !== '')
 		{
 			$this->forward($accountId, $_mailForwardingAddress, $_deliveryMode !== self::FORWARD_ONLY);
 		}
@@ -818,7 +884,7 @@ class Stalwart extends Sql
 				$linked = [];
 				foreach($error['linkedObjects'] ?? [] as $object)
 				{
-					if (($object['object'] ?? null) !== 'Account' || empty($object['id']))
+					if (($object['object'] ?? null) !== 'Account' || ($object['id'] ?? '') === '')
 					{
 						throw new \Exception("Could not delete group '$account_lid', it is linked to a ".($object['object'] ?? '?').': '.json_encode($error));
 					}
