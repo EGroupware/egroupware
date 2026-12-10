@@ -135,7 +135,9 @@
 		"league/oauth2-server": "^9.4",
 		"monolog/monolog": "^3.0",
 		"npm-asset/as-jqplot": "1.0.*",
+		"nyholm/psr7": "^1.8",
 		"oomphinc/composer-installers-extender": "^2.0.1",
+		"openai-php/client": "^0.18.0",
 		"pear/auth_sasl": "*",
 		"pear/log": "*",
 		"pear/pear": "*",
@@ -146,6 +148,7 @@
 		"simplesamlphp/simplesamlphp-module-metarefresh": "^1.3",
 		"slim/slim": "^4.15",
 		"steverhoades/oauth2-openid-connect-server": "^3.0.1",
+		"symfony/http-client": "^7.3",
 		"web-auth/webauthn-lib": "^5.3.5"
 	},
 	"require-dev": {
