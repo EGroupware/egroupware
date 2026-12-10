@@ -110,11 +110,13 @@ export const Et2InvokerMixin = dedupeMixin(<T extends Constructor<LitElement>>(s
 				const img = this._invokerLabel ? this.egw().image(this._invokerLabel) : null;
 				if (img)
 				{
-					this._invokerNode.innerHTML = '<et2-image src='+img+'></et2-image>';
+					const image = document.createElement('et2-image');
+					image.setAttribute('src', img);
+					this._invokerNode.replaceChildren(image);
 				}
 				else
 				{
-					this._invokerNode.innerHTML = this._invokerLabel || '';
+					this._invokerNode.textContent = this._invokerLabel || '';
 				}
 				this._invokerNode.title = this._invokerTitle || '';
 			}
