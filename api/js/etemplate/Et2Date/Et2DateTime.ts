@@ -74,6 +74,7 @@ export class Et2DateTime extends Et2Date
 			{
 				d.setMinutes(bound);
 				instance.setDate(d, false);
+				this._syncValueNode();
 			}
 		}
 	}

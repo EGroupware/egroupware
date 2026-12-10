@@ -294,7 +294,7 @@ export class Et2DateRange extends Et2InputWidget(LitElement)
 				// would echo straight back into whatever called this setter (Et2Filterbox ->
 				// Et2Nextmatch.applyFilters() -> ... -> here again), the same infinite-loop shape
 				// already fixed for Et2Date.clear().
-				this.fromElement._instance.setDate([range?.from, range?.to], false);
+				this.fromElement.setDate([range?.from, range?.to], false);
 			}
 			else
 			{

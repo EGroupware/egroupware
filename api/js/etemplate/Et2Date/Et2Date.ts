@@ -14,7 +14,12 @@ import {property} from "lit/decorators/property.js";
 import 'lit-flatpickr';
 import {dateStyles} from "./DateStyles";
 import type {Instance} from 'flatpickr/dist/types/instance';
-import {default as scrollPlugin} from "flatpickr/dist/plugins/scrollPlugin.js";
+import type {Hook} from 'flatpickr/dist/types/options';
+// The ES module build: flatpickr/dist/plugins/scrollPlugin.js declares a CustomEvent of its own that is only
+// filled in browsers without one, so there the wheel over hours, minutes or the year throws "CustomEvent is not a
+// constructor" instead of changing them
+// @ts-ignore no type declaration next to the ES module build
+import {default as scrollPlugin} from "flatpickr/dist/esm/plugins/scrollPlugin.js";
 import {default as ShortcutButtonsPlugin} from "shortcut-buttons-flatpickr/dist/shortcut-buttons-flatpickr.js";
 import flatpickr from "flatpickr";
 import {egw} from "../../jsapi/egw_global";
@@ -376,6 +381,8 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 		this._onDayCreate = this._onDayCreate.bind(this);
 		this._handleInputChange = this._handleInputChange.bind(this);
 		this._onReady = this._onReady.bind(this);
+		this._onClose = this._onClose.bind(this);
+		this._handleInputKeydown = this._handleInputKeydown.bind(this);
 		this.handleScroll = this.handleScroll.bind(this);
 		this.init = this.init.bind(this);
 	}
@@ -405,11 +412,12 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 		super.disconnectedCallback();
 		this.removeEventListener("focusin", this.init);
 		this.removeEventListener("pointerdown", this.init);
-		// _updateValueOnChange & _handleInputChange were added in init(), the input survives inside the shadow root
+		// _updateValueOnChange, _handleInputChange & _handleInputKeydown were added in init(), the input survives inside the shadow root
 		// so they would pile up on every disconnect / reconnect cycle
 		this.findInputField()?.removeEventListener('change', this._updateValueOnChange);
 		delete this._inputElement?.flatpickr;
 		this.findInputField()?.removeEventListener("input", this._handleInputChange);
+		this.findInputField()?.removeEventListener("keydown", this._handleInputKeydown);
 
 		this._boundTooltipElements.forEach(tooltipped =>
 		{
@@ -533,6 +541,7 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 			// initializeComponent() so this._inputNode is not available before this
 			this.findInputField().addEventListener('change', this._updateValueOnChange);
 			this.findInputField().addEventListener("input", this._handleInputChange);
+			this.findInputField().addEventListener("keydown", this._handleInputKeydown);
 
 			// pass aria(Label|Description) to real input node
 			const input = this.getInputNode();
@@ -608,6 +617,9 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 		// and dispatch our own "change" event for onchange="" template bindings
 		options.onChange = this._handleCalendarChange;
 		options.onReady = this._onReady;
+		// Flatpickr takes over what was typed without telling anyone when the calendar is closed by clicking or
+		// focusing something else
+		options.onClose = [...this._hooks(options.onClose), this._onClose];
 
 		// Remove inert attribute so we can work in Et2Dialog
 		options.onOpen = [() =>
@@ -618,6 +630,17 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 		options.theme = "dark";
 
 		return options;
+	}
+
+	/**
+	 * Flatpickr hooks are a single callback or a list of them, give them as a list
+	 *
+	 * @param hooks
+	 * @returns {Hook[]}
+	 */
+	private _hooks(hooks : Hook | Hook[] | undefined) : Hook[]
+	{
+		return Array.isArray(hooks) ? hooks : (hooks ? [hooks] : []);
 	}
 
 	/**
@@ -699,6 +722,7 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 			if(this._instance)
 			{
 				this._instance.clear(false);
+				this._syncValueNode();
 			}
 			else
 			{
@@ -919,6 +943,27 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 	}
 
 	/**
+	 * Escape with the cursor in the field closes the open calendar
+	 *
+	 * Flatpickr leaves every key but Enter alone while the cursor is in a field that can be typed into, so the
+	 * calendar would stay open.  The key is used up by closing the calendar: it is not passed on, a dialog
+	 * around the field stays open and takes the next Escape.  The cursor and what was typed stay in the field,
+	 * a typed date is taken over when the field is left, like without Escape.
+	 *
+	 * @param e
+	 */
+	_handleInputKeydown(e : KeyboardEvent)
+	{
+		if(e.key !== "Escape" || !this._instance?.isOpen || this.getOptions().inline)
+		{
+			return;
+		}
+		e.preventDefault();
+		e.stopPropagation();
+		this._instance.close();
+	}
+
+	/**
 	 * Change handler setting modelValue for validation
 	 *
 	 * @param _ev
@@ -943,6 +988,7 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 	_handleCalendarChange(selectedDates : Date[], dateStr : string, instance : Instance)
 	{
 		this._updateValueOnChange(selectedDates, dateStr, instance);
+		this._syncValueNode();
 
 		this.updateComplete.then(() =>
 		{
@@ -953,9 +999,72 @@ export class Et2Date extends Et2InputWidget(LitFlatpickr)
 	_onReady(selectedDates : Date[], dateStr : string, instance : Instance)
 	{
 		this._updateValueOnChange(selectedDates, dateStr, instance);
+		this._syncValueNode();
 
 		// Add any classes we have to the instance
 		instance.calendarContainer.classList.add(...this.classList.values())
+	}
+
+	/**
+	 * flatpickr's onClose callback - report a value flatpickr took over without a change of its own.
+	 *
+	 * Closing the calendar by clicking or focusing something else makes flatpickr parse what is in the field and
+	 * keep it, but silently: a date typed in a form that is only complete once the field is left (eg. "1.9.2026"
+	 * for 01.09.2026) would be shown and stored without anyone hearing about it.  The et2-textbox still has the
+	 * value as it was last set or reported, so a difference is exactly such an unreported change.  No difference,
+	 * no "change" - the field was only entered and left.
+	 *
+	 * Picking a day closes the calendar first and reports the change after, so the comparison waits until
+	 * flatpickr is done with whatever closed the calendar.
+	 *
+	 * @param selectedDates
+	 * @param dateStr
+	 * @param instance
+	 */
+	_onClose(selectedDates : Date[], dateStr : string, instance : Instance)
+	{
+		queueMicrotask(() =>
+		{
+			if(this._instance === instance && this._syncValueNode())
+			{
+				this._handleCalendarChange(instance.selectedDates, instance.input.value, instance);
+			}
+		});
+	}
+
+	/**
+	 * Give the et2-textbox the value flatpickr has stored
+	 *
+	 * flatpickr writes the stored value straight into the <input> inside the et2-textbox.  The et2-textbox draws
+	 * that <input> from its own value, so as long as the two differ its next redraw puts its own, outdated value
+	 * back: the field still shows a date (that is flatpickr's separate input), but our value is gone.  To be called
+	 * after everything that makes flatpickr write its input without sending a change event.
+	 *
+	 * @returns {boolean} true if the et2-textbox had a different value
+	 */
+	protected _syncValueNode() : boolean
+	{
+		const input = <HTMLInputElement>this._instance?.input;
+		const valueNode = this._valueNode;
+		if(!input || !valueNode || <unknown>input === valueNode || valueNode.value === input.value)
+		{
+			return false;
+		}
+		valueNode.value = input.value;
+		return true;
+	}
+
+	/**
+	 * Set the selected date(s), flatpickr's own setDate()
+	 *
+	 * @param date in local time, as flatpickr works; use value for our UTC dates
+	 * @param {boolean} triggerChange send a change event
+	 * @param {string} dateStrFormat format of date, if it is a string
+	 */
+	setDate(date, triggerChange? : boolean, dateStrFormat? : string)
+	{
+		super.setDate(date, triggerChange, dateStrFormat);
+		this._syncValueNode();
 	}
 
 	/**
