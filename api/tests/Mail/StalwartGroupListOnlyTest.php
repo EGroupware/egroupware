@@ -52,6 +52,8 @@ class StalwartGroupListOnlyTest extends TestCase
 			}
 			public ?string $address = 'team@example.org';
 			public array $existingLists = [];
+			public bool $linkedMembers = false;
+			private bool $unlinked = false;
 			protected function groupAddress(int $account_id) : ?string { return $this->address; }
 			protected function groupEmail(int $account_id, string $name) : string { return 'team@example.org'; }
 			public function ensureForTest() { $this->ensureGroupMailingList(7, 'team'); }
@@ -78,6 +80,7 @@ class StalwartGroupListOnlyTest extends TestCase
 						$method === 'x:Account/query' && ($args['filter']['name'] ?? $args['filter']['conditions'][1]['name'] ?? null) !== null
 							=> ['x:Account/query', ['ids' => str_starts_with($args['filter']['name'] ?? $args['filter']['conditions'][1]['name'] ?? '', 'noreply-') ? ['g1'] : []], $id],
 						$method === 'x:Account/query' => ['x:Account/query', ['ids' => ['u1', 'u2', 'g1']], $id],
+						$method === 'x:Account/get' && isset($args['properties']) && $args['properties'] === ['memberGroupIds'] => ['x:Account/get', ['list' => array_map(fn($i) => ['id' => $i, 'memberGroupIds' => ['g1' => true, 'other' => true]], $args['ids'])], $id],
 						$method === 'x:Account/get' => ['x:Account/get', ['list' => [
 							['id' => 'u1', 'name' => 'anna', '@type' => 'User'],
 							['id' => 'u2', 'name' => 'bob', '@type' => 'User'],
@@ -85,6 +88,9 @@ class StalwartGroupListOnlyTest extends TestCase
 						]], $id],
 						$method === 'Mailbox/get' => ['Mailbox/get', ['accountId' => $args['accountId'], 'list' => $args['accountId'] === 'u2' ?
 							[['id' => 'm1', 'name' => 'Shared', 'shareWith' => $this->testShareWith]] : []], $id],
+						$method === 'x:Account/set' && isset($args['update']) => (function() use ($id) { $this->unlinked = true; return ['x:Account/set', ['updated' => ['u1' => null, 'u2' => null]], $id]; })(),
+						$method === 'x:Account/set' && $this->linkedMembers && !$this->unlinked => ['x:Account/set', ['notDestroyed' => ['g1' => [
+							'type' => 'objectIsLinked', 'linkedObjects' => [['object' => 'Account', 'id' => 'u1'], ['object' => 'Account', 'id' => 'u2']]]]], $id],
 						$method === 'x:Account/set' => ['x:Account/set', ['destroyed' => $args['destroy'] ?? []], $id],
 						default => [$method, [], $id],
 					};
@@ -164,5 +170,18 @@ class StalwartGroupListOnlyTest extends TestCase
 		$stalwart->address = null;
 		$stalwart->ensureForTest();
 		$this->assertSame([], $stalwart->calls);
+	}
+
+	public function testMembersAreUnlinkedBeforeTheGroupIsDeleted() : void
+	{
+		$stalwart = $this->stalwart(Stalwart::GROUP_SYNC_LIST, []);
+		$stalwart->linkedMembers = true;
+		$stalwart->deleteForTest(true);
+		$sets = array_values(array_filter($stalwart->jmapLog, fn($c) => $c[0] === 'x:Account/set'));
+		$this->assertCount(3, $sets);	// destroy (refused), update members, destroy
+		$this->assertSame(['destroy'], array_keys($sets[0][1]));
+		// the other membership stays, the whole object is replaced
+		$this->assertEquals(['u1' => ['memberGroupIds' => (object)['other' => true]], 'u2' => ['memberGroupIds' => (object)['other' => true]]], $sets[1][1]['update']);
+		$this->assertSame(['g1'], $sets[2][1]['destroy']);
 	}
 }
