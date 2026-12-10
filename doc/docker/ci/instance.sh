@@ -88,7 +88,6 @@ cd "$EGW_CI_DOCKER_DIR"
 
 COMPOSE=(docker compose --project-directory "$EGW_CI_ROOT"
 	-f "$EGW_CI_ROOT/doc/docker/docker-compose.yml"
-	-f "$EGW_CI_ROOT/doc/docker/docker-compose.ci.yml"
 	-f "$EGW_CI_ROOT/doc/docker/ci/docker-compose.instance.yml")
 for overlay in $EGW_CI_OVERLAYS; do
 	case "$overlay" in /*) ;; *) overlay="$EGW_CI_ROOT/$overlay";; esac
