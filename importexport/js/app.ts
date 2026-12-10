@@ -81,7 +81,7 @@ class ImportExportApp extends EgwApp
 			// Disable / hide definition filter if not selected
 			if(this.et2.getArrayMgr("content").getEntry("selection") != 'filter')
 			{
-				document.querySelectorAll<HTMLElement>('div.filters').forEach(el => el.style.display = 'none');
+				document.querySelectorAll<HTMLElement>('.filters').forEach(el => el.style.display = 'none');
 			}
 		}
 		else if(_name == "importexport.import_dialog")

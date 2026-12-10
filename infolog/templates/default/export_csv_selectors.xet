@@ -9,13 +9,13 @@
 			</columns>
 			<rows>
 				<row>
-					<radio label="Use all" id="selection" set_value="all" />
+					<radio label="Use all" id="selection" onchange="document.querySelectorAll('.filters').forEach(el => el.style.display = 'none');" set_value="all" />
 				</row>
 				<row>
-					<radio label="Use search results" id="selection" set_value="search" />
+					<radio label="Use search results" id="selection" onchange="document.querySelectorAll('.filters').forEach(el => el.style.display = 'none');" set_value="search" />
 				</row>
 				<row>
-					<radio label="Use definition filter" id="selection" onclick="document.querySelectorAll('div.filters').forEach(el => el.style.display = 'block');" set_value="filter" />
+					<radio label="Use definition filter" id="selection" onchange="document.querySelectorAll('.filters').forEach(el => el.style.display = '');" set_value="filter" />
 				</row>
 			</rows>
 		</grid>

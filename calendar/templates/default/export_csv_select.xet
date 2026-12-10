@@ -14,13 +14,13 @@
 					<et2-description></et2-description>
 				</row>
 				<row>
-					<radio label="Use search results" id="selection" onclick="document.querySelectorAll('.criteria').forEach(el => el.style.display = 'none');document.querySelectorAll('div.filters').forEach(el => el.style.display = 'none');"  set_value="search_results"  span="all"/>
+					<radio label="Use search results" id="selection" onchange="document.querySelectorAll('.criteria').forEach(el => el.style.display = 'none');document.querySelectorAll('.filters').forEach(el => el.style.display = 'none');"  set_value="search_results"  span="all"/>
 				</row>
 				<row disabled="@no_filter">
-					<radio label="Use definition filter" id="selection" onclick="document.querySelectorAll('div.filters').forEach(el => el.style.display = 'block');document.querySelectorAll('.criteria').forEach(el => el.style.display = 'none');" set_value="filter"  span="all"/>
+					<radio label="Use definition filter" id="selection" onchange="document.querySelectorAll('.filters').forEach(el => el.style.display = '');document.querySelectorAll('.criteria').forEach(el => el.style.display = 'none');" set_value="filter"  span="all"/>
 				</row>
 				<row>
-					<radio label="Use given criteria:" id="selection" onchange="document.querySelectorAll('.criteria').forEach(el => el.style.display = '');document.querySelectorAll('div.filters').forEach(el => el.style.display = 'none');" set_value="criteria"  span="all"/>
+					<radio label="Use given criteria:" id="selection" onchange="document.querySelectorAll('.criteria').forEach(el => el.style.display = '');document.querySelectorAll('.filters').forEach(el => el.style.display = 'none');" set_value="criteria"  span="all"/>
 				</row>
 				<row>
 					<grid class="criteria" id="criteria">
