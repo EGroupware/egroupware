@@ -233,6 +233,36 @@ class ResolveAttachmentBytesTest extends TestCase
 			'real-JMAP row, broken) IMAP fetch');
 	}
 
+	/**
+	 * The attachment list's download URL of an unpacked TNEF file carries no name and type, only
+	 * the is_winmail fingerprint: the file has to be saved under its own name, not the
+	 * "<mailbox>_uid<uid>_part<part>" fallback, which for a JMAP row came out as "_uid_part2".
+	 */
+	public function testTnefBlobFingerprintWithoutNameTakesNameAndTypeFromTheUnpackedFile() : void
+	{
+		$handler = $this->handler();
+		$message = \Horde_Mime_Part::parseMessage(file_get_contents(__DIR__.'/e2e/samples/tnef-winmail-attachments.eml'));
+		foreach ($message->partIterator() as $part)
+		{
+			if ($part->getType() === 'application/ms-tnef') $winmail = $part->getContents();
+		}
+		$winmailBlobId = $this->writeUploadFixture($winmail);
+		$decoded = Mail::tnef_decoder($winmail);
+		$mimeId = null;
+		foreach ($decoded->getParts() as $id => $part)
+		{
+			if (Mail::attachmentName($part) === 'order.csv') $mimeId = $id;
+		}
+
+		$result = $handler->resolveAttachmentBytes('1', null, null, '2', 'blob:'.$winmailBlobId.'@'.$mimeId,
+			null, null, null);
+
+		$this->assertSame('order.csv', $result['name']);
+		$this->assertSame('order.csv', $result['filename']);
+		$this->assertSame('text/csv', $result['type']);
+		$this->assertFalse($handler->classicFetchCalled);
+	}
+
 	public function testUnresolvableTnefBlobFingerprintFallsThroughToClassicFetch() : void
 	{
 		$handler = $this->handler();

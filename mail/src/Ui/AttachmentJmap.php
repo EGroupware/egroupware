@@ -576,6 +576,68 @@ class AttachmentJmap
 	}
 
 	/**
+	 * Unpack a winmail.dat (TNEF) into its files, each uploaded as a blob of its own, to forward them
+	 *
+	 * A forward carries the original's attachments by their blobId, but the files inside a
+	 * winmail.dat have no blobId: without this the forward attached the raw winmail.dat, which only
+	 * an Outlook recipient can open. Like the attachment list, the RTF copy of the mail body
+	 * Outlook puts into every winmail.dat is left out (see Mail::dropTnefRtfBody()).
+	 *
+	 * @param string $rowID row-id of the message the winmail.dat is attached to
+	 * @param string $blobId the winmail.dat attachment's own blobId
+	 * @param Mail\RowIdParts|null $idParts test-only seam, see resolveWinmailJmap()'s own docblock
+	 * @return ?array[] with values for keys "blobId", "name", "type" and "size",
+	 *  or null if it can not be unpacked or a file not uploaded (caller keeps the winmail.dat then)
+	 */
+	public static function unpackWinmailToBlobs(string $rowID, string $blobId, ?Mail\RowIdParts $idParts=null) : ?array
+	{
+		$idParts ??= Mail::splitRowID($rowID);
+		$acc_id = $idParts['profileID'];
+		if (!$acc_id)
+		{
+			return null;
+		}
+		try
+		{
+			$raw = self::fetchBlobBytes($acc_id, $blobId, 'winmail.dat', 'application/ms-tnef');
+			if ($raw === null || !($decoded = Mail::tnef_decoder($raw)) || !$decoded->getParts())
+			{
+				return null;
+			}
+			$files = [];
+			foreach ($decoded->getParts() as $part)
+			{
+				$files[] = [
+					'name'     => Mail::attachmentName($part),
+					'mimeType' => $part->getType() ?: 'application/octet-stream',
+					'part'     => $part,
+				];
+			}
+			$unpacked = [];
+			foreach (Mail::dropTnefRtfBody($files) as $file)
+			{
+				$bytes = (string)$file['part']->getContents();
+				if (!($fileBlobId = static::uploadBlobBytes($acc_id, $bytes, $file['mimeType'])))
+				{
+					return null;
+				}
+				$unpacked[] = [
+					'blobId' => $fileBlobId,
+					'name'   => $file['name'],
+					'type'   => $file['mimeType'],
+					'size'   => strlen($bytes),
+				];
+			}
+			return $unpacked;
+		}
+		catch (\Throwable $e)
+		{
+			_egw_log_exception($e);
+			return null;
+		}
+	}
+
+	/**
 	 * JMAP-native attachment listing for resolveAttachmentsBlock()'s general (non-winmail) case -
 	 * backend-uniform, mirroring resolveWinmailJmap()'s shape exactly (splitRowID()/Account::read()/
 	 * instanceof-check header, catch-and-return-null fall-through).
@@ -859,6 +921,20 @@ class AttachmentJmap
 	 */
 	public static function fetchTnefSubfileBytes(string $acc_id, string $winmailBlobId, string $mimeId) : ?string
 	{
+		return self::fetchTnefSubfile($acc_id, $winmailBlobId, $mimeId)?->getContents();
+	}
+
+	/**
+	 * Same as fetchTnefSubfileBytes(), but the whole unpacked file, so a caller also gets its name
+	 * and MIME type (a download URL of an unpacked file does not always carry them)
+	 *
+	 * @param string $acc_id
+	 * @param string $winmailBlobId the winmail.dat attachment's own blobId
+	 * @param string $mimeId the wanted sub-file's MIME id within the decoded TNEF
+	 * @return ?\Horde_Mime_Part null on any failure
+	 */
+	public static function fetchTnefSubfile(string $acc_id, string $winmailBlobId, string $mimeId) : ?\Horde_Mime_Part
+	{
 		try
 		{
 			$raw = self::fetchBlobBytes($acc_id, $winmailBlobId, 'winmail.dat', 'application/ms-tnef');
@@ -875,7 +951,7 @@ class AttachmentJmap
 			{
 				if ((string)$part_mime_id === $mimeId)
 				{
-					return $part->getContents();
+					return $part;
 				}
 			}
 			return null;

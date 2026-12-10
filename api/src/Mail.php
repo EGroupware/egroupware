@@ -6787,7 +6787,7 @@ class Mail
 	 * @param array $unpacked attachments as built from Horde_Mime_Part::getAllDispositionParameters()
 	 * @return array
 	 */
-	private static function dropTnefRtfBody(array $unpacked) : array
+	public static function dropTnefRtfBody(array $unpacked) : array
 	{
 		if (count($unpacked) < 2)
 		{
@@ -6845,7 +6845,10 @@ class Mail
 				$tmp_part->setDescription($data['name']);
 
 				$type = $data['type'] . '/' . $data['subtype'];
-				if (in_array($type, array('application/octet-stream', 'application/base64')))
+				// a file without its own MIME tag (Outlook often sends none) has an empty type and
+				// subtype, which Horde_Mime_Part::setType() would turn into "x-/"
+				if (empty($data['type']) || empty($data['subtype']) ||
+					in_array($type, array('application/octet-stream', 'application/base64')))
 				{
 					$type = Horde_Mime_Magic::filenameToMIME($data['name']);
 				}
