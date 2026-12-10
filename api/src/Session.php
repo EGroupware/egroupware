@@ -371,7 +371,7 @@ class Session
 	}
 
 	/**
-	 * Reopen a closed session (eg. closed early by json.php) to write to it, shared by Cache::flush_session_writes() and flush_session_password()
+	 * Reopen a closed session (eg. closed early by json.php) to write to it, shared by Cache::flush_session_writes() and store_password_closed()
 	 *
 	 *  PHP's session_start() unconditionally refuses to (re)start a session once headers/output
 	 *  have been sent, regardless of session.use_cookies - so this must run before the response

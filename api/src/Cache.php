@@ -580,7 +580,7 @@ class Cache
 			self::$closed_session_writes = [];	// no session (eg. async service) to write to
 			return;
 		}
-		// reopening a closed session is shared with Session::flush_session_password(), see there for why and how
+		// reopening a closed session is shared with Session::__set('passwd'), see Session::reopen_closed() for why and how
 		$reopened = Session::reopen_closed($GLOBALS['egw']->session->sessionid);
 		if (!$reopened)
 		{
