@@ -283,6 +283,87 @@ describe('Et2File Component', async() =>
 		assert.equal(badFile.warning, 'Permission denied', "failed file should carry a warning");
 	});
 
+	/**
+	 * Status and warning text goes into the item's own `message`, never into its light DOM.
+	 *
+	 * The item's light DOM (file name, mime icon) is rendered by this widget's own template, so
+	 * writing it directly both parses the file name / server text as markup and leaves the next
+	 * render of the file list with nowhere to put its content: adding another file then threw.
+	 */
+	describe('per-file status text', () =>
+	{
+		const markupName = 'a<b class="parsed">b</b>&amp;.txt';
+		const queue = async(name : string, id : string) =>
+		{
+			const info : any = {
+				file: new File(['x'], name, {type: 'text/plain'}), fileName: name, uniqueIdentifier: id,
+				abort() {}, cancel() {}, progress: () => 0.5, chunks: [{status: () => "uploading"}]
+			};
+			// resumableFileAdded() keeps a copy in files and hands the original to the Resumable callbacks
+			element.files = [...element.files, {accepted: true, loading: true, ...info}];
+			await element.updateComplete;
+			return info;
+		};
+		const assertStillRenders = async() =>
+		{
+			await queue('second.txt', 'second');
+			assert.exists(element.findFileItem({uniqueIdentifier: 'second'}), "list must still render new files");
+		};
+
+		beforeEach(async() =>
+		{
+			element.multiple = true;
+			await element.updateComplete;
+		});
+
+		it('shows "processing the file" as text, keeping name and icon', async() =>
+		{
+			const info = await queue(markupName, 'first');
+			const item = element.findFileItem(info);
+			const icon = item.querySelector('[slot="image"]');
+			(element as any).resumableFileProgress(info, null);
+			await item.updateComplete;
+
+			assert.equal(item.message, "processing the file");
+			assert.isNull(item.querySelector('.parsed'), "file name must not be parsed as markup");
+			assert.include(item.textContent, markupName, "file name stays as text");
+			assert.strictEqual(item.querySelector('[slot="image"]'), icon, "icon element must survive");
+			await assertStillRenders();
+		});
+
+		it('shows the server warning as text', async() =>
+		{
+			const info = await queue(markupName, 'first');
+			const item = element.findFileItem(info);
+			(element as any).resumableFileComplete(info, JSON.stringify({
+				response: [{type: 'data', data: {x: 'rejected <i class="parsed">x</i>'}}]
+			}));
+			await item.updateComplete;
+
+			assert.equal(item.message, 'rejected <i class="parsed">x</i>');
+			assert.equal(item.shadowRoot.querySelector('[part="message"]').textContent, item.message);
+			assert.isNull(item.querySelector('.parsed'));
+			assert.isNull(item.shadowRoot.querySelector('.parsed'));
+			await assertStillRenders();
+		});
+
+		it('shows an upload error as text', async() =>
+		{
+			const info = await queue(markupName, 'first');
+			const item = element.findFileItem(info);
+			(element as any).resumableFileError(info, JSON.stringify({
+				response: [{type: 'data', data: {x: 'failed <i class="parsed">x</i>'}}]
+			}));
+			await item.updateComplete;
+
+			assert.equal(item.variant, "danger");
+			assert.equal(item.message, 'failed <i class="parsed">x</i>');
+			assert.isNull(item.querySelector('.parsed'));
+			assert.isNull(item.shadowRoot.querySelector('.parsed'));
+			await assertStillRenders();
+		});
+	});
+
 	describe('with no file list to drive (noFileList)', () =>
 	{
 		beforeEach(async() =>

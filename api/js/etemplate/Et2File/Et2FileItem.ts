@@ -23,6 +23,7 @@ import {ifDefined} from "lit/directives/if-defined.js";
  * @event load - Emitted when file is loaded
  *
  * @csspart base - Component internal wrapper
+ * @csspart message - Status or error message shown under the file name
  */
 @customElement("et2-file-item")
 export class Et2FileItem extends Et2Widget(LitElement)
@@ -62,6 +63,12 @@ export class Et2FileItem extends Et2Widget(LitElement)
 	/** The file's thumbnail image */
 	@property({type: String}) image : string = "";
 
+	/**
+	 * Status or error message shown under the file name, eg. "Processing the file" or the server's reason
+	 * for rejecting the upload.  Rendered as plain text: it often contains the uploaded file's name.
+	 */
+	@property() message = "";
+
 	/** Indicates whether the file item is hidden. */
 	@property({type: Boolean, reflect: true}) hidden = false;
 
@@ -96,7 +103,7 @@ export class Et2FileItem extends Et2Widget(LitElement)
 		this.loading = false;
 		if(message)
 		{
-			this.innerHTML += "<br />" + message;
+			this.message = message;
 		}
 		this.requestUpdate("variant");
 	}
@@ -177,6 +184,7 @@ export class Et2FileItem extends Et2Widget(LitElement)
           </span>
           <span part="label" class="file-item__label">
             <slot></slot>
+            ${this.message ? html`<span part="message" class="file-item__message">${this.message}</span>` : nothing}
 			  ${progressBar}
             ${this.size
               ? html`

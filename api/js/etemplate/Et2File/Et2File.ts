@@ -444,13 +444,13 @@ export class Et2File extends Et2InputWidget(LitElement)
 			// Show indeterminate while processing, so flag it on the second-last chunk
 			if(file.chunks[file.chunks.length - 1].status() != "pending")
 			{
-				fileItem.innerHTML = file.fileName + "<br />" + this.egw().lang("processing the file");
+				fileItem.message = this.egw().lang("processing the file");
 				fileItem.progress = undefined;
 				fileItem.variant = "primary";
 			}
 			if(fileItem.progress == 100)
 			{
-				fileItem.textContent = "";
+				fileItem.message = "";
 			}
 		}
 	}
@@ -476,7 +476,7 @@ export class Et2File extends Et2InputWidget(LitElement)
 			if(fileItem)
 			{
 				fileItem.variant = "warning";
-				fileItem.innerHTML = file.fileName + "<br />" + file.warning;
+				fileItem.message = file.warning;
 			}
 		}
 		else
