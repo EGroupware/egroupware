@@ -116,6 +116,14 @@ export class tapAndSwipe {
 	private _boundTouchEnd : (event : any) => void;
 	private _boundTouchMove : (event : any) => void;
 	private _boundTouchCancel : (event : any) => void;
+	// One reference for every 'scroll' listener, so adding it to an element again changes nothing
+	// and it can be removed again
+	private _boundScrolled : (event : Event) => void;
+
+	/**
+	 * Elements of the current touch's path that have our 'scroll' listener, see _unbindScrolled()
+	 */
+	private _scrollListenerElements : Set<HTMLElement> = new Set();
 
 	/**
 	 * Constructor
@@ -134,6 +142,7 @@ export class tapAndSwipe {
 		this._boundTouchEnd = this._ontouchEnd.bind(this);
 		this._boundTouchMove = this._onTouchMove.bind(this);
 		this._boundTouchCancel = this._onTouchCancel.bind(this);
+		this._boundScrolled = this._onScrolled.bind(this);
 		this.element.addEventListener('touchstart', this._boundTouchStart, false);
 		this.element.addEventListener('touchend', this._boundTouchEnd, false);
 		this.element.addEventListener('touchmove', this._boundTouchMove, false);
@@ -145,12 +154,25 @@ export class tapAndSwipe {
 		this._scrollEventTriggered = true;
 	}
 
+	/**
+	 * Stop listening for 'scroll' on the elements of the current touch's path
+	 *
+	 * These include body, <html> and other elements living much longer than our own, a listener
+	 * left on them would keep this object and its element alive with them.
+	 */
+	private _unbindScrolled()
+	{
+		this._scrollListenerElements.forEach(_item => _item.removeEventListener('scroll', this._boundScrolled, false));
+		this._scrollListenerElements.clear();
+	}
+
 	_onTouchCancel(event)
 	{
 		//cleanup tapHoldTimeout
 		window.clearTimeout(this._tapHoldTimeout);
 		//cleanup tapHoldTimeout
 		window.clearTimeout(this._tapTimeout);
+		this._unbindScrolled();
 	}
 
 	_onTouchMove(event)
@@ -172,7 +194,11 @@ export class tapAndSwipe {
 		if(event.composedPath())
 		{
 			const scrolledItem = event.composedPath().filter(_item => {
-				if (_item instanceof HTMLElement) _item.addEventListener('scroll', this._onScrolled.bind(this), false);
+				if (_item instanceof HTMLElement)
+				{
+					_item.addEventListener('scroll', this._boundScrolled, false);
+					this._scrollListenerElements.add(_item);
+				}
 				return _item instanceof HTMLElement && this.element.contains(_item) && (_item.scrollTop != 0 || _item.scrollLeft !=0);
 
 			});
@@ -208,6 +234,7 @@ export class tapAndSwipe {
 		this._endX = event.changedTouches[0].pageX;
 		this._endY = event.changedTouches[0].pageY;
 		this._stillMoving = false;
+		this._unbindScrolled();
 
 		if (this._scrolledElementObj) {
 			switch (this.options.allowScrolling)
@@ -309,5 +336,6 @@ export class tapAndSwipe {
 		this.element.removeEventListener('touchend', this._boundTouchEnd);
 		this.element.removeEventListener('touchmove', this._boundTouchMove);
 		this.element.removeEventListener('touchcancel', this._boundTouchCancel);
+		this._unbindScrolled();
 	}
 }
