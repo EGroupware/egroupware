@@ -95,30 +95,6 @@ class importexport_widget_filter extends Etemplate\Widget\Transformer
 					$this->setElementAttribute($form_name.'['.self::$prefix.$lname.']', 'relative', $relative_dates);
 				$this->setElementAttribute($form_name . '[' . self::$prefix . $lname . ']', 'emptyLabel', $field['empty_label'] ? $field['empty_label'] : lang('All...'));
 					break;
-				case 'ajax_select' :
-					// Set some reasonable defaults for the widget
-					$options = array(
-						'get_title'     => 'etemplate.ajax_select_widget.array_title',
-						'get_rows'      => 'etemplate.ajax_select_widget.array_rows',
-						'id_field'      => ajax_select_widget::ARRAY_KEY,
-					);
-					if($field['rows']) {
-						$options['num_rows'] = $field['rows'];
-					}
-
-					// If you specify an option known to the AJAX Select widget, it will be pulled from the list of values
-					// and used as such.  All unknown values will be used for selection, not passed through to the query
-					if (isset($field['values']['@']))
-					{
-						$options['values'] = Api\Storage\Customfields::get_options_from_file($field['values']['@']);
-						unset($field['values']['@']);
-					} else {
-						$options['values'] = array_diff_key($field['values'], array_flip(ajax_select_widget::$known_options));
-					}
-					$options = array_merge($options, array_intersect_key($field['values'], array_flip(ajax_select_widget::$known_options)));
-
-
-					break;
 				case 'select-cat':
 					$this->setElementAttribute($form_name . '[' . self::$prefix . $lname . ']', 'application', $field['application']);
 					// fall through

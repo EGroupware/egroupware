@@ -360,9 +360,6 @@ class Customfields implements \IteratorAggregate
 				if ($value) $value = strip_tags(preg_replace('/<(br|p)[^>]*>/i', "\r\n", str_replace(array("\r", "\n"), '', $value)));
 				break;
 
-			case 'ajax_select':	// ToDo: returns unchanged value for now
-				break;
-
 			default:
 				// handling for several link types
 				if ($value && in_array($field['type'], self::get_link_types()))

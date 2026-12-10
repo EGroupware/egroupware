@@ -272,12 +272,6 @@ class importexport_export_csv implements importexport_iface_export_record
 				case 'select-account':
 					$fields['select-account'][] = $name;
 					break;
-				case 'ajax_select':
-					if($c_field['values']['get_title']) {
-						$methods[$name] = $c_field['values']['get_title'];
-						break;
-					}
-					// Fall through for other settings
 				case 'select':
 					if (!empty($c_field['values']) && count($c_field['values']) == 1 && isset($c_field['values']['@']))
 					{

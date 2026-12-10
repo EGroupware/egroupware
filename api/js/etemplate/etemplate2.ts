@@ -161,7 +161,6 @@ import './legacy-shims/et2_widget_file';
 import './et2_widget_placeholder';
 import './et2_widget_progress';
 import './legacy-shims/et2_widget_selectAccount';
-import './et2_widget_ajaxSelect';
 import './et2_widget_video';
 import './et2_widget_audio';
 import './et2_widget_barcode';
