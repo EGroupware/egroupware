@@ -661,6 +661,12 @@ export class MailJmap
 
 	// how long to skip re-checking a profile that just turned out not to be JMAP-eligible
 	private static readonly INELIGIBLE_RECHECK_INTERVAL = 5 * 60 * 1000;
+	/**
+	 * Minimum time between two token refreshes forced by a refused token (401): the first one is immediate,
+	 * a repeated refusal of the NEW token waits AUTH_REFRESH_MIN_INTERVAL, doubling up to AUTH_REFRESH_MAX_INTERVAL
+	 */
+	private static readonly AUTH_REFRESH_MIN_INTERVAL = 60 * 1000;
+	private static readonly AUTH_REFRESH_MAX_INTERVAL = 10 * 60 * 1000;
 
 	// Synthetic parentId for the "user" namespace-root pseudo-mailbox injected by
 	// injectSharedAccountsRoot() below - never a real JMAP Mailbox id (those are opaque,
@@ -775,6 +781,8 @@ export class MailJmap
 	private tokenPromises : Record<string, Promise<JmapToken | null>> = {};
 	private clients : Record<string, JamWebSocketClient> = {};
 	private refreshTimers : Record<string, number> = {};
+	// ticket #129471: when Stalwart refuses a cached token (eg. after a password change), see tokenRefused()
+	private authRefresh : Record<string, {last : number, failures : number}> = {};
 	private ineligibleUntil : Record<string, number> = {};
 	// keyed by "profileID::mailboxId" - a mailbox's JMAP role never changes once assigned, so this
 	// is never invalidated (see mailboxRole()'s own docblock)
@@ -7313,6 +7321,7 @@ export class MailJmap
 			// callback (see enableWsPush() below), otherwise never sent at all.
 			pushDataTypes: ['Email', 'Mailbox']
 		});
+		this.guardAuthErrors(profileID, token, client);
 		client.session.catch(() =>
 		{
 			if (this.clients[profileID] === client)
@@ -7332,6 +7341,89 @@ export class MailJmap
 			client.close();
 		});
 		return this.clients[profileID] = client;
+	}
+
+	/**
+	 * Is that what jmap-jam throws / Stalwart answers for a refused (revoked or expired) token: a 401
+	 */
+	private static isAuthError(e : any) : boolean
+	{
+		return e?.status === 401 || e?.cause?.status === 401 ||
+			(typeof e === 'string' && /\b401\b|unauthori[sz]ed/i.test(e)) ||
+			(typeof e?.type === 'string' && /not-?authorized|unauthori[sz]ed/i.test(e.type));
+	}
+
+	/**
+	 * Make a client react to a refused token (401), eg. after the user changed his password (ticket #129471):
+	 * Stalwart revokes the token at once, but we hold it in this.tokens until shortly before its expiry.
+	 * Wraps request() and requestMany() of the client, which every JMAP call goes through, and checks the session fetch.
+	 */
+	private guardAuthErrors(profileID : string, token : JmapToken, client : JamWebSocketClient) : void
+	{
+		for (const method of ['request', 'requestMany'] as const)
+		{
+			const original = (client as any)[method].bind(client);
+			(client as any)[method] = async(...args : any[]) =>
+			{
+				try
+				{
+					const result = await original(...args);
+					if (this.authRefresh[profileID]?.failures && this.tokens[profileID] === token)
+					{
+						delete this.authRefresh[profileID];	// the (new) token works again
+					}
+					return result;
+				}
+				catch (e)
+				{
+					if (!MailJmap.isAuthError(e) || !(await this.tokenRefused(profileID, token)))
+					{
+						throw e;
+					}
+					// retry ONCE with the fresh token's client, any further 401 is thrown as is
+					return (this.clients[profileID] as any)[method](...args);
+				}
+			};
+		}
+		client.session.then((session : any) =>
+		{
+			if (MailJmap.isAuthError(session))
+			{
+				this.tokenRefused(profileID, token);
+			}
+		}).catch(() => {});
+	}
+
+	/**
+	 * Stalwart refused our cached token: drop it and bootstrap a fresh one - but not in rapid succession
+	 *
+	 * The first refusal refreshes immediately. If the NEW token is refused too, a further refresh waits
+	 * AUTH_REFRESH_MIN_INTERVAL, doubling per failure up to AUTH_REFRESH_MAX_INTERVAL, until a call succeeds again.
+	 *
+	 * @param profileID
+	 * @param token the token the refused call used - if it's no longer the current one, a refresh already happened
+	 * @return true if there's a fresh token (and client) to retry with
+	 */
+	private async tokenRefused(profileID : string, token : JmapToken) : Promise<boolean>
+	{
+		if (this.tokens[profileID] !== token)
+		{
+			// refreshed meanwhile (eg. by a parallel call): retry with the new token, but only once it's there
+			return !!this.tokens[profileID] && !!this.clients[profileID];
+		}
+		const state = this.authRefresh[profileID] ?? (this.authRefresh[profileID] = {last: 0, failures: 0});
+		const wait = Math.min(MailJmap.AUTH_REFRESH_MIN_INTERVAL * 2 ** Math.max(0, state.failures - 1),
+			MailJmap.AUTH_REFRESH_MAX_INTERVAL);
+		if (state.failures > 0 && Date.now() - state.last < wait)
+		{
+			return false;
+		}
+		state.last = Date.now();
+		++state.failures;
+		window.clearTimeout(this.refreshTimers[profileID]);
+		delete this.tokens[profileID];	// forces a new bootstrap, which also replaces (and closes) the client
+		const fresh = await this.ensureToken(profileID);
+		return !!fresh && !!this.clients[profileID];
 	}
 
 	private async ensureToken(profileID : string) : Promise<JmapToken | null>

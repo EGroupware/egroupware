@@ -360,7 +360,85 @@ class Session
 			$_SESSION[self::EGW_SESSION_VAR]['session_password'] = $this->password_encrypted =
 				Mail\Credentials::encrypt($value, $this->account_id, $pw_enc, true);
 			$this->_password = $value;
+
+			// json.php closes the session early, so a password set later in the request (eg. the user changing it) would
+			// NOT be stored and every following request kept using the old one (ticket #129471)
+			if (!empty($this->sessionid) && session_status() !== PHP_SESSION_ACTIVE)
+			{
+				$this->store_password_closed();
+			}
 		}
+	}
+
+	/**
+	 * Reopen a closed session (eg. closed early by json.php) to write to it, shared by Cache::flush_session_writes() and flush_session_password()
+	 *
+	 *  PHP's session_start() unconditionally refuses to (re)start a session once headers/output
+	 *  have been sent, regardless of session.use_cookies - so this must run before the response
+	 *  is flushed (Egw::__destruct() runs "session"-named on_shutdown callbacks, this one
+	 *  included, before Json\Response::sendResult() for exactly this reason). Cookie/cache-limiter
+	 *  header sending is still disabled here as defense in depth for the one legitimate case that
+	 *  genuinely reopens post-flush (importexport_import_ui::feedback()'s explicit
+	 *  fastcgi_finish_request()-then-keep-processing pattern, which only tells the webserver the
+	 *  response is complete - the PHP worker keeps running) - the session's cookie was already
+	 *  sent earlier for an existing session, so it doesn't need sending again, matching the same
+	 *  pattern Session::init_handler() uses for its own programmatic session_start() calls.
+	 *
+	 *  An active output buffer defers the "headers/output sent" moment PHP's session machinery
+	 *  checks - not just the real HTTP header block, ANY single byte reaching the SAPI's actual
+	 *  output layer (eg. a stray warning/deprecation notice from unrelated code) latches it too,
+	 *  permanently failing every session.* ini_set()/session_name()/session_id()/session_start()
+	 *  call for the rest of the process once that happens - this is otherwise indistinguishable
+	 *  from the legitimate post-flush case above, silently dropping every later closed-session
+	 *  write for the remainder of the request (CLI entry points, eg. async/cron, since nothing
+	 *  else there already wraps output - found via PHPUnit's CLI test runner, where PHPUnit's own
+	 *  unrelated startup warnings on a newer PHP version latch it before any test even runs).
+	 *  Wrapping just this reopen keeps it working regardless of what happened earlier, while
+	 *  still correctly failing once real output has genuinely, unrecoverably gone out.
+	 *
+	 * @param string $sessionid
+	 * @return bool true if session could be reopened or is already open
+	 */
+	public static function reopen_closed(string $sessionid) : bool
+	{
+		if (session_status() === PHP_SESSION_ACTIVE)
+		{
+			return true;	// session is already open
+		}
+		ob_start();
+		ini_set('session.use_cookies', 0);
+		session_cache_limiter('');
+		session_name(self::EGW_SESSION_NAME);
+		session_id($sessionid);
+		$reopened = session_start();
+		ob_end_flush();
+
+		return $reopened;
+	}
+
+	/**
+	 * Store the (already encrypted) session password in a session closed by commit_session() (eg. by json.php)
+	 *
+	 * Done immediately, NOT on shutdown: the browser may already act on the response (eg. a popup closing and
+	 * refreshing its opener) and the next request must see the new password, not race with a delayed write.
+	 * The password is a special case: it is stored encrypted by us in the session, not via Api\Cache::setSession().
+	 * The request's own $_SESSION is kept, so writes buffered by Api\Cache::setSession() still get replayed on shutdown.
+	 *
+	 * @return bool true if stored
+	 */
+	protected function store_password_closed() : bool
+	{
+		$keep = $_SESSION ?? [];
+		if (!self::reopen_closed($this->sessionid))
+		{
+			error_log(__METHOD__."() could NOT reopen session to store the new password");
+			return false;
+		}
+		$_SESSION[self::EGW_SESSION_VAR]['session_password'] = $this->password_encrypted;
+		session_write_close();
+		$_SESSION = $keep;
+
+		return true;
 	}
 
 	public function __isset($name)

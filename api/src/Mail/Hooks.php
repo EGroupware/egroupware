@@ -113,6 +113,12 @@ class Hooks
 				{
 					$smtp->$method($data);
 				}
+				// a changed password invalidates the access- and refresh-tokens of Imap\Stalwart, which we cache instance-wide
+				if (($method === 'changePassword' || $method === 'updateAccount' && !empty($data['account_passwd'])) &&
+					is_a($account->acc_imap_type, Imap\Stalwart::class, true))
+				{
+					Imap\Stalwart::forgetTokens((int)$account->acc_id, (int)$data['account_id'], $account->acc_domain);
+				}
 				if ($account->acc_imap_type != __NAMESPACE__.'\\Imap' && $account->acc_imap_admin_username &&
 					$account->acc_imap_admin_password && ($imap = $account->imapServer(true)) &&
 					is_a($imap, __NAMESPACE__.'\\Imap') && get_class($imap) != __NAMESPACE__.'\\Imap' &&
