@@ -1,6 +1,6 @@
 # Legacy Widget → Webcomponent Migration Status
 
-Generated 2026-09-02, last checked against the code 2026-12-10 (evening). Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
+Generated 2026-09-02, last checked against the code 2026-12-10, after the small-widget conversion. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
 (under `api/js/etemplate/` and the app-specific `*/js/et2_widget_*.ts` files), matched against
 the current set of Lit-based `Et2*` webcomponents (`api/js/etemplate/Et2*/`, registered as
 `et2-*` custom elements).
@@ -60,17 +60,17 @@ verified against bare tag names.
 
 | Widget type(s) | File(s) | Webcomponent exists? | State | Notes / evidence |
 |---|---|---|---|---|
-| `audio` | `et2_widget_audio.ts` | No | 2-not-migrated | Full legacy impl, no `et2-audio` tag. **Conversion in progress 2026-12-10** (separate session, not yet committed): a new `Et2Audio` webcomponent under `Et2Audio/`, legacy file deleted in the working tree. |
+| `audio` | *(deleted, no `.d.ts`)* | Yes (`et2-audio`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Audio` (`Et2Audio/Et2Audio.ts`), a wrapper around a native `<audio>` with `play()`/`pause()`/`seek()`/`currentTime()`. The legacy `controls` option became `noControls` (no template used it). Live-checked via `audio_player.xet` as Expose opens it, and stylite's `voicemail.xet` in a dialog set up as stylite's `app.ts` does (with a local mp3). |
 | `barcode` | `et2_widget_barcode.ts` | No | 2-not-migrated | Full legacy impl, no `et2-barcode` tag. |
-| `countdown` | `et2_widget_countdown.ts` | No | 2-not-migrated | Full legacy impl, no `et2-countdown` tag. **Conversion in progress 2026-12-10** (separate session, not yet committed): a new `Et2Countdown` webcomponent under `Et2Countdown/`, legacy file deleted in the working tree. |
+| `countdown` | *(deleted, no `.d.ts`)* | Yes (`et2-countdown`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) with `onFinish`, `alarm`, `onAlarm`, `precision`, `format` and a new `stop()`; `hideEmpties` became `showEmpties`. Server side `Countdown.php` stays, now also registered as `et2-countdown`. `smallpart/js/app.ts` moved from the legacy internals to `alarm`/`onAlarm`/`stop()`. Live-checked in status's video-conference room, and on smallpart's student page by setting short values on its two countdowns: the test timer's alarms fired and its end reached `student_testFinished()`, the not-yet-available countdown submitted the page. |
 | `entry`, `contact-value`, `contact-account`, `contact-template`, `infolog-value`, `tracker-value`, `records-value` | `et2_widget_entry.ts` | No | 2-not-migrated | Full legacy impl; none of these types have webcomponent equivalents. |
 | `grid` | `et2_widget_grid.ts` | No | 2-not-migrated | Full legacy layout-grid impl (~1264 lines); `et2-datagrid` is unrelated (nextmatch row rendering, not the `<grid>` layout widget). |
 | `historylog` | *(deleted, no `.d.ts`)* | Yes (`et2-historylog`) | 1a-generated | Was: real impl (744 lines). Converted to `Et2Historylog` (`Et2Historylog/Et2Historylog.ts`, renders through `Et2Datagrid`) 2026-09-18; legacy file deleted the same day. Bare `<historylog>` (24 live templates) is preprocessor-rewritten unconditionally via `ADD_ET2_PREFIX_LEGACY_REGEXP`. Nothing imports the legacy class by name, so no `.d.ts` was needed. |
-| `hrule` | `et2_widget_hrule.ts` | No | 2-not-migrated | Small real impl, no `et2-hrule` tag. **Conversion in progress 2026-12-10** (separate session, not yet committed): a new `Et2Hrule` webcomponent under `Et2Hrule/`, legacy file deleted in the working tree. |
+| `hrule` | *(deleted, no `.d.ts`)* | Yes (`et2-hrule`) | 1a-generated | Was: small legacy impl. Replaced 2026-12-10 by `Et2Hrule` (`Et2Hrule/Et2Hrule.ts`), a themed line with an optional centred label. Live-checked on the About popup and in smallpart's material editor. |
 | `html` | `legacy-shims/et2_widget_html.d.ts` (generated) | Yes (`et2-html`) | 1a-generated | Was: real impl (dozens of live templates - `mail/display.xet`, `infolog/index.xet`, `tracker/edit.xet`, ...). **Implemented 2026-09-04**: built a real `Et2Html` webcomponent (`Et2Html/Et2Html.ts`) - renders into the light DOM (`createRenderRoot()` returns `this`, same technique as `Et2Image`/`Et2VfsMime`/`Et2Customfields`) so arbitrary provided HTML/CSS inherits normal page styling rather than being shadow-DOM-isolated; replicates legacy's embedded-`<script>` execution (lit's `unsafeHTML()` inserts scripts inertly like plain `innerHTML` - each `<script>` element is recreated after render to force execution, verified by a real test); implements `et2_IDetachedDOM` and a `set_value()` alias for legacy content-array binding. Preprocessor: added `html` to `ADD_ET2_PREFIX_LEGACY_REGEXP` (was never in *any* rewrite list before, unlike `int`/`textbox`/etc. - not a blind spot, just never migrated). Real-consumer sweep found `mail/js/app.ts`'s dead `getMsg()` reaching into the legacy-only `.htmlNode` property (fixed to use `.value`; the method itself has zero real callers anywhere, matching this session's other "already-dead" patterns) - live-verified message-body/list rendering shows no other consumer relies on `.htmlNode`. Live-verified the widget itself works correctly (a real `id="css"` field in tracker rendering server-injected CSS, no console errors beyond the same generic "legacy grid could not handle adding child" warning already seen for other migrated widgets in this session). **Follow-up resolved 2026-09-04**: the flagged caveat turned out to be a real, live-confirmed break, not just a theoretical risk - SmallPart's "Add text" video-overlay feature threw `TypeError: Illegal constructor` (a registered custom element can only be constructed via `document.createElement()`, never legacy `et2_createWidget()`'s bare `new`). Fixed by converting `et2_smallpart_overlay_html(_editor)` to real `customElements.define()`'d webcomponents extending `Et2Html`/`Et2HtmlArea` - see `smallpart` repo commit "Fix HTML overlay editor: convert to real webcomponents" for full detail (also fixed a second bug found along the way: `Et2Widget.destroy()` doesn't reciprocally remove itself from its parent's children array, leaking stale editor references on every save/cancel/delete). Live-verified end-to-end: create → type → save (real server round-trip) → render. |
 | `placeholder-select` | `et2_widget_placeholder.ts` | No | 2-not-migrated | Real impl, no `et2-placeholder-select` tag. |
 | `placeholder-snippet` | `et2_widget_placeholder.ts` | No | 2-not-migrated | Real impl (subclasses `et2_placeholder_select` in the same file), no webcomponent. |
-| `progress` | `et2_widget_progress.ts` | No | 2-not-migrated | Real impl, no `et2-progress` tag. **Conversion in progress 2026-12-10** (separate session, not yet committed): a new `Et2Progress` webcomponent under `Et2Progress/`, legacy file deleted in the working tree. |
+| `progress` | *(deleted, no `.d.ts`)* | Yes (`et2-progress`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Progress` (`Et2Progress/Et2Progress.ts`), built on Shoelace's progress bar: `value` up to `max` (default 100), the label is the tooltip, `href` opens a link. Since the switch to `Et2Nextmatch` a bare `<progress>` in list rows had been rendering as the browser's native bar; tracker and projectmanager's width workarounds for that were dropped, and mail's quota colours now set the new bar's colour property. No track shadow, except in the glassy theme (`--track-shadow`). Live-checked in tracker and InfoLog lists, the mail quota, the long-task dialog and InfoLog's clickable link-portlet bar. |
 | `radio` | `et2_widget_radiobox.ts` | No | 2-not-migrated | Real impl, no `et2-radio` tag. |
 | `radio_ro` | `et2_widget_radiobox.ts` | No | 2-not-migrated | Real impl, no `et2-radio_ro` tag. |
 | `script` | `et2_widget_script.ts` | No | 2-not-migrated | Small real impl (CSP-safe inline-script executor via `new Function()`), no `et2-script` tag. |
@@ -243,17 +243,17 @@ depend on them (i.e. everything marked 1b/1c/2 above) are gone:
 | State | Count (rows) |
 |---|---|
 | 1a — shim | 1 |
-| 1a — generated | 34 |
+| 1a — generated | 38 |
 | 1b — kept for a dependent | 0 |
 | 1c — orphaned legacy | 2 |
-| 2 — not yet migrated | 26 (4 of them, `audio`/`countdown`/`hrule`/`progress`, being converted) |
+| 2 — not yet migrated | 22 |
 | n/a — infrastructure | 5 |
 
 Rows count distinct widget-type groupings, not files (a few files register several types with
 different states, e.g. `et2_widget_html.ts`, `et2_widget_number.ts`, `et2_widget_vfs.ts`).
 
 **Reading the numbers:** roughly a third of catalogued legacy widget types (`radio`, `entry`,
-`grid`, `progress`, `script`, `video`/`audio`, plus the calendar/kanban/
+`grid`, `script`, `video`, plus the calendar/kanban/
 projectmanager app-specific set and all smallpart widgets except the comment) still have **no**
 webcomponent at all. The 1c group is down to
 `box`/`old-box` (kept alive by `old-box`'s auto-repeat, see below) and smallpart's `smallpart-comment`.
@@ -299,14 +299,18 @@ importers (`etemplate2.ts` directly imports `Et2Toolbar`; `home/js/Et2Portlet*.t
 | `et2_extension_customfields.ts` | (base class only since 2026-09-17) | `Et2Customfields` family (`Et2Customfields/*.ts`) |
 | `et2_extension_itempicker_actions.ts` | (helper, no widget) | nothing - removed with `itempicker` |
 | `et2_extension_nextmatch_controller.ts`, `et2_extension_nextmatch_rowProvider.ts`, `et2_dataview*.ts` | (legacy nextmatch internals) | `Et2Datagrid`/`Et2RowProvider`/`Et2NextmatchDataProvider` |
+| `et2_widget_audio.ts` | `audio` | `Et2Audio` (`Et2Audio/Et2Audio.ts`) |
+| `et2_widget_countdown.ts` | `countdown` | `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) |
 | `et2_widget_hbox.ts` | `hbox`, `old-hbox` | `Et2HBox` (`Layout/Et2Box/Et2Box.ts`) |
 | `et2_widget_html.ts` | `html`, `htmlarea_ro` | `Et2Html` (`Et2Html/Et2Html.ts`, new webcomponent) |
 | `et2_widget_htmlarea.ts` | (subclass only, no `et2_register_widget`) | `Et2HtmlArea` (`Et2HtmlArea/Et2HtmlArea.ts`) |
+| `et2_widget_hrule.ts` | `hrule` | `Et2Hrule` (`Et2Hrule/Et2Hrule.ts`) |
 | `et2_widget_iframe.ts` | `iframe` | `Et2Iframe` (`Et2Iframe/Et2Iframe.ts`) |
 | `et2_widget_image.ts` | (type re-exports only) | `Et2Image`, `Et2AppIcon`, `Et2Avatar`, `Et2LAvatar` |
 | `et2_widget_link.ts` | (type re-exports + `et2_link_list` class) | `Et2Link/*` family |
 | `et2_widget_itempicker.ts` | `itempicker` | nothing - removed as unused |
 | `et2_widget_number.ts` | `int`, `integer`, `float`, `old-int`, `int_ro`, `integer_ro`, `float_ro` | `Et2Number`, `Et2NumberReadonly` (`Et2Textbox/Et2Number*.ts`) |
+| `et2_widget_progress.ts` | `progress` | `Et2Progress` (`Et2Progress/Et2Progress.ts`) |
 | `et2_widget_portlet.ts` | `portlet` | `Et2Portlet` (`Et2Portlet/Et2Portlet.ts`) |
 | `et2_widget_selectAccount.ts` | (type re-exports only) | `Et2SelectAccount`, `Et2SelectAccountReadonly` |
 | `et2_widget_selectbox.ts` | (subclass + type re-export) | `Et2Select`, `Et2SelectReadonly` |
