@@ -111,7 +111,10 @@
     "jsdom": {
       "html-encoding-sniffer": "4.0.0"
     },
-    "@11ty/recursive-copy": "^5.0.2"
+    "@11ty/recursive-copy": "^5.0.2",
+    "@lit-labs/virtualizer": {
+      "lit-html": "3.3.0"
+    }
   },
   "engines": {
     "node": ">=14.0.0"

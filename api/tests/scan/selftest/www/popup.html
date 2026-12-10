@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<!-- popup of the scan self-test: big enough to see in the measurement, and hands out an object of its own realm -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>scan self-test popup</title>
+</head>
+<body>
+<script>
+	window.big = new Array(200000).fill(0).map((_, i) => ({i}));
+	window.makeObject = () => ({from: 'popup'});
+</script>
+</body>
+</html>

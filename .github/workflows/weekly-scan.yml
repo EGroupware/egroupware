@@ -1,0 +1,96 @@
+name: Weekly browser leak and error scan
+
+# Every app of a freshly installed EGroupware, in stock Firefox and in Chromium: the generic scenarios (list refresh,
+# filter toggle, scroll, app switch, add and edit popups), each repeated with the browser's memory measured after
+# forced garbage collection, plus every console error, uncaught exception, failed request and PHP error of the
+# same visits. api/tests/scan/ci.sh does the actual work, so a local run is the same as this one; see
+# api/tests/scan/README.md.
+#
+# A failure is a confirmed leak or an error that is neither in api/tests/scan/expected-failures.json nor in
+# api/tests/scan/allowlist.json. The run's summary lists the failures with their numbers.
+
+on:
+  schedule:
+    # Sunday night: nothing else runs, and a week of commits is in
+    - cron: '23 1 * * 0'
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Apps to scan, comma separated (empty for all)
+        default: ''
+      scenarios:
+        description: Scenarios to run, comma separated (empty for all; eg. list refresh, filter toggle, scroll, app switch, popups, week view)
+        default: ''
+
+concurrency:
+  group: weekly-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    # one job per browser, each with its own runner and instance: they must not share CPU while measuring
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [ firefox, chromium ]
+    runs-on: ubuntu-24.04
+    # about an hour per browser measured locally; a confirmation rerun per failing scenario adds to it
+    timeout-minutes: 150
+    env:
+      COMPOSE_PROJECT_NAME: egwscan
+      SCAN_APPS: ${{ inputs.apps }}
+      SCAN_SCENARIOS: ${{ inputs.scenarios }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          path: sources
+
+      # composer install, apps, JS and CSS build, then the instance (db, egroupware, nginx serving the checkout)
+      # and the browser image, with the test user "scan"
+      - name: EGroupware test instance
+        uses: ./sources/.github/actions/egw-instance
+        with:
+          browser: true
+          project: egwscan
+          user: scan
+
+      - name: Seed data
+        run: sources/api/tests/scan/ci.sh seed
+
+      # A failing scan does not fail this step but the Summary step below, so the artifact and the logs are
+      # collected first
+      - name: Scan
+        id: scan
+        continue-on-error: true
+        run: sources/api/tests/scan/ci.sh scan ${{ matrix.browser }}
+
+      - name: Container logs
+        if: always() && steps.scan.outcome != 'success'
+        run: sources/api/tests/scan/ci.sh logs
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scan-${{ matrix.browser }}
+          path: sources/test-results/scan
+          retention-days: 90
+
+      - name: Summary
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # ci.sh already appended the summary to $GITHUB_STEP_SUMMARY: here only the job's verdict
+          if [ -f sources/test-results/scan/${{ matrix.browser }}.md ]; then
+            cat sources/test-results/scan/${{ matrix.browser }}.md
+          fi
+          if [ "${{ steps.scan.outcome }}" != success ]; then
+            echo "::error::The ${{ matrix.browser }} scan found new leaks or errors, see the summary: $RUN_URL"
+            exit 1
+          fi
+
+      - name: Tear down
+        if: always()
+        run: sources/api/tests/scan/ci.sh down || true

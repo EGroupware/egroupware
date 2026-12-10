@@ -1,0 +1,39 @@
+# Test instance driven by doc/docker/ci/instance.sh: layered on top of doc/docker/docker-compose.yml and
+# doc/docker/docker-compose.ci.yml
+#
+# Scopes every container name to the compose project, so stacks of different projects (another test run, another
+# checkout, the developer's own containers) run side by side: docker-compose.ci.yml names its containers egwci-*
+# whatever the project. No port is published on the host, everything is reached by service name inside the
+# project's network.
+
+services:
+  egroupware:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-egroupware
+
+  db:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-egroupware-db
+
+  # serves the checked-out sources, as the egroupware container runs them, with the config instance.sh makes from
+  # doc/docker/nginx.conf for the services of this instance (nginx_config there)
+  nginx:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-nginx
+    ports: !reset []
+    volumes:
+      - ${EGW_CI_ROOT:?set EGW_CI_ROOT}:/var/www:ro
+      - ${EGW_CI_DOCKER_DIR:?set EGW_CI_DOCKER_DIR}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # not run (docker-compose.ci.yml scales them to 0), but named like a development stack's containers
+  push:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-push
+
+  collabora-key:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-collabora-key
+
+  rocketchat:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-rocketchat
+
+  mongo:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-rocketchat-mongo
+
+  watchtower:
+    container_name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-watchtower

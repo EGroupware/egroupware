@@ -1,0 +1,14 @@
+{
+	"_comment": "Per-iteration growth thresholds of the scan's size metrics, by scenario and browser (see pass-rule.mts). Calibration rule: three times the worst growth seen on a known-good build, but never below the floors given here as defaults. On 2026-12-08 every scenario grew by exactly 0 in every size metric in three full Firefox runs and one full Chromium run (Chromium with lit-html of @lit-labs/virtualizer held at 3.3.0), so the floors apply everywhere and there are no per-scenario values. Listeners in Chromium's list refresh grew by 3 per iteration until Et2Nextmatch removed its loading listeners before re-arming them; since then they grow by 0 too, and the listeners floor is 2. Firefox's domKB (attached DOM in bytes, 128 to 144 bytes a node) has a floor of 1.25 KB, about 10 nodes per iteration like Chromium's nodes; on 2026-12-08 addressbook list refresh, filter toggle and app switch grew by at most 1 KB over 20 iterations (0.05 KB per iteration).",
+	"default": {
+		"firefox": {
+			"orphanKB": 16,
+			"domKB": 1.25
+		},
+		"chromium": {
+			"nodes": 10,
+			"listeners": 2
+		}
+	},
+	"scenarios": {}
+}
