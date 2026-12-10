@@ -456,10 +456,31 @@ class TransportSendTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('first-ident', $submitArgs['identityId']);
 	}
 
+	/**
+	 * Notifications and other automatic mails sent via Api\Mailer must not end up in the user's
+	 * Sent folder (SMTP never kept a copy of them either), so by default the Drafts copy JMAP has to
+	 * create before submitting is destroyed instead of moved to Sent.
+	 */
+	public function testSendJmapDestroysTheEmailOnSuccessfulSubmissionByDefault()
+	{
+		$jmap = $this->fakeHttp($this->happyPathResponder());
+		$transport = $this->transport($jmap);
+
+		$this->invokeSendJmap($transport, 'to@example.org',
+			['From' => 'sender@example.org', 'To' => 'to@example.org', 'Subject' => 'x'],
+			"Content-Type: text/plain\r\n\r\nbody");
+
+		$submitCall = $this->findCall($jmap, 'EmailSubmission/set')[1];
+		$this->assertSame('new-email-id', $submitCall['create']['s1']['emailId']);
+		$this->assertSame(['#s1'], $submitCall['onSuccessDestroyEmail'] ?? null);
+		$this->assertArrayNotHasKey('onSuccessUpdateEmail', $submitCall);
+	}
+
 	public function testSendJmapMovesTheEmailFromDraftsToSentAndMarksItSeenOnSuccessfulSubmission()
 	{
 		$jmap = $this->fakeHttp($this->happyPathResponder());
 		$transport = $this->transport($jmap);
+		$transport->setSaveToSent(true);
 
 		$this->invokeSendJmap($transport, 'to@example.org',
 			['From' => 'sender@example.org', 'To' => 'to@example.org', 'Subject' => 'x'],

@@ -59,6 +59,16 @@ class Mailer extends Horde_Mime_Mail
 	public $failedRecipients = array();
 
 	/**
+	 * Keep a copy of the sent mail in the account's Sent folder, if the transport itself has to store it
+	 *
+	 * Only Mail\Jmap\Transport uses it: JMAP has to create the mail in a mailbox before submitting it.
+	 * Classic SMTP never stores a copy, so callers wanting one (eg. mail compose) append it themselves.
+	 *
+	 * @var bool
+	 */
+	protected $saveToSent = false;
+
+	/**
 	 * Header / recipients set via Add(Address|Cc|Bcc|Replyto)
 	 *
 	 * @var Horde_Mail_Rfc822_List
@@ -682,6 +692,20 @@ class Mailer extends Horde_Mime_Mail
 		return preg_replace('/^<[^>]*>:\s*/', '', $reason);
 	}
 
+	/**
+	 * Keep a copy of the sent mail in the Sent folder, if the transport has to store it anyway (JMAP)
+	 *
+	 * Default is false, as with SMTP: notifications or other automatic mails must not end up in the user's Sent folder.
+	 *
+	 * @param bool $saveToSent
+	 * @return $this
+	 */
+	public function saveToSent(bool $saveToSent=true) : self
+	{
+		$this->saveToSent = $saveToSent;
+		return $this;
+	}
+
 	function send($transport=null, $resend=true, $flowed=null, array $opts = array())
 	{
 		unset($resend);	// parameter is not used, but required by function signature
@@ -769,7 +793,13 @@ class Mailer extends Horde_Mime_Mail
 				$this->_body = $body;
 				$flowed = false;
 			}
-			$this->_send($transport ? $transport : $this->account->smtpTransport(), true, $flowed, $opts);	// true: keep Message-ID
+			// Mail\Account caches its transport, so (re)set it for every send
+			$transport = $transport ?: $this->account->smtpTransport();
+			if ($transport instanceof Mail\Jmap\Transport)
+			{
+				$transport->setSaveToSent($this->saveToSent);
+			}
+			$this->_send($transport, true, $flowed, $opts);	// true: keep Message-ID
 		}
 		catch (\Exception $e) {
 			// ticket #125201: a distribution-list send used to abort entirely (nobody got the

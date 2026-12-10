@@ -8311,7 +8311,8 @@ class Mail
 							@set_time_limit(120);
 							$sendOK = true;
 							try {
-								$mailObject->send();
+								// a JMAP transport stores the Sent copy itself, see below
+								$mailObject->saveToSent(!empty($_folder))->send();
 								$message_id = $mailObject->getHeader('Message-ID');
 								// Mail\Jmap\Transport (RFC 8621 EmailSubmission, selected transparently by
 								// Mailer::send() -> Mail\Account::smtpTransport() whenever this account's

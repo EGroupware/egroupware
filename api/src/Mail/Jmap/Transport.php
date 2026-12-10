@@ -23,7 +23,8 @@ use EGroupware\Api\Mail\Imap\Jmap as ImapJmap;
  * stream - send() parses the already-rendered MIME (Api\Mailer/Horde_Mime_Mail flattens
  * everything before calling a transport) back into its plain/html body parts and attachments via
  * Horde_Mime_Part::parseMessage(), uploads each attachment as its own blob, creates the Email in
- * Drafts, then submits it and moves the Drafts copy to Sent on success - the same JMAP mechanics
+ * Drafts, then submits it and either moves the Drafts copy to Sent (setSaveToSent(true)) or
+ * destroys it on success - the same JMAP mechanics
  * mail/src/ApiHandler.php's sendViaJmap() already uses for compose (Identity resolution by From
  * address match, Drafts/Sent-by-role lookup, onSuccessUpdateEmail housekeeping), generalized here
  * to handle multipart bodies/attachments and to work for ANY Api\Mailer caller (notifications,
@@ -33,6 +34,16 @@ class Transport extends \Horde_Mail_Transport
 {
 	protected Mail\Account $account;
 	protected ?Http $jmap = null;
+
+	/**
+	 * Keep the sent message in the Sent folder, or destroy it once it's submitted
+	 *
+	 * JMAP has to create the message in a mailbox before it can submit it, SMTP doesn't keep a
+	 * copy at all - so by default it is destroyed after the submission, as Api\Mailer callers like
+	 * notifications never expect a copy of their mails in the user's Sent folder.
+	 * Api\Mailer::saveToSent() sets this for every send(), as Mail\Account caches this transport.
+	 */
+	protected bool $saveToSent = false;
 
 	public function __construct(Mail\Account $account)
 	{
@@ -136,6 +147,17 @@ class Transport extends \Horde_Mail_Transport
 			}
 		}
 		return $this->jmap;
+	}
+
+	/**
+	 * Keep a copy of the sent message in the Sent folder, default false
+	 *
+	 * @param bool $saveToSent
+	 * @return void
+	 */
+	public function setSaveToSent(bool $saveToSent) : void
+	{
+		$this->saveToSent = $saveToSent;
 	}
 
 	/**
@@ -270,14 +292,14 @@ class Transport extends \Horde_Mail_Transport
 		}
 		$email_id = $email_set['created']['s1']['id'];
 
-		$result = $jmap->emailSubmission->submit($email_id, $identity['id'], null, [
+		$result = $jmap->emailSubmission->submit($email_id, $identity['id'], null, $this->saveToSent ? [
 			"mailboxIds/$drafts_id" => null,
 			"mailboxIds/$sent_id" => true,
 			'keywords/$draft' => null,
 			// a Sent-folder copy is a message the user themselves sent, not new/incoming mail -
 			// mark it read, matching sendViaJmap()'s own convention
 			'keywords/$seen' => true,
-		]);
+		] : null, !$this->saveToSent);
 		if (isset($result['notCreated']))
 		{
 			throw new \Horde_Mail_Exception('EmailSubmission/set failed: '.json_encode($result['notCreated']));

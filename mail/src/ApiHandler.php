@@ -514,7 +514,9 @@ class ApiHandler extends Api\CalDAV\Handler
 			// Api\Mailer caller for this account. An account that predates the wizard's JMAP
 			// submission choice keeps whatever classic SMTP config it was already using - it
 			// being JMAP-native on the IMAP side alone does NOT force JMAP submission here.
-			$mailer->send();
+			// Only JMAP submission keeps a Sent copy (its transport moves the submitted mail there),
+			// there is no Sent-folder append for a classic SMTP send on this path.
+			$mailer->saveToSent()->send();
 		}
 		catch (\Horde_Mail_Exception $e) {
 			throw new \Exception('JMAP send failed: '.$e->getMessage(), 500, $e);
