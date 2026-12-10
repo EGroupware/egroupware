@@ -1,7 +1,7 @@
 /**
  * Playwright config for the mail end-to-end tests
  *
- * Runs inside the playwright container of doc/docker/docker-compose.mail-e2e.yml, started by
+ * Runs inside the browser container of the test instance (doc/docker/ci/docker-compose.browser.yml), started by
  * mail/tests/e2e/ci.sh test, where EGroupware is http://nginx/egroupware/.
  *
  * One project per mail protocol: each logs in as its own test user, whose only mail account

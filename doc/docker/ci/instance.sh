@@ -44,8 +44,8 @@
 # Sourcing: a consumer script with steps of its own sets the variables above (overlays, services), sources this
 # script and calls instance_main "$@": that runs its own step_<name> functions too. Its steps can use egw_compose
 # (docker compose with the instance's files), egw_php (PHP in the checkout in the egroupware container) and the
-# state file's variables. Steps taking arguments are named in INSTANCE_ARG_STEPS. Sourcing sets "set -euo pipefail"
-# and changes the directory to $EGW_CI_DOCKER_DIR.
+# state file's variables. Steps taking arguments are named in INSTANCE_ARG_STEPS, a function instance_logs_extra
+# is called at the end of "logs". Sourcing sets "set -euo pipefail" and changes the directory to $EGW_CI_DOCKER_DIR.
 set -euo pipefail
 
 INSTANCE_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
@@ -367,6 +367,8 @@ step_logs() {
 	"${COMPOSE[@]}" exec -T egroupware sh -c \
 		'f=$(find /var/lib/egroupware -maxdepth 2 -name on-shutdown.log); [ -n "$f" ] && cat $f || echo "none"' || true
 	echo "::endgroup::"
+	# a consumer script's own logs, eg. of a service of its overlay
+	if declare -F instance_logs_extra >/dev/null; then instance_logs_extra; fi
 }
 
 step_down() {
