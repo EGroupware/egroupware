@@ -531,6 +531,11 @@ export class MailCompose
 					filemode_title: '',
 					forcedLink: true,
 				})), true);
+				// With multiple="true" the widget keeps every file it ever uploaded, and its value
+				// is what the next batch reads above. From here on content.attachments owns these
+				// files (deleteAttachment() removes them only there), so empty the widget - or the
+				// next oversized upload would merge all of them again.
+				_event.data.value = {};
 				this.recomputeFilemodeLock();
 				this.addAttachmentPlaceholder();
 				if (names.length)
