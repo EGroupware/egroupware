@@ -196,6 +196,21 @@ describe("MailCompose.uploadFinish() - JMAP mode merges a chunked (Tier-3) uploa
 		return {data: {getValue: () => ({[tempName]: {name: file.name, type: file.type, file}})}};
 	}
 
+	/** Et2File with multiple="true": its value keeps every finished upload until someone empties it. */
+	function fakeUploadWidget()
+	{
+		const widget = {
+			value: {} as Record<string, any>,
+			getValue() { return this.value; },
+			finish(tempName : string, file : File)
+			{
+				this.value[tempName] = {name: file.name, type: file.type, file};
+				return {data: this};
+			},
+		};
+		return widget;
+	}
+
 	it("merges the uploaded file as a forced-link attachment, without ever calling submit()", () =>
 	{
 		const {compose, et2} = createCompose({maxMessageSizeMb: 1});
@@ -244,6 +259,36 @@ describe("MailCompose.uploadFinish() - JMAP mode merges a chunked (Tier-3) uploa
 		assert.lengthOf(egw.messages, 1);
 		assert.include(egw.messages[0].msg, "huge.pdf");
 		assert.include(egw.messages[0].msg, "too large for the mail server to accept as a real attachment");
+	});
+
+	it("merges each chunked upload once, not again with every later oversized upload", () =>
+	{
+		const {compose, et2} = createCompose({maxMessageSizeMb: 1});
+		(et2 as any).getInstanceManager = () => ({submit : () => {}});
+		const widget = fakeUploadWidget();
+		egw.messages.length = 0;
+
+		compose.uploadFinish(widget.finish("tmp1", oneMbFile("first.pdf")), 1, undefined);
+		compose.uploadFinish(widget.finish("tmp2", oneMbFile("second.pdf")), 1, undefined);
+
+		const names = et2.getArrayMgr('content').data.attachments.map((a) => a.name);
+		assert.deepEqual(names, ["first.pdf", "second.pdf"]);
+		assert.deepEqual(widget.value, {}, "the widget must not keep files compose already owns");
+		assert.notInclude(egw.messages[1].msg, "first.pdf", "the warning names only the new file");
+	});
+
+	it("does not bring back a deleted chunked upload with the next oversized upload", () =>
+	{
+		const {compose, et2} = createCompose({maxMessageSizeMb: 1});
+		(et2 as any).getInstanceManager = () => ({submit : () => {}});
+		const widget = fakeUploadWidget();
+
+		compose.uploadFinish(widget.finish("tmp1", oneMbFile("first.pdf")), 1, undefined);
+		compose.deleteAttachment({id: "delete[tmp1]"});
+		compose.uploadFinish(widget.finish("tmp2", oneMbFile("second.pdf")), 1, undefined);
+
+		const names = et2.getArrayMgr('content').data.attachments.map((a) => a.name);
+		assert.deepEqual(names, ["second.pdf"]);
 	});
 
 	it("still runs the classic postback for non-JMAP compose (unaffected default case)", () =>
