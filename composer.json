@@ -58,6 +58,7 @@
 		"allow-plugins": {
 			"composer/installers": true,
 			"oomphinc/composer-installers-extender": true,
+			"php-http/discovery": true,
 			"simplesamlphp/composer-module-installer": false,
 			"simplesamlphp/composer-xmlprovider-installer": false
 		}
