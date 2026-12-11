@@ -15,10 +15,9 @@ require_once realpath(__DIR__.'/../../api/tests/AppTest.php');
 /**
  * filemanager_ui::get_rows() relies on Vfs::find()'s 'need_mime' option to attach a
  * per-row 'mime' field (server-side, extension-derived via sqlfs' stored fs_mime column -
- * see Vfs::mime_content_type()), and forwards $query['col_filter']['mime'] straight into
- * Vfs::find()'s 'mime' option, which supports three distinct matching modes (Vfs::_check_add()):
- * exact match, a leading-'/'-delimited perl regex, or a bare main-type ('image', no subtype)
- * prefix match. This test builds a small fixture directory with one file per mime type and
+ * see Vfs::mime_content_type()). The only col_filter['mime'] it accepts is the gallery's
+ * fixed token filemanager_ui::MEDIA_MIME_FILTER, which it turns into its own regular
+ * expression; any other value is ignored. This test builds a small fixture directory with one file per mime type and
  * exercises get_rows() against it directly, plus the collabora-editor-link hook's
  * no-app-enabled fallback (the only branch of that hook testable without a real Collabora
  * server - see filemanager_hooks::getEditorLink()).
@@ -39,7 +38,13 @@ class FilemanagerMimeTypeTest extends \EGroupware\Api\AppTest
 		'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		'jpg'  => 'image/jpeg',
 		'png'  => 'image/png',
+		'tif'  => 'image/tiff',
+		'mp4'  => 'video/mp4',
+		'mp3'  => 'audio/mpeg',
 	);
+
+	/** fixture files the gallery can show */
+	private const MEDIA = array('file.jpg', 'file.png', 'file.mp4', 'file.mp3');
 
 	protected function setUp(): void
 	{
@@ -120,65 +125,39 @@ class FilemanagerMimeTypeTest extends \EGroupware\Api\AppTest
 	}
 
 	/**
-	 * Pass criteria: an exact col_filter['mime'] match returns only the one file with that
-	 * exact mime type - not files that merely share the main type (eg. other image/* files).
+	 * Pass criteria: the gallery's token lists only the media it can show - images except
+	 * TIFF, browser-playable video and audio - and no directories or other files.
 	 */
-	public function testColFilterMimeExactMatch()
+	public function testMediaMimeFilterListsOnlyMedia()
 	{
 		$ui = new filemanager_ui();
-		$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => 'image/jpeg')));
+		$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => filemanager_ui::MEDIA_MIME_FILTER)));
 		$rows = array();
 		$ui->get_rows($query, $rows);
 		$by_name = $this->rowsByName($rows);
 
-		$this->assertArrayHasKey('file.jpg', $by_name, 'exact-mime filter must include the matching file');
-		$this->assertArrayNotHasKey('file.png', $by_name, 'exact-mime filter must exclude a different exact mime type');
-		$this->assertArrayNotHasKey('file.txt', $by_name, 'exact-mime filter must exclude an unrelated mime type');
+		$this->assertEqualsCanonicalizing(self::MEDIA, array_keys($by_name),
+			'the media filter must list exactly the media files, without TIFF, other files or directories');
 	}
 
 	/**
-	 * Pass criteria: a bare main-type filter (no subtype, eg. 'image') matches every fixture
-	 * file whose mime starts with 'image/', and excludes every non-image fixture file -
-	 * proving Vfs::find()'s "no subtype --> check only the main type" branch is reachable
-	 * through filemanager's col_filter['mime'] passthrough.
+	 * Pass criteria: any col_filter['mime'] other than the gallery's token - an exact mime type,
+	 * a main type or a regular expression - is ignored, so the whole directory is listed.
 	 */
-	public function testColFilterMimeMainTypePrefix()
+	public function testOtherMimeFilterValuesAreIgnored()
 	{
 		$ui = new filemanager_ui();
-		$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => 'image')));
-		$rows = array();
-		$ui->get_rows($query, $rows);
-		$by_name = $this->rowsByName($rows);
-
-		$this->assertArrayHasKey('file.jpg', $by_name, "main-type filter 'image' must include file.jpg");
-		$this->assertArrayHasKey('file.png', $by_name, "main-type filter 'image' must include file.png");
-		foreach (array('file.txt', 'file.pdf', 'file.docx') as $non_image)
+		foreach (array('image/jpeg', 'image', '/^application\/pdf$/') as $mime)
 		{
-			$this->assertArrayNotHasKey($non_image, $by_name, "main-type filter 'image' must exclude $non_image");
-		}
-	}
+			$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => $mime)));
+			$rows = array();
+			$ui->get_rows($query, $rows);
+			$by_name = $this->rowsByName($rows);
 
-	/**
-	 * Pass criteria: a regular-expression col_filter['mime'] (leading '/', per Vfs::_check_add())
-	 * matches across otherwise-unrelated main types, proving the regex branch (distinct from
-	 * the exact-match and bare-main-type branches above) is reachable the same way.
-	 */
-	public function testColFilterMimeRegex()
-	{
-		$ui = new filemanager_ui();
-		$query = $this->baseQuery(array('col_filter' => array(
-			'dir'  => $this->dir,
-			'mime' => '/^(application\/pdf|image\/png)$/',
-		)));
-		$rows = array();
-		$ui->get_rows($query, $rows);
-		$by_name = $this->rowsByName($rows);
-
-		$this->assertArrayHasKey('file.pdf', $by_name, 'regex filter must include file.pdf');
-		$this->assertArrayHasKey('file.png', $by_name, 'regex filter must include file.png');
-		foreach (array('file.txt', 'file.docx', 'file.jpg') as $excluded)
-		{
-			$this->assertArrayNotHasKey($excluded, $by_name, "regex filter must exclude $excluded");
+			foreach (array_merge(array_map(fn($ext) => 'file.'.$ext, array_keys(self::FIXTURES)), array('subdir')) as $name)
+			{
+				$this->assertArrayHasKey($name, $by_name, "mime filter '$mime' must be ignored, so $name is listed");
+			}
 		}
 	}
 
@@ -193,7 +172,7 @@ class FilemanagerMimeTypeTest extends \EGroupware\Api\AppTest
 	public function testMimeFilterNotPersistedToSession()
 	{
 		$ui = new filemanager_ui();
-		$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => 'image/jpeg')));
+		$query = $this->baseQuery(array('col_filter' => array('dir' => $this->dir, 'mime' => filemanager_ui::MEDIA_MIME_FILTER)));
 		$rows = array();
 		$ui->get_rows($query, $rows);
 

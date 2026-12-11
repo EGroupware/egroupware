@@ -47,6 +47,21 @@ class filemanager_ui
 	const LIST_TEMPLATE = 'filemanager.index';
 
 	/**
+	 * col_filter[mime] value the gallery sets while it is open, to list only the media it can show
+	 */
+	const MEDIA_MIME_FILTER = 'media';
+
+	/**
+	 * Mime types the gallery can show: browser-playable video, images except TIFF, XCF and PDF, and audio
+	 */
+	const MEDIA_MIME_REGEX = '/^(video\/(mp4|ogg|webm)|image\/(?!tif|x-xcf|pdf)|audio\/)/i';
+
+	/**
+	 * Filters sent by the client that no widget of the list validates
+	 */
+	const EXTRA_ATTRIBUTES = ['col_filter[dir]', 'col_filter[mime]'];
+
+	/**
 	 * Constructor
 	 *
 	 */
@@ -362,7 +377,6 @@ class filemanager_ui
 					'parent_id'    => 'dir',
 					'is_parent'    => 'is_dir',
 					'favorites'    => true,
-					'extra_attributes' => ['col_filter[dir]'],
 				);
 				$content['nm']['path'] = static::get_home_dir();
 			}
@@ -633,6 +647,8 @@ class filemanager_ui
 		}
 		// propagate nm[path] as nm[col_filter][dir]
 		$content['nm']['col_filter']['dir'] = $content['nm']['path'];
+		// set on every load, so a list restored from the session or a share gets them too
+		$content['nm']['extra_attributes'] = self::EXTRA_ATTRIBUTES;
 
 		$tpl->exec('filemanager.filemanager_ui.index',$content,$sel_options,$readonlys,array('nm' => $content['nm']));
 	}
@@ -1209,9 +1225,10 @@ class filemanager_ui
 			'hidden' => $filter == 3,
 			'follow' => $filter == 5,
 		);
-		if($query['col_filter']['mime'])
+		// only the gallery's fixed token, never a mime-type or expression from the client
+		if(($query['col_filter']['mime'] ?? null) === self::MEDIA_MIME_FILTER)
 		{
-			$vfs_options['mime'] = $query['col_filter']['mime'];
+			$vfs_options['mime'] = self::MEDIA_MIME_REGEX;
 		}
 		if($namefilter)
 		{

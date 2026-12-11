@@ -38,6 +38,10 @@ export const MIME_REGEX = (navigator.userAgent.match(/(MSIE|Trident)/)) ?
 				   new RegExp(/(video\/mp4)|(image\/:*(?!tif|x-xcf|pdf))|(audio\/:*)/, 'i') :
 				   new RegExp(/(video\/(mp4|ogg|webm))|(image\/:*(?!tif|x-xcf|pdf))|(audio\/:*)/, 'i');
 
+// Value of a nextmatch's col_filter[mime] that limits the list to the media the gallery can show.
+// It is a fixed token: the app turns it into its own mime-type check, the client never sends a regular expression.
+export const MEDIA_MIME_FILTER = 'media';
+
 const MIME_AUDIO_REGEX = new RegExp(/(audio\/:*)/, 'i');
 // open office document mime type currently supported by webodf editor
 const MIME_ODF_REGEX = new RegExp(/application\/vnd\.oasis\.opendocument\.text/);
@@ -543,7 +547,7 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 				// one is loaded first.
 				window.setTimeout(function()
 				{
-					nm.applyFilters({col_filter: {mime: '/' + MIME_REGEX.source + '/'}});
+					nm.applyFilters({col_filter: {mime: MEDIA_MIME_FILTER}});
 				}, 1);
 			}
 			else
@@ -705,8 +709,7 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 				this._gallery.setActiveIndicator(index);
 			}
 
-			// positions
-			this._gallery.positions[index] = active ? 0 : (index > this._gallery.index ? this._gallery.slideWidth : -this._gallery.slideWidth);
+			// positions, set again for every slide by initSlides() below
 			this._gallery.positions.splice(new_index, 1);
 
 			// elements - removing will allow to re-do the slide
@@ -718,6 +721,10 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 
 			// Remove the one we just added
 			this._gallery.num -= 1;
+
+			// Place every slide for its index again: the moved slide is still placed for the index
+			// add() gave it, so without this it shows one slide width off screen when it is reached
+			this._gallery.initSlides(true);
 		};
 
 		/**

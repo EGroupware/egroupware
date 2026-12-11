@@ -47,7 +47,8 @@ class filemanager_favorite_portlet extends home_favorite_portlet
 			'parent_id'      => 'dir',
 			'is_parent'      => 'mime',
 			'is_parent_value'=> Vfs::DIR_MIME_TYPE,
-			'placeholder_actions' => array('mkdir','file_drop_mail','file_drop_move','file_drop_copy','file_drop_symlink')
+			'placeholder_actions' => array('mkdir','file_drop_mail','file_drop_move','file_drop_copy','file_drop_symlink'),
+			'extra_attributes' => filemanager_ui::EXTRA_ATTRIBUTES,
 		);
 	}
 
