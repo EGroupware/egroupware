@@ -67,20 +67,53 @@ class Request
 		{
 			$className = $matches[3];
 		}
-		// check $className belongs to $appName
-		if (str_starts_with($className, '\\EGroupware\\')) $className = substr($className, 1);  // remove leading \EGroupware
-		$classApp = str_starts_with($className, 'EGroupware\\') ? explode('\\', $className)[1] :
-			// handle special case of $appName containing '_' like 'news_admin'
-			(str_starts_with($className, $appName.'_') ? $appName : explode('_', $className)[0]);
-
-		if (strcasecmp($appName, $classApp) &&  // compare case-insensitive, as classnames are case-insensitive
-			$appName !== 'admin' && // allow admin app, which anyway is the highest privilege (used a lot in Admin app)
-			strtolower($classApp) !== 'api' &&  // api is implicit allowed for everyone
-			// check of old not autoloadable classes e.g. phpbrain.uikb.$method
-			!file_exists($path=EGW_INCLUDE_ROOT.'/'.$appName.'/inc/class.'.$classApp.'.inc.php'))
+		if ($appName !== 'admin' && // allow admin app, which anyway is the highest privilege (used a lot in Admin app)
+			!self::classBelongsToApp($className, $appName))
 		{
 			throw new \InvalidArgumentException("Class '$className' does NOT belong to application '$appName'!", 997);
 		}
+	}
+
+	/**
+	 * Does a class (namespaced, or legacy app_class underscore style) belong to a given application?
+	 *
+	 * A class belongs to an app if its own app-part matches $appName, if it's a shared/core api
+	 * class (reachable by every app), or if it's an old not-autoloadable class only reachable via
+	 * CreateObject() (eg. phpbrain.uikb.$method).
+	 *
+	 * @param string $className
+	 * @param string $appName
+	 * @return bool
+	 */
+	public static function classBelongsToApp(string $className, string $appName) : bool
+	{
+		$classApp = self::appOf($className, $appName);
+
+		return !strcasecmp($appName, $classApp) ||  // compare case-insensitive, as classnames are case-insensitive
+			$classApp === 'api' ||  // api is implicit allowed for everyone
+			// check of old not autoloadable classes e.g. phpbrain.uikb.$method
+			file_exists(EGW_INCLUDE_ROOT.'/'.$appName.'/inc/class.'.$classApp.'.inc.php');
+	}
+
+	/**
+	 * Resolve the application a (namespaced, or legacy app_class underscore style) class belongs to
+	 *
+	 * Pure name resolution only - no "api/admin is exempt" or similar policy, see classBelongsToApp()
+	 * for that. Callers that must not let a shared/core class past an app-match check (eg. a get_rows
+	 * callback, which runs with full read/write access to whatever it's handed) should compare this
+	 * method's result directly instead of going through classBelongsToApp().
+	 *
+	 * @param string $className
+	 * @param ?string $contextApp app name, only used to disambiguate a legacy 'app_class' name whose
+	 *	own app itself contains an underscore (eg. 'news_admin_bo' belongs to 'news_admin', not 'news')
+	 * @return string lower-case app name
+	 */
+	public static function appOf(string $className, ?string $contextApp=null) : string
+	{
+		if (str_starts_with($className, '\\EGroupware\\')) $className = substr($className, 1);  // remove leading \EGroupware
+		if (str_starts_with($className, 'EGroupware\\')) return strtolower(explode('\\', $className)[1]);
+		if ($contextApp !== null && str_starts_with($className, $contextApp.'_')) return strtolower($contextApp);
+		return strtolower(explode('_', $className)[0]);
 	}
 
 	/**

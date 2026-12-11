@@ -897,6 +897,24 @@ class Nextmatch extends Etemplate\Widget
 	{
 		if (is_null($method)) $method = $value['get_rows'];
 
+		// a get_rows callback must belong to the same application as the widget's own row-template
+		// (never taken from, or exempted because of, client-writable content) - unless the viewing
+		// user actually has admin rights on an admin-app template, which legitimately lists other
+		// apps' data. HistoryLog is exempt: it resolves its own get_rows server-side (see its own
+		// beforeSendToClient()), never from merged favorite/preference/toolbar state.
+		if (is_null($obj) && is_string($method) && $method !== '' && $widget !== null &&
+			!empty($widget->attrs['template']) && get_class($widget) !== __NAMESPACE__.'\\HistoryLog')
+		{
+			[$templateApp] = explode('.', $widget->attrs['template']);
+			$candidateApp = self::getRowsApp($method, $templateApp);
+			if (strcasecmp($candidateApp, $templateApp) &&
+				!($templateApp === 'admin' && !empty($GLOBALS['egw_info']['user']['apps']['admin'])))
+			{
+				error_log(__METHOD__."(get_rows='$method'): belongs to app '$candidateApp', not the template's own '$templateApp' - refused");
+				return false;
+			}
+		}
+
 		if (is_null($obj))
 		{
 			// allow static callbacks
@@ -1041,6 +1059,39 @@ class Nextmatch extends Etemplate\Widget
 
 		//error_log($value['get_rows'].'() returning '.array2string($total).', method = '.array2string($method).', value = '.array2string($value));
 		return $total;
+	}
+
+	/**
+	 * Resolve the application a get_rows callback belongs to
+	 *
+	 * Understands the same two conventions call_get_rows() itself dispatches: the legacy
+	 * 'app.class.method' form (whose own app is its explicit first segment, UNLESS that segment is
+	 * empty and the remainder is itself namespace-qualified - eg. an empty leading app segment
+	 * smuggling a fully-namespaced class straight through to call_get_rows()'s own `new $class()`),
+	 * and 'EGroupware\App\Class::method' / 'app_class::method'. Deliberately uses
+	 * Api\Json\Request::appOf() rather than classBelongsToApp(): the latter's "api is implicit
+	 * allowed for everyone" policy is fine for a menuaction a user explicitly chose to run, but not
+	 * here - get_rows runs with full read/write access to whatever $query/$rows/$readonlys it's
+	 * handed, so even a shared api/* class must still belong to the template's own application.
+	 *
+	 * @param string $get_rows
+	 * @param string $contextApp app name, only used to disambiguate a legacy 'app_class' convention
+	 *	whose own app name contains an underscore (eg. 'news_admin_bo' belongs to 'news_admin')
+	 * @return string lower-case app name
+	 */
+	protected static function getRowsApp(string $get_rows, string $contextApp) : string
+	{
+		if (strpos($get_rows, '::') !== false)
+		{
+			[$class] = explode('::', $get_rows, 2);
+			return Api\Json\Request::appOf($class, $contextApp);
+		}
+		$parts = explode('.', $get_rows);
+		array_pop($parts);	// drop the trailing method name
+		$app = $parts[0] ?? '';
+		$class = implode('.', array_slice($parts, 1));
+
+		return $app !== '' && !str_contains($class, '\\') ? strtolower($app) : Api\Json\Request::appOf($class, $contextApp);
 	}
 
 	/**
