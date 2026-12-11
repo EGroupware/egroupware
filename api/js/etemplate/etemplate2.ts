@@ -193,6 +193,11 @@ export class etemplate2
 	private _etemplate_exec_id : string;
 
 	/**
+	 * Listener for window "resize" that calls resize(), added by load(), removed by clear()
+	 */
+	private _windowResizeHandler : ((e : Event) => void) | null = null;
+
+	/**
 	 * The server wants a skeleton (stand-in) shown while this form loads, see Etemplate::$skeleton
 	 */
 	public skeleton = false;
@@ -272,7 +277,7 @@ export class etemplate2
 	/**
 	 * Calls the resize event of all widgets
 	 *
-	 * @param {jQuery.event} e
+	 * @param {Event} e
 	 */
 	public resize(e)
 	{
@@ -306,7 +311,7 @@ export class etemplate2
 				}
 				if(self._widgetContainer)
 				{
-					const appHeader = jQuery('#divAppboxHeader');
+					const appHeader = <HTMLElement>document.getElementById('divAppboxHeader');
 
 					// Calculate the excess height: the space the dialog may use, less what it
 					// wants.  A popup's container is pinned to the window and scrolls inside
@@ -325,14 +330,14 @@ export class etemplate2
 					}
 
 					// Recalculate excess height if the appheader is shown
-					if(appHeader.length > 0 && appHeader.is(':visible'))
+					if((<any>appHeader)?.checkVisibility())
 					{
-						excess_height -= appHeader.outerHeight() - 9;
+						excess_height -= appHeader.offsetHeight - 9;
 					}
 
 					// If we're visible, call the "resize" event of all functions which implement the
 					// "IResizeable" interface
-					if(jQuery(self.DOMContainer).is(":visible"))
+					if((<any>self.DOMContainer).checkVisibility())
 					{
 						self._widgetContainer.iterateOver(function(_widget)
 						{
@@ -398,10 +403,11 @@ export class etemplate2
 		// Clear any messages if this is a popup
 		document.body.querySelectorAll(".isPopup sl-alert").forEach(m => m.hide());
 
-		// Remove any handlers on window (resize)
-		if(this.uniqueId)
+		// Remove the window resize handler
+		if(this._windowResizeHandler)
 		{
-			jQuery(window).off("." + this.uniqueId);
+			window.removeEventListener("resize", this._windowResizeHandler);
+			this._windowResizeHandler = null;
 		}
 
 		// call our destroy_session handler, if it is not already unbind, and unbind it after
@@ -547,12 +553,12 @@ export class etemplate2
 		}
 		if(this._etemplate_exec_id)
 		{
-			this.destroy_session = jQuery.proxy(function(ev)
+			this.destroy_session = (ev) =>
 			{
 				// need to use async === "keepalive" to run via beforeunload
 				egw.json("EGroupware\\Api\\Etemplate::ajax_destroy_session",
 					[this._etemplate_exec_id], null, null, "keepalive").sendRequest();
-			}, this);
+			};
 
 			window.addEventListener("pagehide", this.destroy_session);
 		}
@@ -848,11 +854,13 @@ export class etemplate2
 				}
 				etemplate2._byTemplate[_name].push(this);
 
-				// Connect to the window resize event
-				jQuery(window).on("resize." + this.uniqueId, this, function(e)
+				// Connect to the window resize event, replacing the handler of an earlier load()
+				if(this._windowResizeHandler)
 				{
-					e.data.resize(e);
-				});
+					window.removeEventListener("resize", this._windowResizeHandler);
+				}
+				this._windowResizeHandler = (e : Event) => this.resize(e);
+				window.addEventListener("resize", this._windowResizeHandler);
 
 				if(egw.debug_level() >= 3 && console.groupEnd)
 				{
@@ -959,21 +967,21 @@ export class etemplate2
 
 	public focusOnFirstInput()
 	{
-		const $input = jQuery('input:visible,et2-textbox:visible,et2-select-email:visible', this.DOMContainer)
+		const input = <HTMLInputElement | undefined>Array.from(
+			<NodeListOf<HTMLElement>>this.DOMContainer.querySelectorAll('input,et2-textbox,et2-select-email')
+		).find(element =>
+			(<any>element).checkVisibility() &&
 			// Date fields open the calendar popup on focus
-			.not('.et2_date')
-			.filter(function()
-			{
-				// Skip inputs that are out of tab ordering
-				const $this = jQuery(this);
-				return !$this.attr('tabindex') || parseInt($this.attr('tabIndex')) >= 0;
-			}).first();
+			!element.classList.contains('et2_date') &&
+			// Skip inputs that are out of tab ordering
+			(!element.getAttribute('tabindex') || parseInt(element.getAttribute('tabindex')) >= 0)
+		);
 
 		// mobile device, focus only if the field is empty (usually means new entry)
 		// should focus always for non-mobile one
-		if(egwIsMobile() && $input.val() == "" || !egwIsMobile())
+		if(input && (egwIsMobile() && input.value == "" || !egwIsMobile()))
 		{
-			$input.focus();
+			input.focus();
 		}
 	}
 
@@ -1027,7 +1035,7 @@ export class etemplate2
 		// and since there's no other way to switch the autocomplete of, we should switch the
 		// form autocomplete off (e.g. compose dialog, attachment password field)
 		if(navigator.userAgent.match(/safari/i) && !navigator.userAgent.match(/chrome/i)
-			&& jQuery('input[type="password"]').length > 0)
+			&& document.querySelector('input[type="password"]'))
 		{
 			return;
 		}
@@ -1047,11 +1055,12 @@ export class etemplate2
 			// Safari shows same warning, thought Chrome userAgent also includes Safari
 			if(navigator.userAgent.match(/(firefox|safari|iceweasel)/i) && !navigator.userAgent.match(/chrome/i))
 			{
-				jQuery(form).attr({action: egw.webserverUrl + '/api/templates/default/empty.html', method: 'post'});
+				form.setAttribute('action', egw.webserverUrl + '/api/templates/default/empty.html');
+				form.setAttribute('method', 'post');
 			}
-			// need to trigger submit because submit() would not trigger onsubmit event
+			// need to dispatch submit because submit() would not trigger onsubmit event
 			// since the submit does not get fired directly via user interaction.
-			jQuery(form).trigger('submit');
+			form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
 		}
 	}
 
@@ -1088,7 +1097,7 @@ export class etemplate2
 					const children = indexes[1].split('][');
 					if(children.length)
 					{
-						indexes = jQuery.merge([indexes[0]], children);
+						indexes = [indexes[0], ...children];
 					}
 				}
 				let idx = '';
@@ -1102,7 +1111,7 @@ export class etemplate2
 					target = target[idx];
 				}
 			}
-			else if(typeof values.button == 'undefined' || jQuery.isEmptyObject(values.button))
+			else if(typeof values.button == 'undefined' || Object.keys(values.button ?? {}).length === 0)
 			{
 				delete values.button;
 				values[button.id] = true;
@@ -1333,24 +1342,28 @@ export class etemplate2
 			// unbind our session-destroy handler, as we are submitting
 			this.unbind_unload();
 
-			const form = jQuery("<form id='form' action='" + egw().webserverUrl +
-				"/index.php?menuaction=" + this._widgetContainer.egw().getAppName() + ".EGroupware\\Api\\Etemplate.process_exec&cd=popup' method='POST'>");
+			const form = document.createElement("form");
+			form.id = 'form';
+			form.setAttribute('action', egw().webserverUrl + "/index.php?menuaction=" +
+				this._widgetContainer.egw().getAppName() + ".EGroupware\\Api\\Etemplate.process_exec&cd=popup");
+			form.setAttribute('method', 'POST');
 
-			const etemplate_id = jQuery(document.createElement("input"))
-				.attr("name", 'etemplate_exec_id')
-				.attr("type", 'hidden')
-				.val(this._etemplate_exec_id)
-				.appendTo(form);
+			const etemplate_id = document.createElement("input");
+			etemplate_id.type = "hidden";
+			etemplate_id.name = 'etemplate_exec_id';
+			etemplate_id.value = this._etemplate_exec_id;
+			form.append(etemplate_id);
 
 			const input = document.createElement("input");
 			input.type = "hidden";
 			input.name = 'value';
 			input.value = egw().jsonEncode(values);
 			form.append(input);
-			form.appendTo(jQuery('body')).submit();
+			document.body.append(form);
+			form.requestSubmit();
 
 			// bind unload handler again (can NOT do it direct, as this would be quick enough to be still triggered!)
-			window.setTimeout(jQuery.proxy(this.bind_unload, this), 100);
+			window.setTimeout(() => this.bind_unload(), 100);
 		}
 	}
 
@@ -1388,7 +1401,7 @@ export class etemplate2
 				const children = indexes[1].split('][');
 				if(children.length)
 				{
-					indexes = jQuery.merge([indexes[0]], children);
+					indexes = [indexes[0], ...children];
 				}
 				path = path.concat(indexes);
 				// Take the last one as the ID
@@ -1438,14 +1451,23 @@ export class etemplate2
 				// Merge, if possible (link widget)
 				if(typeof _target[id] == 'object' && typeof value == 'object')
 				{
-					_target[id] = jQuery.extend({}, _target[id], value);
+					// value's undefined properties do not overwrite those already there
+					const merged = {..._target[id]};
+					for(const key in value)
+					{
+						if(value[key] !== undefined)
+						{
+							merged[key] = value[key];
+						}
+					}
+					_target[id] = merged;
 				}
 				else
 				{
 					_target[id] = value;
 				}
 			}
-			else if(jQuery.isEmptyObject(_target))
+			else if(Object.keys(_target ?? {}).length === 0)
 			{
 				// Avoid sending back empty sub-arrays
 				_target = result;
@@ -1545,7 +1567,7 @@ export class etemplate2
 		const deferred = [];
 
 		// Skip hidden etemplates
-		if(jQuery(this._DOMContainer).filter(':visible').length === 0)
+		if(!(<any>this._DOMContainer).checkVisibility())
 		{
 			return [];
 		}
@@ -1560,7 +1582,7 @@ export class etemplate2
 			}
 
 			// Skip hidden widgets
-			if(jQuery(_widget.getDOMNode()).filter(':visible').length === 0)
+			if(!((<any>_widget.getDOMNode())?.checkVisibility() ?? false))
 			{
 				return;
 			}
