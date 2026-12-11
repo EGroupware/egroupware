@@ -1,6 +1,6 @@
 # Legacy Widget → Webcomponent Migration Status
 
-Generated 2026-09-02, last checked against the code 2026-12-10, after the small-widget conversion. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
+Generated 2026-09-02, last checked against the code 2026-12-11, after the gantt conversion. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
 (under `api/js/etemplate/` and the app-specific `*/js/et2_widget_*.ts` files), matched against
 the current set of Lit-based `Et2*` webcomponents (`api/js/etemplate/Et2*/`, registered as
 `et2-*` custom elements).
@@ -106,7 +106,6 @@ verified against bare tag names.
 | `—` (type aliases, no `et2_register_widget` call) | `legacy-shims/et2_widget_taglist.d.ts` (generated) | Yes (`et2-select`, `et2-select-account`, `et2-email-tag`, `et2-category-tag`, `et2-thumbnail-tag`, `et2-select-state`) | 1a-generated | Was: 6 pure `@deprecated` type re-exports (account/email/category/thumbnail/state taglist variants). |
 | `—` (no `et2_register_widget` call) | `legacy-shims/et2_widget_template.d.ts` (generated) | Yes (`et2-template`) | 1a-generated | Was: `class et2_template extends Et2Template {}`, empty body. |
 | `—` | `et2_widget_description.ts` | n/a | n/a-infrastructure | No `et2_register_widget` call. 441-line real impl. Its former subclasses (`vfs-size`/`vfs-mode` in `et2_widget_vfs.ts`) are gone; the only importer left is `kanban/js/EditBoard.ts`, which creates a `'description'` widget with `et2_createWidget()` and types it as `et2_description`. The `et2-description` webcomponent is an unrelated, separate Lit implementation. |
-| `—` | `et2_widget_dynheight.ts` | n/a | n/a-infrastructure | jQuery resize-helper utility, no `et2_register_widget` call. Still used by `projectmanager/js/et2_widget_gantt.ts`. |
 
 ### Nextmatch / customfields family
 
@@ -190,9 +189,10 @@ converting these three templates' repeat groups to use `<grid>` (or equivalent) 
 
 ## App-specific widgets
 
-Apps do define their own webcomponents next to their legacy widgets (as of 2026-12-10: 12 in
-`smallpart/js`, 5 `et2-portlet-*` in `home/js`, 3 in `calendar/js`; none in `kanban` or
-`projectmanager`), but only one of them replaces a legacy type below: `et2-smallpart-comment`.
+Apps do define their own webcomponents next to their legacy widgets (as of 2026-12-11: 12 in
+`smallpart/js`, 5 `et2-portlet-*` in `home/js`, 3 in `calendar/js`, 1 in `projectmanager/js`;
+none in `kanban`), and two of them replace a legacy type below: `et2-smallpart-comment` and
+`projectmanager-gantt`.
 For the rest, neither an app webcomponent nor a shared `Et2*` one has absorbed the type.
 
 | Widget type(s) | File(s) | Webcomponent exists? | State | Notes / evidence |
@@ -204,7 +204,7 @@ For the rest, neither an app webcomponent nor a shared `Et2*` one has absorbed t
 | `calendar-timegrid` | `calendar/js/et2_widget_timegrid.ts` | No | 2-not-migrated | No matching tag. |
 | `kanban-board` | `kanban/js/et2_widget_kanban_board.ts` | No | 2-not-migrated | No matching tag. |
 | `kanban-card` | `kanban/js/et2_widget_kanban_card.ts` | No | 2-not-migrated | No matching tag. |
-| `gantt`, `projectmanager-gantt` | `projectmanager/js/et2_widget_gantt.ts` | No | 2-not-migrated | No matching tag. |
+| `gantt`, `projectmanager-gantt` | *(deleted, no `.d.ts`)* | Yes (`projectmanager-gantt`, `projectmanager/js/Et2Gantt/Et2Gantt.ts`) | 1a-generated | Was: legacy impl wrapping `dhtmlx-gantt` 6.3.7 with jQuery. Replaced 2026-12-11 by `Et2Gantt` (projectmanager 38a9a1e, stylite ade4660); the chart still renders in light DOM through the library's global `gantt` object. `gantt.xet` is the only template and uses the new tag; bare `gantt` is gone. |
 | `smallpart-cl-measurement-L` | `smallpart/js/et2_widget_cl_measurement_L.ts` | No | 2-not-migrated | No matching tag. |
 | `smallpart-color-radiobox` | `smallpart/js/et2_widget_color_radiobox.ts` | No | 2-not-migrated | No matching tag. |
 | `smallpart-comment` | `smallpart/js/et2_widget_comment.ts` | Yes (`et2-smallpart-comment`, `smallpart/js/SmallPartComment.ts`) | 1c-orphaned | The legacy file still registers `smallpart-comment`, but no live template uses that tag (`student.index.xet`/`comment.rows.xet` use `et2-smallpart-comment`) and no code creates it or imports the class. |

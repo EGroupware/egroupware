@@ -11,7 +11,7 @@ fix opportunistically whenever you're already touching a listed function, don't 
 unrelated files. See `doc/ai/projects/jsapi-modernization.md` for the jQuery-removal swap table and
 why removal in `api/js/etemplate`/`api/js/jsapi` was deliberately postponed there.
 
-Tier 1 below (`api`, `calendar`, `smallpart`, `kanban`, `projectmanager`'s gantt widget) is also the
+Tier 1 below (`api`, `calendar`, `smallpart`, `kanban`) is also the
 precondition blocking `doc/ai/projects/remove-unsafe-eval-jquery.md`'s Phase 2 (real Trusted Types
 enforcement, to retire `script-src`'s `'unsafe-eval'`) - jQuery is loaded on every page today
 specifically because this Tier still depends on it synchronously, and that's what forces a
@@ -31,13 +31,13 @@ not a mechanical find/replace.
 
 | App | Repo | Files | What |
 |---|---|---|---|
-| **api** | main | 23 | Legacy et2 widgets `et2_core_*` (7 files) and `et2_widget_*` (8) - replaced by web components, not converted in place. Surviving code: `Expose/ExposeMixin.ts` (jQuery `swipe` plugin), `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid and projectmanager gantt widgets call it, so it goes with them instead of being rewritten), `egw_global.js`'s re-export of `window.jQuery`, `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML - it goes when jQuery does), and `src/Html.php`. Only comments mention it in `historylog.rows.xet`, `src/Json/Msg.php`, `egw_open.ts` and `egw_json.ts`'s disabled generation-time blocks. |
+| **api** | main | 20 | Legacy et2 widgets `et2_core_*` (7 files) and `et2_widget_*` (7) - replaced by web components, not converted in place. Surviving code: `Expose/ExposeMixin.ts` (jQuery `swipe` plugin), `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid calls it, so it goes with that instead of being rewritten), `egw_global.js`'s re-export of `window.jQuery`, `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML - it goes when jQuery does). Only comments mention it in `historylog.rows.xet`, `src/Json/Msg.php`, `egw_open.ts` and `egw_json.ts`'s disabled generation-time blocks, and only alert text in `egw_calendar.ts`. |
 | **calendar** | main | 9 | et2 widgets (`et2_widget_view/planner/planner_row/daycol/timegrid/event.ts`, `app.ts`), `sitemgr` week/planner PHP modules |
-| **smallpart** | separate | 14 | et2 widgets + the question-type overlay plugins (`et2_smallpart_question_*.ts`) |
+| **smallpart** | separate | 13 | et2 widgets + the question-type overlay plugins (`et2_smallpart_question_*.ts`), and an inline script in `doc/ManualVideos/index.php` |
 | **kanban** | separate | 2 | Legacy widgets `et2_widget_kanban_board.ts`, `et2_widget_kanban_card.ts` (to be replaced by web components, not converted in place) |
-| **projectmanager** | separate | 1 | `js/et2_widget_gantt.ts` — wraps the `dhtmlx-gantt` library end-to-end (`jQuery.Deferred`, `jQuery.get`, `jQuery.extend` throughout); the widget's whole event/sizing model is jQuery-based |
+| **projectmanager** | separate | 0 | Done: `js/et2_widget_gantt.ts` was replaced by the `<projectmanager-gantt>` web component (`js/Et2Gantt/`, 38a9a1e) |
 
-**Subtotal: 49 files.**
+**Subtotal: 44 files.**
 
 ## Tier 2 — Some usage, easy to replace — **DONE + live-verified (2026-09-23)**
 
@@ -118,7 +118,7 @@ Grep hit, but not real jQuery usage. Kept here so a future scan doesn't re-flag 
 | `admin/js/app.ts` | 11/11 matching lines are comments; combined with `js/app.js` below, **admin drops out of scope entirely** |
 | `policy/js/app.ts` | 2/2 lines are comments; combined with `js/app.js` below, **policy drops out of scope entirely** |
 | `importexport/js/app.ts` | 2/2 lines are comments — real usage survives via Tier 2 templates |
-| `projectmanager/js/app.ts` | 7/7 lines are comments — real usage survives via Tier 1/2 files |
+| `projectmanager/js/app.ts` | only comments — with the gantt widget gone, **projectmanager drops out of scope entirely** |
 | `rocketchat/js/app.ts` | 2/2 lines are comments — real usage survives via `realtimeapi.js` (Tier 2) |
 
 **Stale, git-untracked build artifacts** (real jQuery code, but the file itself is dead — not

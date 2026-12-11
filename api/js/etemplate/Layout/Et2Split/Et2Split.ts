@@ -110,23 +110,6 @@ export class Et2Split extends Et2Widget(SlSplitPanel)
 			// now tell legacy children to resize
 			this.iterateOver((widget) =>
 			{
-				// Nextmatches (and possibly other "full height" widgets) need to be adjusted
-				// Trigger the dynamic height thing to re-initialize
-				// TODO: When dynheight goes away, this can too
-				if(typeof widget.dynheight !== "undefined")
-				{
-					let outerNodetopOffset = widget.dynheight.outerNode.offset().top;
-					widget.dynheight.outerNode = {
-						// Random 3px deducted to make things fit better.  Otherwise nm edges are hidden
-						width: () => parseInt(getComputedStyle(this.querySelector("[slot='start']")).width) - 3,
-						height: () => parseInt(getComputedStyle(this.querySelector("[slot='start']")).height) - 3,
-						offset: () => {return {top:outerNodetopOffset}}
-					};
-					widget.dynheight._collectBottomNodes = function()
-					{
-						this.bottomNodes = [];//widget.dynheight.bottomNodes.filter((node) => (node[0].parentNode != this));
-					};
-				}
 				if(widget.resize)
 				{
 					widget.resize();
