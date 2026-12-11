@@ -144,12 +144,12 @@ class Html
 	 * @param boolean $no_lang NOT run the labels of the options through lang(), default false=use lang()
 	 * @param string $options additional options (e.g. 'width')
 	 * @param int $multiple number of lines for a multiselect, default 0 = no multiselect, < 0 sets size without multiple
-	 * @param boolean $enhanced Use enhanced selectbox with search.  Null for default yes if more than 12 options.
+	 * @param boolean $enhanced ignored
 	 * @return string to set for a template or to echo into html page
 	 */
 	static function select($name, $key, $arr=0,$no_lang=false,$options='',$multiple=0,$enhanced=null)
 	{
-		if(is_null($enhanced)) $enhanced = false;	//disabled by default (count($arr) > self::SELECT_ENHANCED_ROW_COUNT);
+		unset($enhanced);	// not used, but part of the signature
 
 		if (!is_array($arr))
 		{
@@ -212,11 +212,6 @@ class Html
 		}
 		$out .= "</select>\n";
 
-		if($enhanced) {
-			Framework::includeJS('/api/js/jquery/chosen/chosen.jquery.js');
-			Framework::includeCSS('/api/js/jquery/chosen/chosen.css',null,false);
-			$out .= "<script>var lab = egw_LAB || \$LAB; lab.wait(function() {jQuery(function() {if(jQuery().chosen) jQuery('select[name=\"$name\"]').chosen({width: '100%'});});})</script>\n";
-		}
 		return $out;
 	}
 
