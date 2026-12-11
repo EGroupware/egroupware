@@ -18,6 +18,7 @@ on:
       - 'api/js/**'
       - 'doc/docker/**'
       - 'package-lock.json'
+      - 'composer.json'
       - 'composer.lock'
       - '.github/workflows/mail-e2e.yml'
       - '.github/actions/egw-instance/**'
