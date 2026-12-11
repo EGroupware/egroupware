@@ -4,22 +4,12 @@
  * No prior test coverage (it only appeared as a stub replacement in other
  * modules' harnesses). See EgwDebugHarness for how it's loaded.
  *
- * DEBUGLEVEL (console output threshold) and LOCAL_LOG_LEVEL (localStorage
- * persistence + global error handler) are hardcoded module constants (3
- * and 0 respectively), with no public setter - so a lot of this module's
- * code is provably dead in normal operation:
- * - LOCAL_LOG_LEVEL=0 means log_on_client() always returns immediately
- *   without writing to localStorage, and the module-level `if
- *   (LOCAL_LOG_LEVEL) {...}` block that would bind a global 'error'
- *   listener never runs at all.
- * - raise_error() is only ever called from debug()'s
- *   `LOCAL_LOG_LEVEL && _level == "error"` branch or from that same dead
- *   error handler - so it's entirely unreachable too.
- * - DEBUGLEVEL=3 means "log"-level console output never fires (needs
- *   >=4), and "navigation" never matches any of debug()'s four
- *   level-specific `if`s at all.
+ * DEBUGLEVEL (console output threshold) is a hardcoded module constant (3)
+ * with no public setter, so:
+ * - "log"-level console output never fires (needs >=4), and
+ * - "navigation" never matches any of debug()'s four level-specific `if`s.
  * These are documented as KNOWN QUIRKs below rather than treated as bugs
- * to fix - only debug_level(), debug(), and show_log() are public API.
+ * to fix - only debug_level() and debug() are public API.
  */
 import {assert} from "@open-wc/testing";
 import * as sinon from "sinon";
@@ -44,7 +34,6 @@ describe('egw_debug.js (debug)', () =>
 		const instance = env.egw();
 		assert.isFunction(instance.debug_level);
 		assert.isFunction(instance.debug);
-		assert.isFunction(instance.show_log);
 	});
 
 	it('debug_level() returns the hardcoded level (3)', () =>
@@ -116,7 +105,7 @@ describe('egw_debug.js (debug)', () =>
 			assert.doesNotThrow(() => env.egw('someapp', win).debug('error', 'msg'));
 		});
 
-		it('KNOWN QUIRK: never writes to localStorage, regardless of level - LOCAL_LOG_LEVEL is hardcoded to 0 ("off")', () =>
+		it('never writes to localStorage, whatever the level', () =>
 		{
 			env.window.localStorage.clear();
 			env.egw().debug('error', 'should not be persisted');
@@ -127,17 +116,4 @@ describe('egw_debug.js (debug)', () =>
 		});
 	});
 
-	describe('show_log()', () =>
-	{
-		it('KNOWN BUG: throws when jQuery UI is not loaded, instead of falling back gracefully', () =>
-		{
-			// The guard is `window.jQuery && window.jQuery.ui.dialog` - missing
-			// a `window.jQuery.ui &&` check, so accessing `.dialog` on
-			// `undefined` throws. In a modern EGroupware install (no jQuery
-			// UI bundled), show_log() is completely broken as a result -
-			// it never reaches the console.log(get_client_log()) fallback
-			// at the end of the function either, since the throw happens first.
-			assert.throws(() => env.egw().show_log(), /jQuery\.ui is undefined|Cannot read propert/);
-		});
-	});
 });

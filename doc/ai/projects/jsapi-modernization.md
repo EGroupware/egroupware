@@ -231,16 +231,13 @@ classes even with a reference to the instance, so `Json` exposes a small set of 
 
 ## Postponed jQuery removal
 
-Three call sites were left on jQuery rather than mechanically rewritten, because each is a genuine
+Three call sites were left on jQuery rather than mechanically rewritten (#1 has since been removed), because each is a genuine
 protocol/library dependency rather than incidental DOM manipulation with a clean native swap:
 
-1. **`egw_debug.ts`'s `show_log()` dialog** - the whole log-viewer dialog is built with jQuery UI
-   (`jQuery(...).dialog(...)`). jQuery UI is no longer bundled with EGroupware at all, so this is
-   already broken in production today, not just stale: the guard checks `jQuery.ui.dialog` without
-   first checking `jQuery.ui` exists, so it throws a `TypeError` instead of degrading gracefully (see
-   `EgwDebug.test.ts`'s `KNOWN BUG` for `show_log()`, listed below). Needs a real rewrite - likely to
-   Et2Dialog or a native `<dialog>` element - not a mechanical port, since there's no jQuery-UI-dialog
-   API to swap 1:1.
+1. **`egw_debug.ts`'s `show_log()` dialog** - resolved by removal: the whole client-side log
+   (`LOCAL_LOG_LEVEL`, its localStorage ring buffer, the header error icon and the jQuery-UI log dialog)
+   could only be switched on by editing the source and rebuilding, and had been off in committed code
+   since 2014. `egw.debug()` now only writes to the console.
 2. **`egw_utils.ts`'s `getHiddenDimensions()`** - real traversal/measurement logic
    (`.parents().andSelf().not(":visible")`, `.outerWidth()`/`.width()`/`.offset()`) with no 1:1 native
    substitution, and it's the exact function tied to an already-documented Chromium-only bug (see
@@ -282,8 +279,6 @@ these are still open:
   (4) required for the "log" level.
 - `debug('navigation', ...)` produces no console output at all - none of `debug()`'s four
   level-specific `if`s match the string `"navigation"`.
-- Nothing is ever written to `localStorage`, at any level - `LOCAL_LOG_LEVEL` is hardcoded to 0 ("off").
-- `show_log()` throws instead of degrading gracefully (see "Postponed jQuery removal" #1 above).
 
 **`EgwNotification.test.ts`**
 - `notification()` constructs a browser `Notification` synchronously without waiting for

@@ -1,11 +1,5 @@
 /**
  * Test harness for the "debug" module (egw_debug.js) - MODULE_GLOBAL.
- *
- * jQuery is loaded for real (used by show_log()'s jQuery-UI-dialog check
- * and the module-level global error handler setup). No jQuery UI is
- * loaded, matching a modern EGroupware install - which matters, since
- * show_log()'s dialog-rendering branch is entirely gated on
- * `window.jQuery.ui.dialog` existing.
  */
 import {createEgwCoreEnv, EgwCoreEnv} from "./EgwCoreHarness";
 
@@ -17,8 +11,6 @@ export async function createEgwDebugEnv(prefs : object = {}) : Promise<EgwDebugE
 {
 	const base = await createEgwCoreEnv(Object.assign({webserverUrl: 'https://example.test'}, prefs));
 	const env = base as EgwDebugEnv;
-
-	await loadScript(env.window.document, '/vendor/bower-asset/jquery/dist/jquery.min.js');
 
 	await loadScript(env.window.document, '/api/js/jsapi/egw_debug.ts', 'module');
 

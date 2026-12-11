@@ -20,7 +20,7 @@ escape hatch is no longer needed - two independent projects converging on the sa
 "Future idea: lazy-load `jQuery` proxy" section below.
 
 Raw scan: 27 apps had `jQuery` references, 204 file hits (167 candidate production usage, 26
-test-harness/stub, 11 vendor library/plugin files). After review, the **103 real, in-scope usage
+test-harness/stub, 11 vendor library/plugin files). After review, the **102 real, in-scope usage
 files sort into two usage-level tiers** below, plus a false-positive tier and an out-of-scope tier.
 
 ## Tier 1 — Heavy usage (widgets, framework core, or wraps a jQuery-based plugin)
@@ -31,13 +31,13 @@ not a mechanical find/replace.
 
 | App | Repo | Files | What |
 |---|---|---|---|
-| **api** | main | 63 | The legacy `js/etemplate` et2 widget/dataview family (`et2_core_*`, `et2_dataview*`, `et2_widget_*`, `et2_extension_*`) - replaced by web components, not converted in place. Surviving code: `egw_app.ts` (not planned), the postponed `js/jsapi` call sites in `egw_debug.ts` and `egw_json.ts`, `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid and projectmanager gantt widgets call it, so it goes with them instead of being rewritten), `egw_global.js`'s re-export of `window.jQuery`, `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML - it goes when jQuery does), and `src/Html.php`. Only comments mention it in `historylog.rows.xet`, `src/Json/Msg.php`, `egw_open.ts` and `egw_json.ts`'s disabled generation-time blocks. `js/egw_action`, `jsapi.js` and `egw_message.ts` no longer use jQuery. See `doc/ai/projects/jsapi-modernization.md` for the three postponed jsapi call sites. |
+| **api** | main | 62 | The legacy `js/etemplate` et2 widget/dataview family (`et2_core_*`, `et2_dataview*`, `et2_widget_*`, `et2_extension_*`) - replaced by web components, not converted in place. Surviving code: `egw_app.ts` (not planned), the postponed `"jquery"` response plugin in `egw_json.ts`, `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid and projectmanager gantt widgets call it, so it goes with them instead of being rewritten), `egw_global.js`'s re-export of `window.jQuery`, `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML - it goes when jQuery does), and `src/Html.php`. Only comments mention it in `historylog.rows.xet`, `src/Json/Msg.php`, `egw_open.ts` and `egw_json.ts`'s disabled generation-time blocks. `js/egw_action`, `jsapi.js`, `egw_message.ts` and `egw_debug.ts` no longer use jQuery (`egw_debug.ts`'s client-side log and its jQuery-UI dialog were removed). See `doc/ai/projects/jsapi-modernization.md` for the postponed jsapi call sites. |
 | **calendar** | main | 9 | et2 widgets (`et2_widget_view/planner/planner_row/daycol/timegrid/event.ts`, `app.ts`), `sitemgr` week/planner PHP modules |
 | **smallpart** | separate | 14 | et2 widgets + the question-type overlay plugins (`et2_smallpart_question_*.ts`) |
 | **kanban** | separate | 2 | Legacy widgets `et2_widget_kanban_board.ts`, `et2_widget_kanban_card.ts` (to be replaced by web components, not converted in place) |
 | **projectmanager** | separate | 1 | `js/et2_widget_gantt.ts` — wraps the `dhtmlx-gantt` library end-to-end (`jQuery.Deferred`, `jQuery.get`, `jQuery.extend` throughout); the widget's whole event/sizing model is jQuery-based |
 
-**Subtotal: 89 files.**
+**Subtotal: 88 files.**
 
 ## Tier 2 — Some usage, easy to replace — **DONE + live-verified (2026-09-23)**
 
