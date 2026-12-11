@@ -689,15 +689,22 @@ abstract class Framework extends Framework\Extra
 	/**
 	 * Prepare the current users
 	 *
-	 * @return array
+	 * Only for admins who chose to show the number of current users.  Besides the menu item's title,
+	 * 'label' and 'count' hold its two parts, so a framework can show the count in an element of its
+	 * own, that notifications_ajax::get_notifications() updates by its id "currentusers".
+	 *
+	 * @return array|null
 	 */
 	protected static function _current_users()
 	{
 	   if( $GLOBALS['egw_info']['user']['apps']['admin'] && $GLOBALS['egw_info']['user']['preferences']['common']['show_currentusers'])
 	   {
+		   $count = $GLOBALS['egw']->session->session_count();
 		   return [
 			   'name' => 'admin',
-			   'title' => lang('Current users').': '.$GLOBALS['egw']->session->session_count(),
+			   'title' => lang('Current users').': '.$count,
+			   'label' => lang('Current users'),
+			   'count' => $count,
 			   'url' => self::link('/index.php','menuaction=admin.admin_accesslog.sessions&ajax=true'),
 			   'icon' => 'people',
 		   ];

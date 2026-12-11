@@ -231,7 +231,7 @@ classes even with a reference to the instance, so `Json` exposes a small set of 
 
 ## Postponed jQuery removal
 
-Three call sites were left on jQuery rather than mechanically rewritten (#1 has since been removed), because each is a genuine
+Three call sites were left on jQuery rather than mechanically rewritten (#1 and #3 have since been removed), because each is a genuine
 protocol/library dependency rather than incidental DOM manipulation with a clean native swap:
 
 1. **`egw_debug.ts`'s `show_log()` dialog** - resolved by removal: the whole client-side log
@@ -245,12 +245,10 @@ protocol/library dependency rather than incidental DOM manipulation with a clean
    worsening that bug rather than preserving it. Needs a dedicated pass: `getBoundingClientRect()`-based
    measurement plus a manual ancestor-visibility walk, written and tested carefully enough to reproduce
    the exact same cross-browser behavior (bug included) before it's trusted as a drop-in.
-3. **`egw_json.ts`'s `"jquery"` response plugin** - a generic "call any jQuery method by name with
-   server-supplied args" bridge (`jQueryObject[res.data.func].apply(jQueryObject, res.data.parms)`) for
-   legacy server-emitted JSON response actions. This is a *protocol* feature - arbitrary method dispatch
-   by string name - not DOM manipulation with an equivalent; there's no way to keep the "any method, by
-   name" capability without keeping jQuery itself, and old PHP code may still emit `"jquery"`-type
-   responses that would silently stop working if this were dropped.
+3. **`egw_json.ts`'s `"jquery"` response plugin** - resolved by removal: its only sender updated the
+   current-users count in an element kdots no longer had, so it did nothing.  The count now sits in its
+   own element in the avatar menu, which `notifications_ajax::get_notifications()` updates with the
+   `"assign"` response.  `Json\Msg::jquery()` is deprecated and only logs.
 
 ## Known bugs/quirks preserved (not fixed) - a separate stream by design
 

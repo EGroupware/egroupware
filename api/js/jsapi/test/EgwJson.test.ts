@@ -271,19 +271,6 @@ describe('egw_json.js (json)', () =>
 			assert.isTrue((env.window as any).myGlobalFunc.calledOnceWith(1, 2));
 		});
 
-		it('"jquery" calls a jQuery method on the selected elements', () =>
-		{
-			const div = env.window.document.createElement('div');
-			div.className = 'target3';
-			env.window.document.body.appendChild(div);
-
-			env.egw().json('m', [], null, null).handleResponse({
-				response: [{type: 'jquery', data: {select: '.target3', func: 'addClass', parms: ['highlighted']}}]
-			});
-
-			assert.isTrue(div.classList.contains('highlighted'));
-		});
-
 		it('"css" forwards to egw.includeCSS()', () =>
 		{
 			env.egw().json('m', [], null, null).handleResponse({

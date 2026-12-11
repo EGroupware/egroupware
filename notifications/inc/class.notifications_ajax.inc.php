@@ -98,7 +98,7 @@ class notifications_ajax
 		if (!empty($GLOBALS['egw_info']['user']['apps']['admin']) &&
 			!empty($GLOBALS['egw_info']['user']['preferences']['common']['show_currentusers']))
 		{
-			$this->response->jquery('#currentusers', 'text', array((string)$GLOBALS['egw']->session->session_count()));
+			$this->response->assign('currentusers', 'textContent', (string)$GLOBALS['egw']->session->session_count());
 		}
 		$this->get_egwpopup($browserNotify);
 	}

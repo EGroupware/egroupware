@@ -1054,33 +1054,6 @@ class Json implements JsonModule
 			throw 'Invalid parameters';
 		}, null, 'apply');
 
-		// Register the "jquery" plugin - a generic "call any jQuery method by
-		// name with server-supplied args" bridge for legacy server-side response
-		// actions. There's no native equivalent to "dispatch an arbitrary method
-		// by string name" that doesn't just reinvent jQuery, and unlike other
-		// jQuery call sites removed in this modernization pass this one isn't
-		// incidental DOM manipulation - it's a protocol feature that may still
-		// be emitted by old PHP code. Deferred, like egw_debug.ts's dialog and
-		// egw_utils.ts's getHiddenDimensions().
-		this.registerJSONPlugin((type, res, req) => {
-			if (typeof res.data.select == 'string' &&
-				typeof res.data.func == 'string')
-			{
-				try
-				{
-					var jQueryObject = (<any>jQuery)(res.data.select, req.context);
-					jQueryObject[res.data.func].apply(jQueryObject,	res.data.parms);
-				}
-				catch (e)
-				{
-					req.egw.debug('error', 'Function', res.data.func,
-						'Parameters', res.data.parms);
-				}
-				return true;
-			}
-			throw 'Invalid parameters';
-		}, this.#wnd, 'jquery');
-
 		// Register the "redirect" plugin
 		this.registerJSONPlugin(function(type, res, req) {
 			//console.log(res.data.url);

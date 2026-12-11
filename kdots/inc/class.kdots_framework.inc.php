@@ -475,8 +475,16 @@ class kdots_framework extends Api\Framework\Ajax
 		}
 		$id = $app_data['id'] ? $app_data['id'] : ($app_data['name'] ? $app_data['name'] : $app_data['title']);
 		$title = htmlspecialchars($alt_label ? $alt_label : $app_data['title']);
+		$title_attr = ' title="' . $app_data['title'] . '"';
+		// A count (current users) gets an element of its own, which the notifications poll keeps up to date.
+		// The title would show the count at page load, so there is none.
+		if(isset($app_data['count']))
+		{
+			$title = htmlspecialchars($app_data['label']) . ': <span id="currentusers">' . (int)$app_data['count'] . '</span>';
+			$title_attr = '';
+		}
 		$src = Image::find($app_data['name'], $app_data['icon']);
-		$this->topmenu_items[] = '<sl-menu-item id="topmenu_' . $id . '" value="' . htmlspecialchars($app_data['url']) . '" title="' . $app_data['title'] . '">' .
+		$this->topmenu_items[] = '<sl-menu-item id="topmenu_' . $id . '" value="' . htmlspecialchars($app_data['url']) . '"' . $title_attr . '>' .
 			"<et2-image slot='prefix' src='{$src}'></et2-image>" .
 			$title .
 			'</sl-menu-item>';

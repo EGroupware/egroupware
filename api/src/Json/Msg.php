@@ -127,26 +127,19 @@ abstract class Msg
 	}
 
 	/**
-	 * Allows to call a jquery function on a selector with given parameters: jQuery($selector).$func($parmeters)
+	 * The client no longer calls jQuery functions for a response, so this only logs that it was called.
 	 *
+	 * To change a property of a DOM element use assign(), to call a client-side function apply().
+	 *
+	 * @deprecated
 	 * @param string $selector jquery selector
 	 * @param string $method name of the jquery to call
 	 * @param array $parameters =array()
 	 */
 	public function jquery($selector,$method,array $parameters=array())
 	{
-		if (is_string($selector) && is_string($method))
-		{
-			$this->addGeneric('jquery', array(
-				'select' => $selector,
-				'func'   => $method,
-				'parms' => $parameters,
-			));
-		}
-		else
-		{
-			throw new Exception("Invalid parameters supplied.");
-		}
+		unset($parameters);	// not used, but part of the signature
+		error_log(__METHOD__."('$selector', '$method', ...) is deprecated and does nothing, use assign() or apply()");
 	}
 
 	public function generic($type, array $parameters = array())
