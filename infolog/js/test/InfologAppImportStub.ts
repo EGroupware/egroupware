@@ -9,9 +9,9 @@
  * - `framework`: without one, egw.js's bootstrap appends "cd=yes" to window.location.search to go
  *   get a framework, reloading the page out from under the test runner. setSidebox() gets called
  *   during that same bootstrap.
- * - `jQuery`: egw.js's bootstrap uses it (page-generation-time display, popup resize), and
- *   Et2Avatar's bundled cropper registers itself on jQuery.fn at import time. A chainable no-op
- *   covers both; app.ts's own jQuery uses are all inside methods, none of which run here.
+ * - `jQuery`: egw.js's bootstrap uses it (page-generation-time display, popup resize).
+ *   A chainable no-op covers that, with a `fn` for any jQuery plugin that registers itself on import;
+ *   app.ts's own jQuery uses are all inside methods, none of which run here.
  *   `.attr()` is the one call in that bootstrap whose return value is actually read (egw.js's own
  *   `jQuery('#late-sidebox').attr('data-setSidebox')`) rather than just chained/discarded - the
  *   chainable proxy answering with itself there made `sidebox` a truthy non-string, which then

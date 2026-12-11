@@ -171,8 +171,8 @@ export default {
 			<body>
 				<div id="egw_script_id" data-url="test.com"></div>
 				<!-- Classic script, so it runs before the deferred modules below - same order as a
-				     real page.  Legacy et2 code and bundled vendor libraries (eg. cropper, pulled
-				     in by Et2Avatar) still expect the jQuery global to already be there. -->
+				     real page.  Legacy et2 code and jQuery plugins still expect the jQuery
+				     global to already be there. -->
 				<script src="/vendor/bower-asset/jquery/dist/jquery.min.js"></script>
 				<script type="module">
 					// CI/test environments can expose POSIX locale tags that Intl rejects.

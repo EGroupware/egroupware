@@ -1,16 +1,18 @@
 /**
- * Cropper styles constant
+ * Styles for the Cropper.js image cropper, with Shoelace colour tokens in place of its fixed colours.
+ *
+ * Et2Avatar adds these to its shadow root only when it crops, so other avatars do not carry them.
  */
 import {css} from "lit";
 
 /*!
- * Cropper.js v1.5.12
+ * Cropper.js v1.7.0
  * https://fengyuanchen.github.io/cropperjs
  *
  * Copyright 2015-present Chen Fengyuan
  * Released under the MIT license
  *
- * Date: 2021-06-12T08:00:11.623Z
+ * Date: 2026-10-07T07:21:55.483Z
  */
 export const cropperStyles = css`
 .cropper-container {
@@ -20,6 +22,7 @@ export const cropperStyles = css`
 	position: relative;
 	-ms-touch-action: none;
 	touch-action: none;
+	-webkit-touch-callout: none;
 	-webkit-user-select: none;
 	-moz-user-select: none;
 	-ms-user-select: none;
@@ -27,6 +30,7 @@ export const cropperStyles = css`
 }
 
 .cropper-container img {
+	backface-visibility: hidden;
 	display: block;
 	height: 100%;
 	image-orientation: 0deg;
@@ -65,6 +69,7 @@ export const cropperStyles = css`
 }
 
 .cropper-view-box {
+	border-radius: inherit;
 	display: block;
 	height: 100%;
 	outline: 1px solid #39f;
@@ -142,6 +147,7 @@ export const cropperStyles = css`
 
 .cropper-face {
 	background-color: var(--sl-color-neutral-1000);
+	border-radius: inherit;
 	left: 0;
 	top: 0;
 }

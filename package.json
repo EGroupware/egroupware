@@ -91,6 +91,7 @@
     "bootstrap-icons": "^1.11.3",
     "colortranslator": "^1.9.2",
     "core-js": "^3.29.1",
+    "cropperjs": "^1.7.0",
     "dexie": "^3.2.4",
     "diff2html": "^3.4.56",
     "dompurify": "^3.4.12",

@@ -77,7 +77,6 @@
 		"async-aws/s3": "^2.0",
 		"benmorel/openapi-schema-to-json-schema": "^0.1.4",
 		"bigbluebutton/bigbluebutton-api-php": "^2.0",
-		"bower-asset/cropper": "2.3.*",
 		"bower-asset/jquery": "^1.12.4",
 		"deeplcom/deepl-php": "^1.4",
 		"defuse/php-encryption": "^2.4",

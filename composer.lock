@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2356b66fb5a228da398853b514c4db2c",
+    "content-hash": "f501494c4168a85f3828183fb691bf4a",
     "packages": [
         {
             "name": "adldap2/adldap2",
@@ -353,24 +353,6 @@
                 "source": "https://github.com/bigbluebutton/bigbluebutton-api-php/tree/2.3.1"
             },
             "time": "2024-05-07T13:31:15+00:00"
-        },
-        {
-            "name": "bower-asset/cropper",
-            "version": "v2.3.4",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/fengyuanchen/cropper.git",
-                "reference": "30c58b29ee21010e17e58ebab165fbd84285c685"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/fengyuanchen/cropper/zipball/30c58b29ee21010e17e58ebab165fbd84285c685",
-                "reference": "30c58b29ee21010e17e58ebab165fbd84285c685"
-            },
-            "type": "bower-asset",
-            "license": [
-                "MIT"
-            ]
         },
         {
             "name": "bower-asset/jquery",

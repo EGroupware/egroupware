@@ -15,8 +15,8 @@ import {et2_IDetachedDOM} from "../et2_core_interfaces";
 import {egw} from "../../jsapi/egw_global";
 import shoelace from "../Styles/shoelace";
 import {Et2Dialog} from "../Et2Dialog/Et2Dialog";
-import "../../../../vendor/bower-asset/cropper/dist/cropper.min.js";
 import {cropperStyles} from "./cropperStyles";
+import type Cropper from "cropperjs";
 import type {Et2Button} from "../Et2Button/Et2Button";
 import {Et2Widget} from "../Et2Widget/Et2Widget";
 import {CachedQueueMixin} from "../Et2Widget/CachedQueueMixin";
@@ -44,13 +44,26 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 	private _fetchedImage : string;
 	private _delBtn: HTMLElement;
 	private _editBtn : HTMLElement;
+	/**
+	 * Cropper.js instance on our image, while crop is on and there is an image
+	 */
+	private _cropper : Cropper;
+	/**
+	 * The <img> the cropper is attached to, and the image (URL) it was last given,
+	 * to tell when it needs a new one
+	 */
+	private _croppedImg : HTMLImageElement;
+	private _croppedImage : string;
+	/**
+	 * Settles once the cropper matches the current image, see _updateCropper()
+	 */
+	private _cropperReady : Promise<void> = Promise.resolve();
 
 	static get styles()
 	{
 		return [
 			...super.styles,
 			shoelace,
-			cropperStyles,
 			//set absolute position on edit icons so it does not interfere with flex positioning of initials
 			styles
 		];
@@ -141,11 +154,10 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 	{
 		super.updated(changedProperties);
 
-		if (changedProperties.has("crop")) {
-			if (this.crop && !this.readonly && this._imageNode)
-			{
-				jQuery(this._imageNode).cropper({aspectRatio: 1/1, autoCropArea: 1});
-			}
+		if((this.crop || this._cropper) &&
+			(changedProperties.has("crop") || changedProperties.has("image") || changedProperties.has("readonly")))
+		{
+			this._cropperReady = this._updateCropper();
 		}
 		if (changedProperties.has("size"))
 		{
@@ -158,6 +170,113 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 				this.style.removeProperty("--size")
 			}
 		}
+	}
+
+	disconnectedCallback()
+	{
+		super.disconnectedCallback();
+		this._stopCropper();
+	}
+
+	private _stopCropper()
+	{
+		this._cropper?.destroy();
+		this._cropper = null;
+		this._croppedImg = null;
+		this._croppedImage = undefined;
+	}
+
+	/**
+	 * Start, update or stop the cropper to match crop, readonly and the current image
+	 *
+	 * Cropper.js and its styles are only loaded once an avatar actually crops (the one in the edit
+	 * avatar dialog), so the many avatars elsewhere neither download nor style for it.
+	 * The crop box is square and starts out covering as much of the image as fits.
+	 */
+	private async _updateCropper() : Promise<void>
+	{
+		const img = <HTMLImageElement>this._imageNode;
+		if(!this.crop || this.readonly || !img || !this.image)
+		{
+			this._stopCropper();
+			return;
+		}
+		const {default: CropperClass} = await import("cropperjs");
+
+		// Things may have moved on while Cropper.js was loading
+		if(img !== this._imageNode || !this.crop || this.readonly || !this.image)
+		{
+			return;
+		}
+		const sheet = cropperStyles.styleSheet;
+		if(sheet && !this.shadowRoot.adoptedStyleSheets.includes(sheet))
+		{
+			this.shadowRoot.adoptedStyleSheets = [...this.shadowRoot.adoptedStyleSheets, sheet];
+		}
+		if(this._cropper && this._croppedImg === img && this._croppedImage === this.image)
+		{
+			return;
+		}
+		// Cropper.js reports "ready" on the <img> once it has (re)built itself around the image.
+		// A broken image never gets there, so give up waiting on an error.
+		const ready = new Promise<void>(resolve =>
+		{
+			const done = () =>
+			{
+				img.removeEventListener("ready", done);
+				img.removeEventListener("error", done);
+				resolve();
+			};
+			img.addEventListener("ready", done);
+			img.addEventListener("error", done);
+		});
+		this._croppedImage = this.image;
+		if(this._cropper && this._croppedImg === img)
+		{
+			// Same <img> with a new image
+			this._cropper.replace(this.image);
+		}
+		else
+		{
+			this._cropper?.destroy();
+			this._cropper = new CropperClass(img, {aspectRatio: 1, autoCropArea: 1});
+			this._croppedImg = img;
+		}
+		return ready;
+	}
+
+	/**
+	 * Resolves once the cropper has caught up with the current image (or there is none to crop)
+	 */
+	get cropperComplete() : Promise<void>
+	{
+		return this._cropperReady;
+	}
+
+	/**
+	 * The cropped part of the image as a canvas, or null when not cropping
+	 */
+	getCroppedCanvas() : HTMLCanvasElement | null
+	{
+		return this._cropper?.getCroppedCanvas() ?? null;
+	}
+
+	/**
+	 * Undo rotation and put the crop box back where it started
+	 */
+	resetCrop()
+	{
+		this._cropper?.reset();
+	}
+
+	/**
+	 * Rotate the image being cropped
+	 *
+	 * @param {number} degrees positive turns clockwise
+	 */
+	rotateCrop(degrees : number)
+	{
+		this._cropper?.rotate(degrees);
 	}
 
 	firstUpdated()
@@ -387,14 +506,19 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 	 */
 	private __editDialogCallback(_buttons, _value)
 	{
-		let widget = document.getElementById('avatar_edit_cropper_image');
+		const widget = <Et2Avatar>document.getElementById('avatar_edit_cropper_image');
 		switch(_buttons)
 		{
 			case 0:
 				return true;
 			case 1:
-				let canvas = jQuery(widget._imageNode).cropper('getCroppedCanvas');
-				this.image =  canvas.toDataURL("image/jpeg", 1.0)
+				const canvas = widget?.getCroppedCanvas();
+				if(!canvas)
+				{
+					// nothing to crop, eg. no photo was uploaded
+					return true;
+				}
+				this.image = canvas.toDataURL("image/jpeg", 1.0)
 				this.requestUpdate('image');
 				this.egw().json('addressbook.addressbook_ui.ajax_update_photo',
 					[this.getInstanceManager().etemplate_exec_id,  this.image],
@@ -407,17 +531,17 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 
 	private _handleRotate(event)
 	{
-		let widget = document.getElementById('avatar_edit_cropper_image');
+		const widget = <Et2Avatar>document.getElementById('avatar_edit_cropper_image');
 		switch(event.target.id)
 		{
 			case 'rotate_reset':
-				jQuery(widget._imageNode).cropper('reset');
+				widget?.resetCrop();
 				return false;
 			case 'rotate_l':
-				jQuery(widget._imageNode).cropper('rotate', -90);
+				widget?.rotateCrop(-90);
 				return false;
 			case 'rotate_r':
-				jQuery(widget._imageNode).cropper('rotate', 90);
+				widget?.rotateCrop(90);
 				return false;
 		}
 	}
@@ -473,9 +597,10 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 	}
 
 	/**
-	 * Function runs after upload in avatar dialog is finished and it tries to
-	 * update image and cropper container.
-	 * @param {type} e
+	 * Show a photo uploaded in the edit avatar dialog in its cropping avatar
+	 *
+	 * The upload widget stays busy until the cropper has loaded the new photo.
+	 * @param {CustomEvent} e upload event, the file is in e.detail.file
 	 */
 	static uploadAvatar_onFinish(e)
 	{
@@ -485,13 +610,11 @@ export class Et2Avatar extends CachedQueueMixin(Et2Widget(SlAvatar)) implements 
 		fileWidget.loading = true;
 		reader.onload = function (e)
 		{
-			let widget = document.getElementById('avatar_edit_cropper_image');
-			widget.image = e.target.result;
-			widget.requestUpdate("image");
-			// Wait for everything to complete
-			widget.getUpdateComplete().then(() =>
+			const widget = <Et2Avatar>document.getElementById('avatar_edit_cropper_image');
+			widget.image = <string>e.target.result;
+			// Wait for the image to render and the cropper to load it
+			widget.updateComplete.then(() => widget.cropperComplete).then(() =>
 			{
-				jQuery(widget._imageNode).cropper('replace',e.target.result)
 				fileWidget.loading = false;
 				fileWidget.requestUpdate("loading", true);
 			});

@@ -38,7 +38,6 @@ module.exports = function (grunt) {
 					"kdots/css/themes/glassy.min.css": [
 						"node_modules/flatpickr/dist/themes/light.css",
 						"node_modules/diff2html/bundles/css/diff2html.min.css",
-						"vendor/bower-asset/cropper/dist/cropper.min.css",
 						"api/templates/default/css/flags.css",
 						"api/templates/default/css/htmlarea.css",
 						"api/templates/default/etemplate2.css",
@@ -48,7 +47,6 @@ module.exports = function (grunt) {
 					"kdots/css/themes/classic.min.css": [
 						"node_modules/flatpickr/dist/themes/light.css",
 						"node_modules/diff2html/bundles/css/diff2html.min.css",
-						"vendor/bower-asset/cropper/dist/cropper.min.css",
 						"api/templates/default/css/flags.css",
 						"api/templates/default/css/htmlarea.css",
 						"api/templates/default/etemplate2.css",
