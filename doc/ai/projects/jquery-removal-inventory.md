@@ -32,12 +32,12 @@ not a mechanical find/replace.
 | App | Repo | Files | What |
 |---|---|---|---|
 | **api** | main | 20 | Legacy et2 widgets `et2_core_*` (7 files) and `et2_widget_*` (7) - replaced by web components, not converted in place. Surviving code: `Expose/ExposeMixin.ts` (jQuery `swipe` plugin), `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid calls it, so it goes with that instead of being rewritten), `egw_global.js`'s re-export of `window.jQuery`, `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML - it goes when jQuery does). Only comments mention it in `historylog.rows.xet`, `src/Json/Msg.php`, `egw_open.ts` and `egw_json.ts`'s disabled generation-time blocks, and only alert text in `egw_calendar.ts`. |
-| **calendar** | main | 9 | et2 widgets (`et2_widget_view/planner/planner_row/daycol/timegrid/event.ts`, `app.ts`), `sitemgr` week/planner PHP modules |
+| **calendar** | main | 8 | et2 widgets (`et2_widget_view/planner/planner_row/daycol/timegrid/event.ts`), `sitemgr` week/planner PHP modules. `app.ts`'s last jQuery was in two blocks disabled since 2016 (scroll animation, wheel paging), now deleted |
 | **smallpart** | separate | 13 | et2 widgets + the question-type overlay plugins (`et2_smallpart_question_*.ts`), and an inline script in `doc/ManualVideos/index.php` |
 | **kanban** | separate | 2 | Legacy widgets `et2_widget_kanban_board.ts`, `et2_widget_kanban_card.ts` (to be replaced by web components, not converted in place) |
 | **projectmanager** | separate | 0 | Done: `js/et2_widget_gantt.ts` was replaced by the `<projectmanager-gantt>` web component (`js/Et2Gantt/`, 38a9a1e) |
 
-**Subtotal: 44 files.**
+**Subtotal: 43 files.**
 
 ## Tier 2 — Some usage, easy to replace — **DONE + live-verified (2026-09-23)**
 
@@ -90,19 +90,22 @@ between `master` and `26` before this fix) — 26 releases 2026-09-24. Cherry-pi
 `doc/ai/projects/jquery-removal-inventory.md` half of the original master commit was dropped from
 the pick (that file doesn't exist on 26, it's master-only project tracking).
 
-| App | Repo | Files | What |
+What each file had, now all replaced with native DOM. Rechecked 2026-12-11: no `jQuery` left in
+any of them (`archive` and `managementserver` were not checked out for the recheck).
+
+| App | Repo | Files | What it was |
 |---|---|---|---|
-| **addressbook** | main | 3 | `templates/default/edit.xet`, `templates/mobile/{edit,view}.xet` — all just `jQuery('table...').css('display',...)`/`.focus()` |
+| **addressbook** | main | 3 | `templates/default/edit.xet`, `templates/mobile/{edit,view}.xet` — `jQuery('table...').css('display',...)`/`.focus()` |
 | **importexport** | main | 3 | `templates/default/{import_dialog,export_dialog,export_csv_selectors}.xet` — `jQuery(this).parents(...).css(...)`, `jQuery('div.filters').show()` |
 | **projectmanager** | separate | 2 | `templates/default/{export_elements_csv_selectors,export_csv_selectors}.xet` — `jQuery('div.filters').show()` |
 | **webauthn** | separate | 1 | `js/login.js` — `jQuery.ajax(...)`, `jQuery('form').serialize()`, `jQuery('<input>').val().appendTo(...)` |
 | **archive** | separate | 1 | `js/login.js` — `jQuery(() => ...)`, `.attr()`/`.appendTo()` form-building |
-| **rocketchat** | separate | 1 | `js/realtimeapi.js` — `jQuery.proxy(...)` for 3 socket callbacks, trivial arrow-function swap |
+| **rocketchat** | separate | 1 | `js/realtimeapi.js` — `jQuery.proxy(...)` for 3 socket callbacks |
 | **filemanager** | main | 1 | `templates/default/file.xet` — `jQuery('.superuser').css(...)/.hide()` |
 | **infolog** | main | 1 | `templates/default/export_csv_selectors.xet` — `jQuery('div.filters').show()` |
 | **managementserver** | separate | 1 | `templates/default/trial.xet` — `jQuery('.progressBarHidden').show()` |
 
-**Subtotal: 14 files.**
+**Subtotal: 14 files, 0 left.**
 
 ## Tier 3 — False positives
 

@@ -1216,15 +1216,16 @@ export class CalendarApp extends EgwApp
 	}
 
 	/**
-	 * Bind scroll event
-	 * When the user scrolls, we'll move enddate - startdate days
+	 * Set up _scroll_animate(), which moves the current view one step back or forward
+	 *
+	 * The keyboard shortcuts and the swipe handler bound in _bindViewNavigation() call it.
 	 */
 	_scroll( )
 	{
 		/**
 		 * Function we can pass all this off to
 		 *
-		 * @param {String} direction up, down, left or right
+		 * @param {String} direction up, down, left or right; not used for moving the view
 		 * @param {number} delta Integer for how many we're moving, should be +/- 1
 		 */
 		var scroll_animate = function(direction, delta)
@@ -1247,126 +1248,6 @@ export class CalendarApp extends EgwApp
 			}
 			if(!template) return;
 
-			// Animate the transition, if possible. Only the disabled animation below uses the widget:
-			// a view without a timegrid (planner) still moves.
-			let widget = null;
-			(<etemplate2>template).widgetContainer.iterateOver(w => {
-				if (w.getDOMNode() == this) widget = w;
-			},this,et2_widget);
-			if(widget == null)
-			{
-				(<etemplate2>template).widgetContainer.iterateOver(w => {
-					widget = w;
-				},this, et2_calendar_timegrid);
-			}
-			/* Disabled
-			 *
-			// We clone the nodes so we can animate the transition
-			var original = jQuery(widget.getDOMNode()).closest('.et2_grid');
-			var cloned = original.clone(true).attr("id","CLONE");
-
-			// Moving this stuff around scrolls things around too
-			// We need this later
-			var scrollTop = jQuery('.calendar_calTimeGridScroll',original).scrollTop();
-
-			// This is to hide the scrollbar
-			var wrapper = original.parent();
-			if(direction == "right" || direction == "left")
-			{
-				original.css({"display":"inline-block","width":original.width()+"px"});
-				cloned.css({"display":"inline-block","width":original.width()+"px"});
-			}
-			else
-			{
-				original.css("height",original.height() + "px");
-				cloned.css("height",original.height() + "px");
-			}
-			var original_size = {height: wrapper.parent().css('height'), width: wrapper.parent().css('width')};
-			wrapper.parent().css({overflow:'hidden', height:original.outerHeight()+"px", width:original.outerWidth() + "px"});
-			wrapper.height(direction == "up" || direction == "down" ? 2 * original.outerHeight()  : original.outerHeight());
-			wrapper.width(direction == "left" || direction == "right" ? 2 * original.outerWidth() : original.outerWidth());
-
-			// Re-scroll to previous to avoid "jumping"
-			jQuery('.calendar_calTimeGridScroll',original).scrollTop(scrollTop);
-			switch(direction)
-			{
-				case "up":
-				case "left":
-					// Scrolling up
-					// Apply the reverse quickly, then let it animate as the changes are
-					// removed, leaving things where they should be.
-
-					original.parent().append(cloned);
-					// Makes it jump to destination
-					wrapper.css({
-						"transition-duration": "0s",
-						"transition-delay": "0s",
-						"transform": direction == "up" ? "translateY(-50%)" : "translateX(-50%)"
-					});
-					// Stop browser from caching style by forcing reflow
-					if(wrapper[0]) wrapper[0].offsetHeight;
-
-					wrapper.css({
-						"transition-duration": "",
-						"transition-delay": ""
-					});
-					break;
-				case "down":
-				case "right":
-					// Scrolling down
-					original.parent().prepend(cloned);
-					break;
-			}
-			// Scroll clone to match to avoid "jumping"
-			jQuery('.calendar_calTimeGridScroll',cloned).scrollTop(scrollTop);
-
-			// Remove
-			var remove = function() {
-				// Starting animation
-				wrapper.addClass("calendar_slide");
-				var translate = direction == "down" ? "translateY(-50%)" : (direction == "right" ? "translateX(-50%)" : "");
-				wrapper.css({"transform": translate});
-				window.setTimeout(function() {
-
-					cloned.remove();
-
-					// Makes it jump to destination
-					wrapper.css({
-						"transition-duration": "0s",
-						"transition-delay": "0s"
-					});
-
-					// Clean up from animation
-					wrapper
-						.removeClass("calendar_slide")
-						.css({"transform": '',height: '', width:'',overflow:''});
-					wrapper.parent().css({overflow: '', width: original_size.width, height: original_size.height});
-					original.css("display","");
-					if(wrapper.length)
-					{
-						wrapper[0].offsetHeight;
-					}
-					wrapper.css({
-						"transition-duration": "",
-						"transition-delay": ""
-					});
-
-					// Re-scroll to start of day
-					template.widgetContainer.iterateOver(function(w) {
-						w.resizeTimes();
-					},this, et2_calendar_timegrid);
-
-					window.setTimeout(function() {
-						if(app.calendar)
-						{
-							app.calendar._scroll_disabled = false;
-						}
-					}, 100);
-				},2000);
-			}
-			// If detecting the transition end worked, we wouldn't need to use a timeout.
-			window.setTimeout(remove,100);
-			*/
 			// Get the view to calculate - this actually loads the new data
 			// Using a timeout make it a little faster (in Chrome)
 			window.setTimeout(() => {
@@ -1388,39 +1269,6 @@ export class CalendarApp extends EgwApp
 
 		// Moving the view by key or swipe uses it too, see _bindViewNavigation()
 		this._scroll_animate = scroll_animate;
-
-		// Bind only once, to the whole thing
-		/* Disabled
-		jQuery('body').off('.calendar')
-			//.on('wheel','.et2_container:#calendar-list,#calendar-sidebox)',
-			.on('wheel.calendar','.et2_container .calendar_calTimeGrid, .et2_container .calendar_plannerWidget',
-				function(e)
-				{
-					// Consume scroll if in the middle of something
-					if(app.calendar._scroll_disabled) return false;
-
-					// Ignore if they're going the other way
-					var direction = e.originalEvent.deltaY > 0 ? 1 : -1;
-					var at_bottom = direction !== -1;
-					var at_top = direction !== 1;
-
-					jQuery(this).children(":not(.calendar_calGridHeader)").each(function() {
-						// Check for less than 2px from edge, as sometimes we can't scroll anymore, but still have
-						// 2px left to go
-						at_bottom = at_bottom && Math.abs(this.scrollTop - (this.scrollHeight - this.offsetHeight)) <= 2;
-					}).each(function() {
-						at_top = at_top && this.scrollTop === 0;
-					});
-					if(!at_bottom && !at_top) return;
-
-					e.preventDefault();
-
-					scroll_animate.call(this, direction > 0 ? "down" : "up", direction);
-
-					return false;
-				}
-			);
-		*/
 	}
 
 	/**
