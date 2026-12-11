@@ -1247,6 +1247,21 @@ class Base
 				elseif ($wildcard || is_string($criteria[$col]) && ($criteria[$col][0] == '!' ||
 					(strpos($criteria[$col],'*') !== false || strpos($criteria[$col],'?') !== false)))
 				{
+					// $db_col is spliced into a raw SQL fragment below - never do that for a key
+					// that is not an actual column of this table (or "table.column")
+					if (strpos($db_col, '.') !== false)
+					{
+						[$col_table, $only_col] = explode('.', $db_col, 2);
+						$col_type = $this->db->get_column_attribute($only_col, $col_table, true, 'type');
+					}
+					else
+					{
+						$col_type = $this->table_def['fd'][$db_col]['type'] ?? null;
+					}
+					if (empty($col_type))
+					{
+						throw new Api\Db\Exception\InvalidSql(__METHOD__."(): nothing known about column '$db_col'!");
+					}
 					// if search pattern alread contains a wildcard, do NOT add further ones automatic
 					if (is_string($criteria[$col]) && (strpos($criteria[$col],'*')!==false || strpos($criteria[$col],'?')!==false))
 					{

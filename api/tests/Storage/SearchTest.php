@@ -183,6 +183,43 @@ class SearchTest extends TestCase
 	}
 
 	/**
+	 * Behavior: the wildcard/LIKE branch of parse_search() - taken whenever $wildcard is set, or
+	 * the value starts with '!' or contains '*'/'?' - splices its own resolved $db_col straight
+	 * into a raw SqlFragment, so a criteria key reaching it must always be a real column.
+	 *
+	 * Pass criteria:
+	 *  - A criteria key naming a real column (t_title) still gets the normal wildcard treatment.
+	 *  - A criteria key that is not a column of this table throws Api\Db\Exception\InvalidSql
+	 *    instead of being concatenated into the query, and never reaches the executed SQL.
+	 */
+	public function testWildcardCriteriaKeyMustBeKnownColumn()
+	{
+		$prefix = 'SearchTest-Wc-'.uniqid().'-';
+		$id = $this->insertRow(['t_title' => $prefix.'Apple']);
+
+		// legitimate use: a real column name still works via the wildcard/LIKE branch
+		$rows = $this->storage->search(['t_title' => $prefix.'*'], false);
+		$ids = array_map('intval', array_column($rows, 't_id'));
+		$this->assertContains($id, $ids, 'a real column name must still match via the wildcard branch');
+
+		// an unknown criteria key, carried through the wildcard branch (triggered here by the
+		// leading '!'), must be rejected rather than reaching the executed SQL
+		$unknown = 'not_a_real_column';
+		try
+		{
+			$this->storage->search(['t_title' => $prefix.'*', $unknown => '!whatever'], false);
+			$this->fail('an unknown criteria key reaching the wildcard branch must throw Api\Db\Exception\InvalidSql');
+		}
+		catch (Api\Db\Exception\InvalidSql $e)
+		{
+			// expected
+		}
+		$sql = self::$db->Query_ID->sql ?? '';
+		$this->assertStringNotContainsString($unknown, $sql,
+			"an unknown criteria key must never reach the executed SQL, whether it throws or not");
+	}
+
+	/**
 	 * Behavior: a criteria key containing a literal dot (table.column) is treated as an explicit,
 	 * already-qualified SQL column reference. An array value with more than one entry becomes an
 	 * IN(...) list (each value quoted per the column's real DB type via get_column_attribute()).
