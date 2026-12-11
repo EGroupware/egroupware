@@ -272,15 +272,20 @@ if (run_cmd($cmd, 'composer') === 0 && in_array('--prefer-source', $composer_arg
 {
 	// check composer has not replaced .git checkouts of apps
 	$composer_json = json_decode(file_get_contents(__DIR__.'/composer.json'), true);
+	$not_source = array();
 	foreach($composer_json['require'] as $package => $version)
 	{
 		if (str_starts_with($package, 'egroupware/') && !in_array($package, ['egroupware/mail']) &&
             file_exists(substr($package, 11)) && !file_exists(substr($package, 11).'/.git'))
 		{
-			--$succeeded;
-            $failed[] = $cmd.' changed/installed package "'.$package.'" NOT as source / git clone!';
-            break;
+            $not_source[] = $package;
         }
+	}
+	if ($not_source)
+	{
+		--$succeeded;
+		$failed[] = $cmd.' changed/installed package'.(count($not_source) > 1 ? 's' : '').
+			' "'.implode('", "', $not_source).'" NOT as source / git clone!';
 	}
 }
 
