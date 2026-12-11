@@ -203,6 +203,53 @@ describe('Et2File Component', async() =>
 		}
 	});
 
+	it('does not start an upload, nor call onFinish, when every file was canceled', async() =>
+	{
+		const uploadSpy = sinon.spy(element.resumable, "upload");
+		const onFinish = sinon.spy();
+		element.onFinish = onFinish;
+		element.addEventListener("et2-add", (e) => e.preventDefault());
+
+		const file = new File(['content'], 'small.txt', {type: 'text/plain'});
+		const clock = sinon.useFakeTimers();
+		try
+		{
+			const listener = oneEvent(element, 'et2-add');
+			element.addFile(file);
+			await listener;
+			await clock.tickAsync(500);
+
+			assert.strictEqual(element.resumable.files.length, 0, "canceled file must leave the queue");
+			assert.isFalse(uploadSpy.called, "nothing left to upload");
+			assert.isFalse(onFinish.called, "onFinish must not run for an empty batch");
+		}
+		finally
+		{
+			clock.restore();
+		}
+	});
+
+	it('still starts the upload when a file was not canceled', async() =>
+	{
+		// stubbed, not spied: this only asks whether the upload starts
+		const uploadSpy = sinon.stub(element.resumable, "upload");
+		const file = new File(['content'], 'test.txt', {type: 'text/plain'});
+		const clock = sinon.useFakeTimers();
+		try
+		{
+			const listener = oneEvent(element, 'et2-add');
+			element.addFile(file);
+			await listener;
+			await clock.tickAsync(150);
+
+			assert.isTrue(uploadSpy.calledOnce, "the queued file must be uploaded");
+		}
+		finally
+		{
+			clock.restore();
+		}
+	});
+
 	it('should update when file is done', async function()
 	{
 		// Something about the timing across the ResumableStub just isn't working

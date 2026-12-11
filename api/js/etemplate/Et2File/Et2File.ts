@@ -425,7 +425,14 @@ export class Et2File extends Et2InputWidget(LitElement)
 			{
 				this._uploadPending = {};
 				this._uploadDelayTimeout = null;
-				window.setTimeout(this.resumable.upload);
+				// Only start Resumable when it has something left to send. If an et2-add listener
+				// canceled every file of the batch, the queue is empty, but Resumable.upload() still
+				// tries once per simultaneousUploads slot and fires 'complete' on each try, which
+				// would run onFinish several times, each with the value left from earlier uploads.
+				if(this.resumable?.files.some(f => !f.isComplete()))
+				{
+					window.setTimeout(this.resumable.upload);
+				}
 			}).catch(() =>
 			{
 				// Something failed in the network.  We may want to catch this and give a nice error, but need
