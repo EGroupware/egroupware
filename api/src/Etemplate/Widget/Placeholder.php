@@ -138,8 +138,10 @@ class Placeholder extends Etemplate\Widget
 			$response->data('');
 			return;
 		}
-		// $entry['id'] must identify a single entry: a scalar id, or (calendar only) an id/recur_date pair
-		if(is_array($entry['id']) && count(array_diff(array_keys($entry['id']), ['id', 'recur_date'])))
+		// $entry['id'] must identify a single entry: a scalar id, or (calendar only) an id/recur_date pair,
+		// whose own 'id' is a scalar too - never nested further
+		if(is_array($entry['id']) && (count(array_diff(array_keys($entry['id']), ['id', 'recur_date'])) ||
+			isset($entry['id']['id']) && !is_scalar($entry['id']['id'])))
 		{
 			$response->message(lang('Invalid id'), 'error');
 			$response->data('');
