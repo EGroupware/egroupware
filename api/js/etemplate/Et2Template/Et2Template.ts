@@ -19,6 +19,7 @@ import {until} from "lit/directives/until.js";
 import {classMap} from "lit/directives/class-map.js";
 import {SelectOption} from "../Et2Select/FindSelectOptions";
 import {Et2LayoutController, Et2LayoutHost, Et2LayoutName, Et2LayoutSize} from "../Layout/Et2LayoutController/Et2LayoutController";
+import {et2_IDOMNode} from "../et2_core_interfaces";
 
 // @ts-ignore
 /**
@@ -220,12 +221,12 @@ export class Et2Template extends Et2Widget(LitElement) implements Et2LayoutHost
 	 *
 	 * @param _id is the id you're searching for
 	 */
-	getDOMWidgetById(_id) : typeof Et2Widget | null
+	getDOMWidgetById(_id) : et2_IDOMNode | null
 	{
 		let widget = this.getWidgetById(_id);
 		if(widget && (widget instanceof HTMLElement || widget.instanceOf(Et2Widget)))
 		{
-			return <typeof Et2Widget>widget;
+			return <et2_IDOMNode><unknown>widget;
 		}
 		return null
 	}
