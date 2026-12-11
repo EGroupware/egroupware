@@ -702,7 +702,7 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 			}
 			if(active)
 			{
-				this._gallery.setActiveIndicator(this._gallery.indicators[index])
+				this._gallery.setActiveIndicator(index);
 			}
 
 			// positions
@@ -834,39 +834,19 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 					let $indicator = this._gallery.container.find('.indicator');
 					$indicator
 						.addClass('paginating');
-					/*
-						.swipe(function(event, direction, distance)
-						{
-							// @ts-ignore
-							if(direction == jQuery.fn.swipe.directions.LEFT)
-							{
-								distance *= -1;
-							}
-							// @ts-ignore
-							else if(direction == jQuery.fn.swipe.directions.RIGHT)
-							{
-								// OK.
-							}
-							else
-							{
-								return;
-							}
-							jQuery(this).css('left', Math.min(0, parseInt(jQuery(this).css('left')) - (distance * 30)) + 'px');
-						});
-
-					 */
 
 					// Store the handler for removal later
 					this._wheelHandler = (event: WheelEvent) =>
 					{
-						// Convert delta as it was in original code
-						let _delta = event.deltaY / 120;
-						let delta = _delta;
+						// Positive when the wheel turns up (towards earlier thumbnails), negative when it turns down
+						let delta = -event.deltaY / 120;
 
 						let g_width = parseInt(getComputedStyle(this._gallery.container[0]).width);
-						let width = parseInt(getComputedStyle(this._gallery.indicatorContainer[0]).width);
+						// Width of all thumbnails: the strip itself is never wider than the gallery
+						let width = this._gallery.indicatorContainer[0].scrollWidth;
 						let left = parseInt(getComputedStyle(this._gallery.indicatorContainer[0]).left);
-						if(delta > 0 && left > g_width / 2)
+						// Already showing the first thumbnail
+						if(delta > 0 && left >= 0)
 						{
 							return;
 						}
@@ -883,7 +863,7 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 						}
 						// Move it about 5 indicators
 						let i_width = parseInt(getComputedStyle(this._gallery.activeIndicator[0]).width);
-						jQuery($indicator[0]).css('left', (left - (-delta * i_width * 5)) + 'px');
+						$indicator[0].style.left = Math.min(0, left + delta * i_width * 5) + 'px';
 
 						event.preventDefault();
 					};
@@ -894,24 +874,13 @@ export function ExposeMixin<B extends Constructor<LitElement>>(superclass : B)
 			}
 		}
 
+		/**
+		 * Called by the gallery when it starts moving to another slide
+		 *
+		 * Does nothing here; a widget using the mixin can override it.
+		 */
 		protected expose_onslide(index, slide)
 		{
-			//todo
-			//if (typeof this._super == 'undefined') return;
-			// First let parent try
-			let nm = this.find_nextmatch(this);
-			if(nm)
-			{
-				// See if we need to move the indicator
-				let indicator = this._gallery.container.find('.indicator');
-				let current = jQuery('.active', indicator).position();
-
-				if(current)
-				{
-					let width = parseInt(window.getComputedStyle(this._gallery.container[0]).width)
-					//	indicator.animate({left: (width / 2) - current.left}, 10);
-				}
-			}
 		}
 
 		protected async expose_onslideend(index, slide)
