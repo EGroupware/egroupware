@@ -307,8 +307,10 @@ class SqlFragment implements \Stringable, \ArrayAccess
 				{
 					if ($db->requireSqlFragmentObjects() && !($data instanceof self))
 					{
-						throw new Exception\InvalidArgument("db::column_data_implode('$glue',".print_r($array, true).
+						$e = new Exception\InvalidArgument("db::column_data_implode('$glue',".print_r($array, true).
 							"): integer array key $key used for a raw SQL fragment that is not an ".self::class." instance!");
+						_egw_log_exception($e);
+						throw $e;
 					}
 					if (empty($data)) continue;	// would give SQL error
 					$values[] = (string)$data;
