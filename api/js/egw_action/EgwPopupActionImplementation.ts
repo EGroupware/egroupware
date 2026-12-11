@@ -19,6 +19,31 @@ import {EgwPopupAction} from "./EgwPopupAction";
 import {egw} from "../jsapi/egw_global";
 import {FindActionTarget} from "../etemplate/FindActionTarget";
 
+/**
+ * The "copy" listener currently bound to each OS-clipboard target, so opening the context menu
+ * again on the same target replaces the listener instead of stacking another one.
+ */
+const osClipboardCopyListeners = new WeakMap<EventTarget, EventListener>();
+
+/**
+ * Position of a node relative to the top-left corner of its document, including scroll.
+ * A node that is not connected to a document, or is not an element, is at 0,0.
+ */
+function documentOffset(node : any) : { left : number, top : number }
+{
+	if(!node?.isConnected || typeof node.getBoundingClientRect !== "function")
+	{
+		return {left: 0, top: 0};
+	}
+	const rect = node.getBoundingClientRect();
+	const doc = node.ownerDocument;
+	const win = doc.defaultView ?? window;
+	return {
+		left: rect.left + win.scrollX - (doc.documentElement.clientLeft || 0),
+		top: rect.top + win.scrollY - (doc.documentElement.clientTop || 0)
+	};
+}
+
 export class EgwPopupActionImplementation implements EgwActionImplementation {
     type = "popup";
     auto_paste = true;
@@ -123,12 +148,9 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
             if ((typeof _context.posx != "number" || typeof _context.posy != "number") &&
                 typeof _context.id != "undefined") {
                 // Calculate context menu position from the given DOM-Node
-                let node = _context;
+                const offset = documentOffset(_context);
 
-                const x = jQuery(node).offset().left;
-                const y = jQuery(node).offset().top;
-
-                _context = {"posx": x, "posy": y};
+                _context = {"posx": offset.left, "posy": offset.top};
             }
 
 			let menu = null;
@@ -239,7 +261,7 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
         };
 
         if (window.egwIsMobile() || _context.manager.getActionsByAttr('singleClick', true).length > 0) {
-            _node.addEventListener('click',defaultHandler)//jQuery(_node).on('click', defaultHandler);
+            _node.addEventListener('click', defaultHandler);
             _context.iface?.handlers[this.type]?.push({type: 'click', listener: defaultHandler});
         } else {
             _node.ondblclick = defaultHandler;
@@ -325,12 +347,6 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
     };
 
     private _handleTapHold = function (_node, _callback) {
-        //TODO (todo-jquery): ATM we need to convert the possible given jquery dom node object into DOM Element, this
-        // should be no longer necessary after removing jQuery nodes.
-        if (typeof jQuery !== "undefined" && _node instanceof jQuery) {
-            _node = _node[0];
-        }
-
         let tap = new tapAndSwipe(_node, {
             // this threshold must be the same as the one set in et2_dataview_view_aoi
             tapHoldThreshold: 1000,
@@ -688,8 +704,8 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
 		const drop = _selected[0].getSelectedLinks('drop', true).links;
 
         // No drags & no drops means early exit (only by default added egw_cancel_drop does NOT count!)
-        if ((!drag || jQuery.isEmptyObject(drag)) &&
-            (!drop || jQuery.isEmptyObject(drop) ||
+        if ((!drag || Object.keys(drag).length === 0) &&
+            (!drop || Object.keys(drop).length === 0 ||
                 Object.keys(drop).length === 1 && typeof drop.egw_cancel_drop !== 'undefined')) {
             return;
         }
@@ -713,7 +729,7 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
             ui.offset = {top: event.offsetY, left: event.offsetX};
         }
         // Create default copy menu action
-        if (drag && !jQuery.isEmptyObject(drag)) {
+        if (drag && Object.keys(drag).length > 0) {
             // Don't re-add if it's there
             if (copy_action == null) {
                 // Create a drag action that allows linking
@@ -730,7 +746,7 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
                             clipboard.type = clipboard.type.concat(drag[k].actionObj.dragType);
                         }
                     }
-                    clipboard.type = jQuery.uniqueSort(clipboard.type);
+                    clipboard.type = [...new Set(clipboard.type)].sort();
                     // egwAction is a circular structure and can't be stringified so just take what we want
                     // Hopefully that's enough for the action handlers
                     for (const k in selected) {
@@ -787,7 +803,7 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
                 clipboard_action = mgr.addAction('popup', 'egw_os_clipboard', window.egw.lang('Copy to OS clipboard'), window.egw.image('copy'), function (action) {
 
                     if (document.queryCommandSupported('copy')) {
-                        jQuery(action.data.target).trigger('copy');
+                        action.data.target?.dispatchEvent(new Event('copy'));
                     }
                 }, true);
                 clipboard_action.group = 2.5;
@@ -800,7 +816,8 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
                 clipboard_action.set_caption(window.egw.lang('Copy "%1"', os_clipboard_caption.length > 20 ? os_clipboard_caption.substring(0, 20) + '...' : os_clipboard_caption));
                 clipboard_action.data.target = this._context.target;
             }
-            jQuery(clipboard_action.data.target).off('copy').on('copy', function (event) {
+            const copyTarget : EventTarget | undefined = clipboard_action.data.target;
+            const copyListener = function (event) {
                 try {
                     window.egw.copyTextToClipboard(os_clipboard_caption, clipboard_action.data.target, event).then((successful) => {
                         // Fallback
@@ -817,7 +834,17 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
 
                 } catch (err) {
                 }
-            });
+            };
+            if (copyTarget)
+            {
+                const previousListener = osClipboardCopyListeners.get(copyTarget);
+                if (previousListener)
+                {
+                    copyTarget.removeEventListener('copy', previousListener);
+                }
+                copyTarget.addEventListener('copy', copyListener);
+                osClipboardCopyListeners.set(copyTarget, copyListener);
+            }
             if (typeof _links[copy_action.id] == 'undefined') {
                 _links[copy_action.id] = {
                     "actionObj": copy_action,
@@ -845,7 +872,7 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
         }
 
         // Create default paste menu item
-        if (drop && !jQuery.isEmptyObject(drop)) {
+        if (drop && Object.keys(drop).length > 0) {
             // Create paste action
             // This injects the clipboard data and calls the original handler
             let paste_exec = function (action, selected) {
@@ -917,13 +944,8 @@ export class EgwPopupActionImplementation implements EgwActionImplementation {
 					{
 						continue;
 					}
-					// Add some choices - need to be a copy, or they interfere with
-                    // the original
-                    //replace jQuery with spread operator
-                    // set the Prototype of the copy set_onExecute is not available otherwise
-                    let drop_clone = drop[k].actionObj.clone()//Object.assign(Object.create(Object.getPrototypeOf(drop[k].actionObj)), drop[k].actionObj) //{...drop[k].actionObj};
-                    //warning This method is really slow
-                    //Object.setPrototypeOf(drop_clone, EgwAction.prototype)
+					// A copy, so changing it doesn't affect the original action
+                    let drop_clone = drop[k].actionObj.clone();
                     let parent = paste_action.parent === drop_clone.parent ? paste_action : (paste_action.getActionById(drop_clone.parent.id) || paste_action);
                     drop_clone.parent = parent;
                     drop_clone.onExecute = new EgwFnct(this, null, []);

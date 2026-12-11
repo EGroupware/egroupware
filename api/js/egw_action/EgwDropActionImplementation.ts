@@ -275,7 +275,7 @@ export class EgwDropActionImplementation implements EgwActionImplementation {
                     }, 0); // Timeout is needed to have it working in IE
                 }
                 // Set cursor back to auto. Seems FF can't handle cursor reversion
-                jQuery('body').css({cursor: 'auto'});
+                document.body.style.cursor = 'auto';
 
 				targetAOI.triggerEvent(EGW_AI_DRAG_OUT, {event: event, ui: self.getTheDraggedData()});
 
