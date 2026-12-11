@@ -123,17 +123,6 @@ const new_line_reg = /<\/?(p|br)\s*\/?>\n?/ig;
 const alive_messages = [];
 
 /**
- * Decode html entities so they can be added via .text(_str), eg. html_entity_decode('&amp;') === '&'
- *
- * Dead code (unused in the original .js too) - left untouched, including
- * its jQuery usage, since there's no behavior to preserve or observe.
- */
-function html_entity_decode(_str : string) : string
-{
-	return _str && _str.indexOf('&') != -1 ? (<any>jQuery)('<span>'+_str+'</span>').text() : _str;
-}
-
-/**
  * Methods to display a success or error message and the app-header
  */
 class Message implements MessageModule
