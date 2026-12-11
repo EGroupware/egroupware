@@ -29,7 +29,9 @@ class ResumableStub
 			uniqueIdentifier: file.name,
 			progress: () => 0,
 			abort: () => null,
-			cancel: () => null
+			// like Resumable: a canceled file leaves the queue
+			cancel: () => this.removeFile(resumableFile),
+			isComplete: () => false
 		};
 		resumableFile.file.uniqueIdentifier = file.name;
 		this.files.push(resumableFile);
