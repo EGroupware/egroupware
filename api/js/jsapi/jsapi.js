@@ -710,44 +710,45 @@ window.egw_get_file_editor_prefered_mimes = function(_mime)
 /**
  * Install click handlers for popup and multiple triggers of uiaccountselection
  */
-jQuery(function(){
-	jQuery(document).on('click', '.uiaccountselection_trigger',function(){
-		var selectBox = document.getElementById(this.id.replace(/(_multiple|_popup)$/, ''));
-		if (selectBox)
-		{
-			var link = selectBox.getAttribute('data-popup-link');
+document.addEventListener('click', function(e){
+	const trigger = e.target instanceof Element ? e.target.closest('.uiaccountselection_trigger') : null;
+	if (!trigger) return;
+	var selectBox = document.getElementById(trigger.id.replace(/(_multiple|_popup)$/, ''));
+	if (selectBox)
+	{
+		var link = selectBox.getAttribute('data-popup-link');
 
-			if (selectBox.multiple || this.id.match(/_popup$/))
+		if (selectBox.multiple || trigger.id.match(/_popup$/))
+		{
+			window.open(link, 'uiaccountsel', 'width=600,height=420,toolbar=no,scrollbars=yes,resizable=yes');
+		}
+		else
+		{
+			selectBox.size = 4;
+			selectBox.multiple = true;
+			if (selectBox.options[0].value=='') selectBox.options[0] = null;
+
+			if (!selectBox.classList.contains('groupmembers') && !selectBox.classList.contains('selectbox'))	// no popup!
 			{
-				window.open(link, 'uiaccountsel', 'width=600,height=420,toolbar=no,scrollbars=yes,resizable=yes');
+				trigger.src = egw.image('search');
+				trigger.title = egw.lang('Search accounts');
 			}
 			else
 			{
-				selectBox.size = 4;
-				selectBox.multiple = true;
-				if (selectBox.options[0].value=='') selectBox.options[0] = null;
-
-				if (!jQuery(selectBox).hasClass('groupmembers') && !jQuery(selectBox).hasClass('selectbox'))	// no popup!
-				{
-					this.src = egw.image('search');
-					this.title = egw.lang('Search accounts');
-				}
-				else
-				{
-					this.style.display = 'none';
-					selectBox.style.width = '100%';
-				}
+				trigger.style.display = 'none';
+				selectBox.style.width = '100%';
 			}
 		}
-	});
-	jQuery(document).on('change', 'select.uiaccountselection',function(e){
-		if (this.value == 'popup')
-		{
-			var link = this.getAttribute('data-popup-link');
-			window.open(link, 'uiaccountsel', 'width=600,height=420,toolbar=no,scrollbars=yes,resizable=yes');
-			e.preventDefault();
-		}
-	});
+	}
+});
+document.addEventListener('change', function(e){
+	const selectBox = e.target instanceof Element ? e.target.closest('select.uiaccountselection') : null;
+	if (selectBox && selectBox.value == 'popup')
+	{
+		var link = selectBox.getAttribute('data-popup-link');
+		window.open(link, 'uiaccountsel', 'width=600,height=420,toolbar=no,scrollbars=yes,resizable=yes');
+		e.preventDefault();
+	}
 });
 
 // IE does not support ES6 therefore we need to use polyfill function

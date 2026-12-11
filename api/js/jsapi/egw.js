@@ -459,11 +459,20 @@ window.egw_import = (function()
 
 		if(typeof console != "undefined" && console.timeEnd) console.timeEnd("egw");
 		var end_time = (new Date).getTime();
-		var gen_time_div = jQuery('#divGenTime_'+window.egw_appName);
-		if (!gen_time_div.length) gen_time_div = jQuery('.pageGenTime');
-		var gen_time_async = jQuery('.asyncIncludeTime').length > 0 ? jQuery('.asyncIncludeTime'):
-				gen_time_div.append('<span class="asyncIncludeTime"></span>').find('.asyncIncludeTime');
-		gen_time_async.text(egw.lang ? egw.lang('async includes took %1s', (end_time - start_time) / 1000) : 'async includes took ' + (end_time - start_time) / 1000);
+		let gen_time_async = Array.from(document.querySelectorAll('.asyncIncludeTime'));
+		if (!gen_time_async.length)
+		{
+			const app_gen_time_div = document.getElementById('divGenTime_'+window.egw_appName);
+			const gen_time_divs = app_gen_time_div ? [app_gen_time_div] : document.querySelectorAll('.pageGenTime');
+			gen_time_async = Array.from(gen_time_divs, (div) =>
+			{
+				const span = document.createElement('span');
+				span.className = 'asyncIncludeTime';
+				return div.appendChild(span);
+			});
+		}
+		const gen_time_text = egw.lang ? egw.lang('async includes took %1s', (end_time - start_time) / 1000) : 'async includes took ' + (end_time - start_time) / 1000;
+		gen_time_async.forEach((span) => span.textContent = gen_time_text);
 		gen_time_async = null;
 
 		// Make sure opener knows when we close - start a heartbeat
@@ -542,7 +551,7 @@ window.egw_import = (function()
 		}
 
 		// set sidebox for tabed templates
-		var sidebox = egw_script.getAttribute('data-setSidebox') || jQuery('#late-sidebox').attr('data-setSidebox');
+		var sidebox = egw_script.getAttribute('data-setSidebox') || document.getElementById('late-sidebox')?.getAttribute('data-setSidebox');
 		if (window.framework && sidebox && sidebox !== 'null')
 		{
 			window.framework.setSidebox.apply(window.framework, JSON.parse(sidebox));
@@ -554,18 +563,38 @@ window.egw_import = (function()
 		var resize_attempt = 0;
 		var remember_size_timeout;
 		var popup_had_skeleton = false;
+		// Size of the content box: the border box (offsetWidth/-Height) minus padding and border.
+		// undefined for a missing element, so the sums below come out NaN and nothing gets resized.
+		const content_size = function(node, dimension)
+		{
+			if (!node) return undefined;
+			const style = getComputedStyle(node);
+			const [start, end] = dimension === 'width' ? ['Left', 'Right'] : ['Top', 'Bottom'];
+			return (dimension === 'width' ? node.offsetWidth : node.offsetHeight) -
+				(parseFloat(style['padding'+start]) || 0) - (parseFloat(style['padding'+end]) || 0) -
+				(parseFloat(style['border'+start+'Width']) || 0) - (parseFloat(style['border'+end+'Width']) || 0);
+		};
+		// Size of the margin box: the border box (offsetWidth/-Height) plus margins, undefined for a missing element
+		const margin_size = function(node, dimension)
+		{
+			if (!node) return undefined;
+			const style = getComputedStyle(node);
+			const [start, end] = dimension === 'width' ? ['Left', 'Right'] : ['Top', 'Bottom'];
+			return (dimension === 'width' ? node.offsetWidth : node.offsetHeight) +
+				(parseFloat(style['margin'+start]) || 0) + (parseFloat(style['margin'+end]) || 0);
+		};
 		var resize_popup = function()
 		{
-			var $main_div = jQuery('#popupMainDiv');
-			let $et2 = jQuery('.et2_container');
-			let $widthNode = $et2;
-			let $layoutTable = jQuery(".et2_container > * > table", $main_div);
-			if ($layoutTable.length && $et2.width() < $layoutTable.width())
+			var main_div = document.getElementById('popupMainDiv');
+			let et2 = document.querySelector('.et2_container');
+			let widthNode = et2;
+			let layoutTable = document.querySelector('#popupMainDiv .et2_container > * > table');
+			if (layoutTable && content_size(et2, 'width') < content_size(layoutTable, 'width'))
 			{
 				// Still using a layout table, and it's bigger.
 				// Use the layout table for width calculation only: its height is the whole unscrolled
 				// content, which grew the popup past the screen (eg. Firefox and InfoLog's print view)
-				$widthNode = $layoutTable;
+				widthNode = layoutTable;
 			}
 			var w = {
 				width: egw_getWindowInnerWidth(),
@@ -573,16 +602,16 @@ window.egw_import = (function()
 			};
 			// Use et2_container for width since #popupMainDiv is full width, but we still need
 			// to take padding/margin into account
-			var fit_width = $widthNode.outerWidth(true);
-			var fit_height = $et2.outerHeight(true);
-			var main_extra_width = $main_div.outerWidth(true) - $main_div.width();
-			var main_extra_height = $main_div.outerHeight(true) - $main_div.height();
+			var fit_width = margin_size(widthNode, 'width');
+			var fit_height = margin_size(et2, 'height');
+			var main_extra_width = margin_size(main_div, 'width') - content_size(main_div, 'width');
+			var main_extra_height = margin_size(main_div, 'height') - content_size(main_div, 'height');
 
 			// A template with a layout fills the window and scrolls, so the container never says how big its
 			// content is - ask the layout how big it would like to be instead
 			// (a template, not any widget with a layout: a custom fields widget inside a template without
 			// one has a layout of its own that says nothing about how big the popup should be)
-			const layoutHost = $et2[0] ? $et2[0].querySelector('et2-template[layout]') : null;
+			const layoutHost = et2 ? et2.querySelector('et2-template[layout]') : null;
 			const preferred = layoutHost && typeof layoutHost.getPreferredSize === 'function' ?
 							  layoutHost.getPreferredSize() : null;
 			if (preferred)
@@ -599,7 +628,7 @@ window.egw_import = (function()
 			// Chrome does not open the file picker from a window less than about 250px high:
 			// input.click() fires "cancel" right away and nothing shows (eg. mail's import message popup),
 			// so a popup with a file upload never fits itself smaller than that
-			if ($et2[0] && $et2[0].querySelector('et2-file, et2-vfs-upload, input[type=file]'))
+			if (et2 && et2.querySelector('et2-file, et2-vfs-upload, input[type=file]'))
 			{
 				fit_height = Math.max(fit_height, MIN_FILE_PICKER_POPUP_HEIGHT - main_extra_height);
 			}
@@ -653,14 +682,10 @@ window.egw_import = (function()
 					if (typeof own.rememberPopupSize === 'function') own.rememberPopupSize(popup_had_skeleton);
 				}, 400);
 			}
-			$main_div = null;
-			$et2 = null;
-			$widthNode = null;
-			$layoutTable = null;
 		};
 
 		// rest needs DOM to be ready
-		jQuery(function()
+		const on_dom_ready = function()
 		{
 			// load etemplate2 template(s)
 			document.querySelectorAll('form.et2_container[data-etemplate]').forEach(node =>
@@ -730,7 +755,7 @@ window.egw_import = (function()
 					this.loading_prompt('connectionLost', true, '', null);
 				}, egw(window));
 				window.Offline.on('up', function(){
-					jQuery('.close', '#egw_message').click();
+					document.querySelectorAll('#egw_message .close').forEach((button) => button.click());
 					this.loading_prompt('connectionLost', false);
 				}, egw(window));
 			}
@@ -778,7 +803,16 @@ window.egw_import = (function()
 			catch(e) {
 				// ignore SecurityError exception if top is different security context / cross-origin
 			}
-		});
+		};
+		// runs with document as this, which the websocket egw.json() call above uses as its context
+		if (document.readyState === 'loading')
+		{
+			document.addEventListener('DOMContentLoaded', () => on_dom_ready.call(document), {once: true});
+		}
+		else
+		{
+			on_dom_ready.call(document);
+		}
 	});
 	//
 	window.egw_LAB.wait = window.egw_ready.then;
