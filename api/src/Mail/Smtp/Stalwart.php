@@ -1492,7 +1492,10 @@ class Stalwart extends Sql
 							unset($aliases[$key]);
 						}
 						// then create new mailing list
-						$this->mailingList($alias_email, [$email, $object['emailAddress']]);
+						// a list of an earlier call may already exist: keep its recipients
+						$this->mailingList($alias_email, array_values(array_unique(array_merge(
+							array_keys($this->getMailingListByEmail($alias_email)['recipients'] ?? []),
+							[$email, $object['emailAddress']]))));
 					}
 					return $changed;    // nothing changed --> retrying would give the same error again
 			}
@@ -1534,16 +1537,12 @@ class Stalwart extends Sql
 			'aliases' => $this->aliasesPatch($aliases),
 			'description' => $description,
 		];
-		if (!$emailAccount)
-		{
-			// the list holding $email itself: also a group's list (named like the group, eg. group "SV" --> sv@),
-			// otherwise it is not found and creating it again fails with primaryKeyViolation
-			// (array_filter() keeps the keys, so the first match is not necessarily [0])
-			$stalwart_mailing_list = array_values(array_filter($this->getMailingListByRecipient($email, false, true),
-				fn($list) => $list['emailAddress'] === $email))[0] ?? null;
-		}
+		// the list holding $email itself, also a group's list (named like the group, eg. group "SV" --> sv@),
+		// otherwise it is not found and creating it again fails with primaryKeyViolation
+		// (always, also if an account currently holds $email: a list of an earlier call may already exist)
+		$stalwart_mailing_list = $this->getMailingListByEmail($email);
 		// remove $email from account currently holding it
-		else
+		if ($emailAccount)
 		{
 			$response = $this->jmapClient()->jmapCall([
 				['x:Account/get', [
@@ -1594,6 +1593,39 @@ class Stalwart extends Sql
 			}
 		}
 		return $stalwart_mailing_list['id'] ?? $listId;
+	}
+
+	/**
+	 * Get the mailing-list holding the given email address itself (also a group's list)
+	 *
+	 * The text filter of x:MailingList/query finds lists by their name and recipients, but NOT by their own email address:
+	 * searching for "buero@example.org" finds no list "buero", which made creating it a second time fail with
+	 * primaryKeyViolation (shared alias of several accounts, eg. buero@example.org).
+	 * So we search for the local part and compare the email address.
+	 *
+	 * @param string $email
+	 * @return ?array mailing-list or null if there is none
+	 */
+	public function getMailingListByEmail(string $email) : ?array
+	{
+		[$name] = explode('@', $email);
+		$response = $this->jmapClient()->jmapCall([
+			['x:MailingList/query', [
+				'filter' => ['text' => self::name2stalwart($name)],
+				'limit' => 500,
+			], 'a'],
+			['x:MailingList/get', [
+				'#ids' => ['name' => 'x:MailingList/query', 'path' => '/ids', 'resultOf' => 'a'],
+			], 'b']
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+		foreach($response['methodResponses'][1][1]['list'] ?? [] as $list)
+		{
+			if (strtolower($list['emailAddress'] ?? '') === strtolower($email))
+			{
+				return $list;
+			}
+		}
+		return null;
 	}
 
 	/**
