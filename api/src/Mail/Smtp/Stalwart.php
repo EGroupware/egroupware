@@ -1237,6 +1237,7 @@ class Stalwart extends Sql
 				], 'b'],
 				['x:Account/get', [
 					'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'b'],
+					'properties' => ['name'],	// only id and name are used, the full accounts (quotas, aliases, memberships) are much slower
 				], 'c'],
 			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 			$page = $response['methodResponses'][1][1]['list'] ?? [];
