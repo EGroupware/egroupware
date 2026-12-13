@@ -712,6 +712,10 @@ class Stalwart extends Sql
 	}
 
 	const NON_MAILBOX_GROUP_PREFIX = 'noreply-';
+	/**
+	 * Accounts requested per page when listing all accounts of a domain
+	 */
+	const ACCOUNT_QUERY_PAGE = 100;
 
 	/**
 	 * Explicit, admin-chosen Stalwart-sync modes for a group (edit-group UI, shown only when a
@@ -1216,19 +1220,33 @@ class Stalwart extends Sql
 			$stalwartIds[$row['account_id']] = $row['mail_value'];
 		}
 		$domainId = $this->domainId($this->defaultDomain) ?? throw new \Exception("Domain '$this->defaultDomain' not found!");
-		$response = $this->jmapClient()->jmapCall([
-			['x:Account/query', [
-				'filter' => /*JmapHttp::filterConditions('AND', [
-					JmapHttp::filterConditions('OR', ['name' => array_diff_key($memberships, array_flip($stalwartIds))]),*/
-				[
-					'domainId' => $domainId,
-				],
-			], 'b'],
-			['x:Account/get', [
-				'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'b'],
-			], 'c'],
-		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-		foreach($response['methodResponses'][1][1]['list'] as $group)
+		// all accounts of the domain, page by page: Stalwart returns only one page per query, a domain with more users and groups than
+		// that would otherwise show its further groups as missing, and creating them fails (primaryKeyViolation: they exist)
+		$accounts = [];
+		for($position = 0; ; $position += self::ACCOUNT_QUERY_PAGE)
+		{
+			$response = $this->jmapClient()->jmapCall([
+				['x:Account/query', [
+					'filter' => /*JmapHttp::filterConditions('AND', [
+						JmapHttp::filterConditions('OR', ['name' => array_diff_key($memberships, array_flip($stalwartIds))]),*/
+					[
+						'domainId' => $domainId,
+					],
+					'position' => $position,
+					'limit' => self::ACCOUNT_QUERY_PAGE,
+				], 'b'],
+				['x:Account/get', [
+					'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'b'],
+				], 'c'],
+			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+			$page = $response['methodResponses'][1][1]['list'] ?? [];
+			$accounts = array_merge($accounts, $page);
+			if (count($response['methodResponses'][0][1]['ids'] ?? $page) < self::ACCOUNT_QUERY_PAGE)
+			{
+				break;
+			}
+		}
+		foreach($accounts as $group)
 		{
 			if (($key=array_search($group['name'], $memberships)) !== false ||
 				str_starts_with($group['name'], self::NON_MAILBOX_GROUP_PREFIX) &&
