@@ -90,6 +90,48 @@ describe("Et2Datagrid printing", () =>
 });
 
 /**
+ * Contract under test: a printed header is as wide as the rows, so columns line up with their
+ * cells. On screen the header's right padding holds the column-selection button and matches the
+ * body's scrollbar gutter; in print neither is there.
+ * Setup: a rendered grid with one column, with and without the print class.
+ */
+describe("Et2Datagrid print header", () =>
+{
+	it("has no right padding in print, so it is as wide as the rows", async() =>
+	{
+		const grid = new Et2Datagrid();
+		grid.dataProvider = <any>{
+			fetchPage: async() => ({rows: [], total: 0}),
+			getDataStorePrefix: () => "test",
+			normalizeRowId: (rowId) => String(rowId ?? ""),
+			toProviderRowId: (rowId) => rowId,
+			refresh: async() => ({rows: [], removedRowIds: []})
+		};
+		grid.columns = <any>[{key: "name", title: "Name"}];
+		grid.templateData = <any>{columns: grid.columns};
+		grid.style.width = "400px";
+		document.body.append(grid);
+		await grid.updateComplete;
+
+		try
+		{
+			const header = <HTMLElement>grid.shadowRoot.querySelector(".dg-header");
+			const table = <HTMLElement>grid.shadowRoot.querySelector(".dg-body table");
+			assert.isAbove(parseFloat(getComputedStyle(header).paddingRight), 0, "screen header should keep space for the column selection");
+
+			grid.classList.add("print");
+
+			assert.equal(getComputedStyle(header).paddingRight, "0px");
+			assert.equal(header.clientWidth, table.getBoundingClientRect().width, "printed header is not as wide as the rows");
+		}
+		finally
+		{
+			grid.remove();
+		}
+	});
+});
+
+/**
  * Contract under test: once printing is over the controller puts the body back where it was
  * scrolled to - printing lays the body out unscrolled - from before the first print rows only.
  */

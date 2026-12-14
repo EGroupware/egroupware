@@ -23,6 +23,13 @@ export default css`
 		display: none;
 	}
 
+	/* The header's right padding holds the column-selection button and matches the body's scrollbar
+	 * gutter. Neither is there in print, and keeping it would make the header narrower than the rows,
+	 * so columns would not line up with their cells. */
+	:host(.print) .dg-header {
+		padding-right: 0;
+	}
+
 	/* The virtualized rows stay in the DOM, with their virtualizer, but empty and out of the
 	 * way: the static print rows are in #print-rows beside them. */
 	:host(.print) .dg-body #rows {
