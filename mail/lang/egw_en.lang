@@ -864,3 +864,4 @@ read & write	mail	en	read & write
 allows a user to read and write the mailbox (this server ties keeping seen/unseen information to write access).	mail	en	Allows a user to read and write the mailbox (this server ties keeping seen/unseen information to write access).
 warning	mail	en	Warning
 could not read the existing vacation notice (%1) - showing defaults instead.	mail	en	Could not read the existing vacation notice (%1) - showing defaults instead.
+login id '%1' must not contain '@' to create or sync a stalwart mail account for it!	mail	en	Login ID '%1' must not contain '@' to create or sync a Stalwart mail account for it!
