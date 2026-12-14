@@ -20,9 +20,13 @@ const APP_SOURCE = '/calendar/js/app.ts';
  * Setup: a bare Object.create(CalendarApp.prototype) with the few fields and the list nextmatch
  * _set_autorefresh() reads, over a plain element standing in for the tab; fake timers.
  *
+ * The tab also gets "hide" and "show" for its side panels, with the side in event.detail, and
+ * setState() hides the todo panel on most views - those must leave the autorefresh running, or it
+ * stops after its first tick.
+ *
  * Pass criteria: addEventListener is called twice in total across many calls; a hide that outlasts
- * the interval followed by a show refreshes once, a short hide does not refresh; destroy-time
- * unbinding removes both listeners.
+ * the interval followed by a show refreshes once, a short hide does not refresh; side panel
+ * hide/show leave the ticks going; destroy-time unbinding removes both listeners.
  *
  * Environment: no network.
  */
@@ -126,6 +130,22 @@ describe('CalendarApp._set_autorefresh()', () =>
 		tab.dispatchEvent(new Event('hide'));
 		clock.tick(30 * 1000);
 		assert.equal(app._autorefresh_refresh.callCount, 1, 'no ticks while the tab is hidden');
+	});
+
+	it('keeps ticking when a side panel is hidden or shown', () =>
+	{
+		app._set_autorefresh();
+
+		// What setState() causes on every view without the todo panel
+		tab.dispatchEvent(new CustomEvent('hide', {detail: {name: 'calendar', side: 'right'}}));
+		clock.tick(60 * 1000);
+		assert.equal(app._autorefresh_refresh.callCount, 1, 'a side panel hide does not stop it');
+
+		// Half way through the interval: a restarted timer would only tick 60 s from here
+		clock.tick(30 * 1000);
+		tab.dispatchEvent(new CustomEvent('show', {detail: {name: 'calendar', side: 'left'}}));
+		clock.tick(30 * 1000);
+		assert.equal(app._autorefresh_refresh.callCount, 2, 'nor does a side panel show restart it');
 	});
 
 	it('starts no timer, and still binds nothing extra, when autorefresh is off', () =>

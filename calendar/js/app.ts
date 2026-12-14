@@ -4443,6 +4443,11 @@ export class CalendarApp extends EgwApp
 	 * until the tab was actually hidden or shown - and each stale "show" then ran its own
 	 * _set_autorefresh() and added still more.
 	 *
+	 * The tab also gets "hide" and "show" for its side panels, with the side in event.detail -
+	 * setState() hides the todo panel on every view but the single-user day view, and that
+	 * "hide" would stop the autorefresh after its first tick.  Only the tab's own hide and
+	 * show, which carry no side, pause and resume it.
+	 *
 	 * @param {Element} el the calendar's tab (egw-app)
 	 */
 	private _bindAutorefreshTabEvents(el : Element)
@@ -4453,8 +4458,11 @@ export class CalendarApp extends EgwApp
 		}
 		this._unbindAutorefreshTabEvents();
 
-		const hide = () =>
+		const isSidePanel = (event : Event) => !!(<CustomEvent>event).detail?.side;
+		const hide = (event : Event) =>
 		{
+			if(isSidePanel(event)) return;
+
 			// Stop - also drops the pending timeout from an earlier hide
 			window.clearInterval(this._autorefresh_timer);
 			this._autorefresh_stale = false;
@@ -4471,8 +4479,10 @@ export class CalendarApp extends EgwApp
 				this._autorefresh_stale = true;
 			}, time * 1000);
 		};
-		const show = () =>
+		const show = (event : Event) =>
 		{
+			if(isSidePanel(event)) return;
+
 			const stale = this._autorefresh_stale;
 			this._autorefresh_stale = false;
 
