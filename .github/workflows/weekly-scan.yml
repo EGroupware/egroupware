@@ -34,8 +34,9 @@ jobs:
       matrix:
         browser: [ firefox, chromium ]
     runs-on: ubuntu-24.04
-    # about an hour per browser measured locally; a confirmation rerun per failing scenario adds to it
-    timeout-minutes: 150
+    # in CI Chromium takes about 80 minutes and Firefox about 145 (2026-12), plus 5 for the instance; a
+    # confirmation rerun per failing scenario adds to it
+    timeout-minutes: 210
     env:
       COMPOSE_PROJECT_NAME: egwscan
       SCAN_APPS: ${{ inputs.apps }}

@@ -12,7 +12,7 @@
  * dropped, as the request itself is reported.
  */
 import {chromium} from 'playwright';
-import type {Browser, BrowserContext, CDPSession, Page} from 'playwright';
+import type {Browser, BrowserContext, CDPSession, Page, Request} from 'playwright';
 import {ALL_ERRORS, pollPage, sleep, unwrapResult, wrapForPage} from './driver.mts';
 import type {Driver, DriverOptions, ErrorSupport, Measurement, PageFunction, ScanError, WaitOptions, WindowOption} from './driver.mts';
 
@@ -114,10 +114,18 @@ export class ChromiumDriver implements Driver
 			const e = error.error();
 			push('pageerror', e.stack || e.message, error.page()?.url());
 		});
+		// Chromium ends every HEAD request it got a response for as net::ERR_ABORTED (DevTools' loadingFailed with
+		// canceled: true, not loadingFinished), while the page's fetch() resolves normally.  Such a HEAD request is
+		// not reported as failed: an error status of its response is reported by the response handler below.
+		const answered = new WeakSet<Request>();
 		this.context.on('requestfailed', request =>
-			push('requestfailed', `${request.method()} ${request.url()} ${request.failure()?.errorText}`, request.url()));
+		{
+			if (request.method() === 'HEAD' && answered.has(request)) return;
+			push('requestfailed', `${request.method()} ${request.url()} ${request.failure()?.errorText}`, request.url());
+		});
 		this.context.on('response', response =>
 		{
+			answered.add(response.request());
 			if (response.status() >= 400)
 			{
 				push('http', `${response.request().method()} ${response.url()} ${response.status()} ${response.statusText()}`, response.url());
