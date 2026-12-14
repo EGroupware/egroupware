@@ -125,13 +125,20 @@ trait RestClientTrait
 		$redirects_left = $follow;
 		while (true)
 		{
-			if ($only_public)
-			{
-				$this->checkPublicIP($url);
-			}
+			$resolved_ips = $only_public ? $this->checkPublicIP($url) : null;
+
 			if (!($curl = curl_init($url)))
 			{
 				throw new \Exception(curl_error($curl));
+			}
+			// pin curl's own resolution to exactly the address(es) just validated above, so curl
+			// connects to the same address that was checked - skipped when the host is already a
+			// literal IP (checkPublicIP() still ran, just has nothing to pin)
+			if ($resolved_ips && ($host = parse_url($url, PHP_URL_HOST)) && !filter_var(trim($host, '[]'), FILTER_VALIDATE_IP))
+			{
+				$port = parse_url($url, PHP_URL_PORT) ?: (strtolower((string)parse_url($url, PHP_URL_SCHEME)) === 'https' ? 443 : 80);
+				curl_setopt($curl, CURLOPT_RESOLVE, [$host.':'.$port.':'.implode(',', array_map(
+					static fn($ip) => str_contains($ip, ':') ? "[$ip]" : $ip, $resolved_ips))]);
 			}
 			curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($curl, CURLOPT_HEADER, true);
@@ -269,10 +276,12 @@ trait RestClientTrait
 	 * Check host does not resolve to a private or reserved IP address
 	 *
 	 * @param string $url hostname or URL
-	 * @throws \InvalidArgumentException if $host is or resolved to private or reserved IP address, or $url has a non-http(s) scheme
-	 * @return void
+	 * @throws \InvalidArgumentException if $host is, or resolves to, a private/reserved/local or
+	 *  unresolvable address, or $url has a non-http(s) scheme
+	 * @return string[] the validated public IP address(es) the host resolves to (a single-element
+	 *  array when $host was already a literal IP)
 	 */
-	public function checkPublicIP(string $url)
+	public function checkPublicIP(string $url) : array
 	{
 		// reject any explicit non-http(s) scheme (eg. file://, gopher://) - a bare hostname (no
 		// scheme at all) is left alone, parse_url() then returns null for PHP_URL_SCHEME
@@ -311,6 +320,7 @@ trait RestClientTrait
 			{
 				throw new \InvalidArgumentException("Host '{$host}' is a private or reserved IP address!");
 			}
+			return [$host];
 		}
 		// curl (via the system resolver's inet_aton-style numeric-host parsing) also accepts
 		// decimal ("2130706433"), hex ("0x7f000001"), octal ("0177.0.0.1") and "short" dotted
@@ -323,20 +333,41 @@ trait RestClientTrait
 		{
 			throw new \InvalidArgumentException("Host '{$host}' uses a non-standard IP notation, which is not allowed!");
 		}
-		// if not try to resolve it
+		// if not try to resolve it, via both the OS resolver and explicit DNS - and fail closed
+		// (reject) if it can't be resolved into at least one address at all
 		else
 		{
-			foreach (dns_get_record($host) as $record)
+			$normalized = rtrim(strtolower($host), '.');
+			if ($normalized === '' || $normalized === 'localhost' ||
+				$normalized === 'ip6-localhost' || $normalized === 'ip6-loopback' ||
+				str_ends_with($normalized, '.localhost') || str_ends_with($normalized, '.localdomain'))
+			{
+				throw new \InvalidArgumentException("Host '{$host}' is a local hostname, which is not allowed!");
+			}
+			// also resolve via the OS resolver (/etc/hosts, NSS), not just DNS - curl itself can
+			// connect through either
+			$ips = @gethostbynamel($host) ?: [];
+			foreach (@dns_get_record($host, DNS_A | DNS_AAAA) ?: [] as $record)
 			{
 				// dns_get_record() returns the address under 'ip' for A records, but 'ipv6' for AAAA
-				$ip = $record['type'] === 'AAAA' ? ($record['ipv6'] ?? null) : ($record['ip'] ?? null);
-				if (in_array($record['type'], ['A', 'AAAA'], true) && $ip !== null &&
-					!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6 |
-						FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE))
+				if (($ip = $record['type'] === 'AAAA' ? ($record['ipv6'] ?? null) : ($record['ip'] ?? null)) !== null)
+				{
+					$ips[] = $ip;
+				}
+			}
+			if (!($ips = array_unique($ips)))
+			{
+				throw new \InvalidArgumentException("Host '{$host}' could not be resolved to a public IP address!");
+			}
+			foreach ($ips as $ip)
+			{
+				if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6 |
+					FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE))
 				{
 					throw new \InvalidArgumentException("Host '{$host}' resolves to private or reserved IP address '{$ip}'!");
 				}
 			}
+			return $ips;
 		}
 	}
 }

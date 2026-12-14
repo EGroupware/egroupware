@@ -24,11 +24,12 @@ use EGroupware\Api\Exception\Http as HttpException;
  * following, header parsing, the SSRF guard on redirect targets) is exactly what regressed
  * silently before (it lived in an unnamespaced, untested doc/ script for years).
  *
- * NOT covered here: checkPublicIP()'s DNS-resolution branch for a hostname that isn't already a
- * literal IP (dns_get_record() has no injection seam in this trait, unlike admin_mail's
- * dnsQuery() wrapper) - only the two literal-IP branches are tested, which is where the actual
- * security-relevant filter_var() logic lives; the DNS branch is a thin pass-through to the same
- * filter_var() check per resolved record.
+ * NOT covered here: checkPublicIP()'s resolution of a real public hostname via live DNS (neither
+ * dns_get_record() nor gethostbynamel() has an injection seam in this trait, unlike admin_mail's
+ * dnsQuery() wrapper, and this environment can't rely on outbound DNS/network access) - the
+ * per-resolved-IP filter_var() check itself is exercised via the literal-IP tests below instead.
+ * The local-hostname short-circuit (localhost and friends) and the fail-closed-on-unresolvable
+ * path ARE covered, deterministically, without any DNS lookup taking place.
  */
 class RestClientTraitTest extends \PHPUnit\Framework\TestCase
 {
@@ -218,12 +219,54 @@ EOT;
 		$this->addToAssertionCount(1);
 	}
 
+	/**
+	 * These resolve only via the OS resolver (/etc/hosts), not via dns_get_record() - rejected by
+	 * name, deterministically and without any DNS lookup, rather than relying on that resolution
+	 * gap being caught after the fact.
+	 */
+	public static function localHostnames() : array
+	{
+		return [
+			'localhost' => ['http://localhost/'],
+			'localhost with trailing dot' => ['http://localhost./'],
+			'localhost, different case' => ['http://LOCALHOST/'],
+			'subdomain of localhost' => ['http://sub.localhost/'],
+			'localdomain suffix' => ['http://host.localdomain/'],
+			'ip6-localhost' => ['http://ip6-localhost/'],
+			'ip6-loopback' => ['http://ip6-loopback/'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('localHostnames')]
+	public function testCheckPublicIpRejectsLocalHostname(string $url)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		$this->client()->checkPublicIP($url);
+	}
+
+	public function testCheckPublicIpFailsClosedOnUnresolvableHostname()
+	{
+		// must reject, not silently pass, when the name resolves to nothing at all (an empty/false
+		// gethostbynamel()/dns_get_record() result must not be read as "no address, so allow")
+		$this->expectException(\InvalidArgumentException::class);
+		$this->client()->checkPublicIP('http://this-name-does-not-resolve-anywhere.invalid/');
+	}
+
 	// --- api(): SSRF guard integration ---
 
 	public function testApiRejectsPrivateIpBeforeConnectingWhenOnlyPublic()
 	{
 		$this->expectException(\InvalidArgumentException::class);
 		$this->client()->api('http://127.0.0.1:1/', 'GET', '', [], $dummy, 3, true);
+	}
+
+	public function testApiRejectsLocalhostHostnameWhenOnlyPublic()
+	{
+		// "localhost" must be rejected the same as any other loopback address, even though it's a
+		// hostname rather than an IP literal
+		$port = parse_url(self::$server_url, PHP_URL_PORT);
+		$this->expectException(\InvalidArgumentException::class);
+		$this->client()->api("http://localhost:$port/json", 'GET', '', [], $dummy, 3, true);
 	}
 
 	public function testApiAllowsLoopbackWhenOnlyPublicIsFalse()
