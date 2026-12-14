@@ -135,6 +135,39 @@ class AclCheckAccessTest extends \EGroupware\Api\AppTest
 	}
 
 	/**
+	 * A responsible (but non-owner) user must get implicit READ access to a PRIVATE entry too -
+	 * being made responsible is itself the owner sharing that one entry, and must not additionally
+	 * require a blanket PRIVAT ACL grant over all of the owner's private entries.
+	 */
+	public function testResponsibleGetsImplicitReadOnPrivateEntry()
+	{
+		$info_id = $this->makeInfolog(array(
+			'info_responsible' => array($this->other_user),
+			'info_access'      => 'private',
+		));
+		$info = $this->bo->read($info_id);
+
+		$this->assertTrue((bool)$this->checkAccessGrants($info, Acl::READ, false, array(), $this->other_user),
+			'a responsible user must get implicit READ access to a private entry without an explicit PRIVAT grant');
+	}
+
+	/**
+	 * A user who merely has a READ/EDIT ACL grant from the owner, but is neither the owner, nor
+	 * responsible, nor separately granted PRIVAT, must still be denied a PRIVATE entry - the
+	 * security-relevant half of the same branch: a general grant must not expose every one of the
+	 * owner's private entries.
+	 */
+	public function testGrantedNonResponsibleDeniedPrivateEntryWithoutPrivat()
+	{
+		$info_id = $this->makeInfolog(array('info_access' => 'private'));
+		$info = $this->bo->read($info_id);
+
+		$this->assertFalse(
+			(bool)$this->checkAccessGrants($info, Acl::READ, false, array($info['info_owner'] => Acl::READ), $this->other_user),
+			'a plain READ grant without PRIVAT or responsibility must not expose a private entry');
+	}
+
+	/**
 	 * aclFilter('own') must still scope a search to the current user's own
 	 * entries (incl. those they're responsible for) - the SQL-fragment half
 	 * of the same relocation, now built by infolog_bo instead of
