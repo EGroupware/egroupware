@@ -604,8 +604,11 @@ $app_specific_widgets = [
 		'tabindex'],
 	'contact-fields' => ['id'],
 	'infolog-fields' => ['id', 'label', 'span', 'statustext'],
+	// kanban's board web component; cards, columns and swimlanes are created by it, not from templates
+	'et2-kanban-board' => ['id', 'class', 'name', 'color', 'columns', 'swimlanes', 'columnActions',
+		'cardActions'],
+	// old tag, still registered as an alias of et2-kanban-board for customised copies of board.xet
 	'kanban-board' => ['id', 'name', 'color', 'columns', 'column_actions', 'swimlanes'],
-	'kanban-card' => ['id', 'class', 'actions', 'template'],
 	'projectmanager-gantt' => ['id', 'class', 'span', 'autoload', 'ajax_update'],
 	'projectmanager-pricelist' => ['id', 'class', 'span', 'statustext', 'onchange', 'options',
 		'readonly', 'value', 'width', 'e'],
