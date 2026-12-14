@@ -18,7 +18,7 @@ export default css`
         --left-max: 20%;
     }
 
-    :host > * {
+    :host > :where(:not(style)) {
         position: relative;
         display: flex;
     }
