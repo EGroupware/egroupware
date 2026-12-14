@@ -474,13 +474,16 @@ class infolog_bo
 	protected function checkAccessGrants(array $info, $required_rights, $implicit_edit, array $grants, $user)
 	{
 		$owner = $info['info_owner'];
+		$responsible = $this->is_responsible($info,$user);	// implicite rights for responsible user(s) and his memberships
 
 		return $owner == $user ||	// user has all rights
 			// ACL only on public entrys || $owner granted _PRIVATE
 			(!!($grants[$owner] & $required_rights) ||
-				$this->is_responsible($info,$user) &&	// implicite rights for responsible user(s) and his memberships
+				$responsible &&
 				($required_rights == Acl::READ || $required_rights == Acl::ADD || $implicit_edit && $required_rights == Acl::EDIT)) &&
-			($info['info_access'] == 'public' || !!($grants[$owner] & Acl::PRIVAT));
+			// being made responsible for an entry is itself the owner sharing that one entry,
+			// private or not - it must not take a separate, blanket PRIVAT grant as well
+			($info['info_access'] == 'public' || !!($grants[$owner] & Acl::PRIVAT) || $responsible);
 	}
 
 	/**
