@@ -5183,6 +5183,36 @@ export class MailJmap
 	}
 
 	/**
+	 * Replace each winmail.dat (TNEF) among a forward's attachments by the files in it
+	 *
+	 * The files inside a winmail.dat have no blobId of their own: the server unpacks it and
+	 * uploads each file as a blob (Ui::ajax_unpackWinmailToBlobs()). A winmail.dat it can not
+	 * unpack is kept, so the forward never loses an attachment.
+	 *
+	 * @param rowId the message the attachments are from
+	 * @param attachments fetchForReply()'s attachments
+	 * @return new array, or the given one if it holds no winmail.dat
+	 */
+	async unpackTnefAttachments(rowId : string, attachments : JmapAttachment[]) : Promise<JmapAttachment[]>
+	{
+		if (!attachments.some(isTnefEntry))
+		{
+			return attachments;
+		}
+		const unpacked = await Promise.all(attachments.map(async (attachment) =>
+		{
+			if (!isTnefEntry(attachment) || !attachment.blobId)
+			{
+				return [attachment];
+			}
+			const files : JmapAttachment[] | null = await this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_unpackWinmailToBlobs',
+				[rowId, attachment.blobId]).catch(() => null);
+			return files?.length ? files : [attachment];
+		}));
+		return unpacked.flat();
+	}
+
+	/**
 	 * A handful of common MIME (sub)type -> extension mappings, just for
 	 * namelessAttachmentFallbackName() below - NOT a general-purpose replacement for the server's
 	 * own authoritative Api\MimeMagic::mime2ext() (api/src/MimeMagic.php), which this client-side

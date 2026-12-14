@@ -367,14 +367,17 @@ class MessageDisplayHandler
 		// classic $uid/$part IMAP fetch below - timing out the exact same way for a real-JMAP row.
 		if (($tnefFingerprint = AttachmentJmap::parseTnefBlobFingerprint($is_winmail)) !== null)
 		{
-			$bytes = AttachmentJmap::fetchTnefSubfileBytes((string)$icServerID, $tnefFingerprint['blobId'], $tnefFingerprint['mimeId']);
-			if ($bytes !== null)
+			$tnefPart = AttachmentJmap::fetchTnefSubfile((string)$icServerID, $tnefFingerprint['blobId'], $tnefFingerprint['mimeId']);
+			if ($tnefPart !== null)
 			{
+				// the attachment list's own download URL carries no name and type, only the
+				// is_winmail fingerprint: take them from the unpacked file itself
+				$name = $name ?: Mail::attachmentName($tnefPart);
 				return [
-					'attachment' => $bytes,
+					'attachment' => $tnefPart->getContents(),
 					'name'       => $name,
 					'filename'   => $name,
-					'type'       => $type ?? 'application/octet-stream',
+					'type'       => $type ?: ($tnefPart->getType() ?: 'application/octet-stream'),
 					'charset'    => 'utf-8',
 				];
 			}
