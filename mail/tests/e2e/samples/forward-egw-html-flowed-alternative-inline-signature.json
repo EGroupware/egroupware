@@ -1,0 +1,32 @@
+{
+	"description": "Mail sent by EGroupware: flowed plain + HTML with inline signature image + octet-stream PDF: forward keeps line breaks, image and PDF (#125251, 7a024664f6)",
+	"original": "sha256:c0ac1c9d3b061c93b19530091fab955ff313b75a6aac5c53812a395be9687b13",
+	"subject": "Weiterleiten verliert Zeilenumbrüche",
+	"from": [
+		"Erika Example <erika@example.org>"
+	],
+	"to": [
+		"Support Test <support@example.com>"
+	],
+	"date": "2026-12-09T09:41:17Z",
+	"body": {
+		"contains": [
+			"Hallo Support,",
+			"beim Weiterleiten gehen offenbar die Zeilenumbrüche und die",
+			"Beispiel unten."
+		],
+		"notContains": [],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "950_261209103955.pdf",
+			"size": 18246,
+			"download": {
+				"filename": "950_261209103955.pdf",
+				"sha256": "b0aa885b3c79fe91c2750d1c83dfa8e4a217496d8c4a6cbf30a76ee7fcde043b"
+			}
+		}
+	],
+	"knownFailures": {}
+}

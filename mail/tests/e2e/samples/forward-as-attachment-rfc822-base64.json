@@ -1,0 +1,56 @@
+{
+	"description": "Forward as attachment, message/rfc822 with Content-Transfer-Encoding base64 (as EGroupware sends it): the attached message shows its own body, logo and PDF (#125561, 65935307ea, 34eb6b3195, 06f54f8a73)",
+	"original": "sha256:8b8aa2e1a264ed52325cfe5fcbf220084acb6f2acda566e79e1c0638c5e90be0",
+	"subject": "WG: Re: Unterlagen für das Projekttreffen (base64)",
+	"from": [
+		"Test Kollegin <kollegin@example.org>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-09-29T06:30:00Z",
+	"body": {
+		"contains": [
+			"Hallo, ich leite dir die Mail als Anhang weiter (mit Logo"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Re: Unterlagen für das Projekttreffen.eml",
+			"type": "message/rfc822",
+			"message": {
+				"subject": "Re: Unterlagen für das Projekttreffen",
+				"from": [
+					"Test Absender <absender@example.com>"
+				],
+				"to": [
+					"Test Kollegin <kollegin@example.org>"
+				],
+				"date": "2026-09-28T09:02:14Z",
+				"body": {
+					"contains": [
+						"Hallo Frau Kollegin,",
+						"anbei die Unterlagen für unser",
+						"Projekttreffen"
+					],
+					"notContains": [],
+					"inlineImages": 1
+				},
+				"attachments": [
+					{
+						"name": "Auftragsbestaetigung-Test.pdf",
+						"type": "application/pdf",
+						"size": 18478,
+						"download": {
+							"filename": "Auftragsbestaetigung-Test.pdf",
+							"sha256": "692e0f15599470430e266852a8658bfc2a0f2f5b6d4913511064a776852242ba"
+						}
+					}
+				]
+			}
+		}
+	],
+	"knownFailures": {}
+}

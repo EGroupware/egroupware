@@ -1,0 +1,33 @@
+{
+	"description": "text/html without charset parameter, raw Windows-1252 8bit bytes + PDF: shown and forwarded without broken JSON (634620f218)",
+	"original": "sha256:a99e75af0ad5a0ea99c5bafaf2f289e742aaef1fadb79ccf5b745f4b54f240cd",
+	"subject": "Ihre Rechnung RE-2026-08154 – Testwerk Dienstleistungs GmbH",
+	"from": [
+		"Rechnungsservice <rechnungsservice@example.com>"
+	],
+	"to": [
+		"buchhaltung@example.org"
+	],
+	"date": "2026-10-14T01:12:44Z",
+	"body": {
+		"contains": [
+			"Ihre Rechnung",
+			"Sehr geehrte Damen und Herren,",
+			"anbei erhalten Sie Ihre Rechnung"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Rechnung-RE-2026-08154.pdf",
+			"type": "application/pdf",
+			"size": 18535,
+			"download": {
+				"filename": "Rechnung-RE-2026-08154.pdf",
+				"sha256": "dd5299e33985dc28ac357cfcae6f6e1f317ca09d1c07e8d72a0703b154c42ea0"
+			}
+		}
+	],
+	"knownFailures": {}
+}

@@ -1,0 +1,33 @@
+{
+	"description": "csv attachment of a mail forwarded inline twice: downloads under its real name (#124932, e59397e5cb)",
+	"original": "sha256:91aeb81e53f7daa10e57c353b21b4d98e2c4cdb660685c52bc77c4ee681f5781",
+	"subject": "WG: WG: Liefertermine Dezember",
+	"from": [
+		"Test Disposition <dispo@example.com>"
+	],
+	"to": [
+		"Test Lager <lager@example.org>"
+	],
+	"date": "2026-09-22T08:31:55Z",
+	"body": {
+		"contains": [
+			"Zur Info, siehe unten – bitte die Liefertermine im Dezember",
+			"Test Disposition",
+			"-------- Weitergeleitete Nachricht --------"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Liefertermine_Dezember.csv",
+			"type": "text/csv",
+			"size": 226,
+			"download": {
+				"filename": "Liefertermine_Dezember.csv",
+				"sha256": "11b2c9dfbde8db6e251a20c72d4d070726497738534ad59bb8de58ea076e8867"
+			}
+		}
+	],
+	"knownFailures": {}
+}

@@ -1,0 +1,32 @@
+{
+	"description": "text/plain + winmail.dat whose HTML body is only in the RTF (\\fromhtml1): the HTML is shown with its cid logo, Angebot-Test.txt listed (#128271, #129011)",
+	"original": "sha256:17e1fc5f5fe8a944dbb9a1f6c313947c75a472eb79a2cd40d5cb3970461f223b",
+	"subject": "Test: Angebot mit Tabelle",
+	"from": [
+		"Outlook Test <outlook.sender@example.com>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-12-03T10:15:42Z",
+	"body": {
+		"contains": [
+			"anbei unser Testangebot für die",
+			"Größe M"
+		],
+		"notContains": [],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "Angebot-Test.txt",
+			"type": "text/plain",
+			"size": 38,
+			"download": {
+				"filename": "Angebot-Test.txt",
+				"sha256": "3214c3d20c1b97228dc898d6b5582c397859a45e4bfcf71499d9800565f13da1"
+			}
+		}
+	],
+	"knownFailures": {}
+}

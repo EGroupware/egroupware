@@ -1,0 +1,92 @@
+Message-ID: <3e7d1c52-8a4f-4b6e-9d20-fwd2xcsv0001@example.com>
+Date: Tue, 22 Sep 2026 10:31:55 +0200
+MIME-Version: 1.0
+User-Agent: Mozilla Thunderbird
+Content-Language: de-DE
+From: Test Disposition <dispo@example.com>
+To: Test Lager <lager@example.org>
+Subject: =?UTF-8?Q?WG=3A_WG=3A_Liefertermine_Dezember?=
+Content-Type: multipart/mixed; boundary="------------fwd2x0F1E2D3C4B5A6978"
+
+This is a multi-part message in MIME format.
+--------------fwd2x0F1E2D3C4B5A6978
+Content-Type: multipart/alternative; boundary="------------fwd2xALT0F1E2D3C4B5A6978"
+
+--------------fwd2xALT0F1E2D3C4B5A6978
+Content-Type: text/plain; charset=UTF-8; format=flowed
+Content-Transfer-Encoding: quoted-printable
+
+Zur Info, siehe unten =E2=80=93 bitte die Liefertermine im Dezember einplan=
+en.
+
+Gru=C3=9F
+Test Disposition
+
+-------- Weitergeleitete Nachricht --------
+Betreff: WG: Liefertermine Dezember
+Datum: 22.09.2026 09:02
+Von: Test Vertrieb <vertrieb@example.com>
+An: Test Disposition <dispo@example.com>
+
+Bitte weiterleiten an das Lager.
+
+Test Vertrieb
+
+-------- Weitergeleitete Nachricht --------
+Betreff: Liefertermine Dezember
+Datum: 21.09.2026 16:47
+Von: Beispiel Kunde <einkauf@example.net>
+An: Test Vertrieb <vertrieb@example.com>
+
+Sehr geehrte Damen und Herren,
+
+anbei die gew=C3=BCnschten Liefertermine f=C3=BCr Dezember als CSV.
+
+Mit freundlichen Gr=C3=BC=C3=9Fen
+Beispiel Kunde, Einkauf
+
+--------------fwd2xALT0F1E2D3C4B5A6978
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><meta http-equiv=3D"content-type" content=3D"text/html; charset=
+=3DUTF-8"></head><body>
+<p>Zur Info, siehe unten =E2=80=93 bitte die Liefertermine im Dezember einp=
+lanen.</p>
+<p>Gru=C3=9F<br>Test Disposition</p>
+<div class=3D"moz-forward-container"><br>-------- Weitergeleitete Nachricht=
+ --------<table class=3D"moz-email-headers-table" cellpadding=3D"0" cellspa=
+cing=3D"0" border=3D"0"><tr><th valign=3D"BASELINE" nowrap align=3D"RIGHT">=
+Betreff: </th><td>WG: Liefertermine Dezember</td></tr><tr><th valign=3D"BAS=
+ELINE" nowrap align=3D"RIGHT">Datum: </th><td>22.09.2026 09:02</td></tr><tr=
+><th valign=3D"BASELINE" nowrap align=3D"RIGHT">Von: </th><td>Test Vertrieb=
+ &lt;vertrieb@example.com&gt;</td></tr><tr><th valign=3D"BASELINE" nowrap a=
+lign=3D"RIGHT">An: </th><td>Test Disposition &lt;dispo@example.com&gt;</td>=
+</tr></table><br>
+<p>Bitte weiterleiten an das Lager.</p><p>Test Vertrieb</p>
+<div class=3D"moz-forward-container"><br>-------- Weitergeleitete Nachricht=
+ --------<table class=3D"moz-email-headers-table" cellpadding=3D"0" cellspa=
+cing=3D"0" border=3D"0"><tr><th valign=3D"BASELINE" nowrap align=3D"RIGHT">=
+Betreff: </th><td>Liefertermine Dezember</td></tr><tr><th valign=3D"BASELIN=
+E" nowrap align=3D"RIGHT">Datum: </th><td>21.09.2026 16:47</td></tr><tr><th=
+ valign=3D"BASELINE" nowrap align=3D"RIGHT">Von: </th><td>Beispiel Kunde &l=
+t;einkauf@example.net&gt;</td></tr><tr><th valign=3D"BASELINE" nowrap align=
+=3D"RIGHT">An: </th><td>Test Vertrieb &lt;vertrieb@example.com&gt;</td></tr=
+></table><br>
+<p>Sehr geehrte Damen und Herren,</p><p>anbei die gew=C3=BCnschten Lieferte=
+rmine f=C3=BCr Dezember als CSV.</p>
+<p>Mit freundlichen Gr=C3=BC=C3=9Fen<br>Beispiel Kunde, Einkauf</p>
+</div></div></body></html>
+
+--------------fwd2xALT0F1E2D3C4B5A6978--
+--------------fwd2x0F1E2D3C4B5A6978
+Content-Type: text/csv; charset=UTF-8; name="Liefertermine_Dezember.csv"
+Content-Disposition: attachment; filename="Liefertermine_Dezember.csv"
+Content-Transfer-Encoding: base64
+
+77u/QXVmdHJhZztMaWVmZXJ0ZXJtaW47S3VuZGU7U3RhdHVzDQpBLTEwMDE7MDIuMTIuMjAyNjtU
+ZXN0a3VuZGUgTm9yZCBHbWJIO2Jlc3TDpHRpZ3QNCkEtMTAwMjswNy4xMi4yMDI2O0JlaXNwaWVs
+IFPDvGQgQUc7b2ZmZW4NCkEtMTAwMzsxNC4xMi4yMDI2O011c3RlciAmIFPDtmhuZSBLRzt2ZXJz
+Y2hvYmVuDQpBLTEwMDQ7MjEuMTIuMjAyNjtQcm9iZSBIYW5kZWwgT0hHO2Jlc3TDpHRpZ3QNCg==
+
+--------------fwd2x0F1E2D3C4B5A6978--

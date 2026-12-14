@@ -1,0 +1,33 @@
+From: Max Sample <max.sample@example.org>
+To: Erika Example <erika@example.org>
+Subject: Re: Lieferung KW 51 (format=flowed)
+Date: Tue, 08 Dec 2026 08:05:10 +0100
+Message-ID: <plaintext-flowed-delsp.20261208080510@example.org>
+In-Reply-To: <reply-erika.20261207171500@example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8; format=flowed; delsp=yes
+Content-Transfer-Encoding: 8bit
+User-Agent: Example-Mailer/2.4
+
+Hallo Erika,
+
+dieser Absatz ist im Original ein einziger langer Satz, der nur für den  
+Versand weich umbrochen wurde. In der Anzeige und in der Antwort muss er  
+wieder als ein zusammenhängender Absatz erscheinen, ohne doppelte oder  
+fehlende Leerzeichen zwischen den Wörtern.
+
+Diese Zeilen dagegen sind hart umbrochen:
+Betreff: Lieferplan Dezember
+Datum: Fri, 04 Dec 2026 11:02:13 +0100
+Von: Anna Muster <anna.muster@example.org>
+An: Max Sample <max.sample@example.org>
+
+Zitat von Erika Example <erika@example.org>:
+
+> Hallo Max, kannst du mir die Termine für KW 51 schicken? Ich brauche  
+> sie bis morgen früh.
+>
+>> Ursprüngliche Frage aus dem Lager: Reichen 20 Paletten am Freitag?
+
+Viele Grüße
+Max

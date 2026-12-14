@@ -1,0 +1,84 @@
+Return-Path: <erp-report@example.com>
+Date: Mon, 5 Oct 2026 06:00:04 +0200
+From: ERP Report <erp-report@example.com>
+To: Test Einkauf <einkauf@example.org>
+Subject: =?utf-8?Q?Zur=C3=BCckgestellte_Positionen_offener_Vorg=C3=A4nge?=
+Message-ID: <report.20261005060004.4711@erp.example.com>
+X-Mailer: Testsystem ERP-Report 9.4
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+<head>
+<meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3Dutf-8">
+<title>Zur=C3=BCckgestellte Positionen offener Vorg=C3=A4nge</title>
+<style type=3D"text/css">
+body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #=
+000000; }
+h1 { font-size: 20px; font-weight: bold; margin: 0; }
+.datum { font-size: 12px; margin: 0 0 40px 0; }
+.datagrid table { border-collapse: collapse; text-align: left; width: 100%;=
+ }
+.datagrid { font: normal 12px/150% Arial, Helvetica, sans-serif; background=
+: #fff; overflow: hidden; border: 1px solid #8C0A2E; }
+.datagrid table td, .datagrid table th { padding: 3px 10px; }
+.datagrid table thead th { background-color: #8C0A2E; color: #FFFFFF; font-=
+size: 14px; font-weight: bold; border-left: 2px solid #FFFFFF; }
+.datagrid table thead th:first-child { border: none; }
+.datagrid table tbody td { color: #2B2B2B; border-left: 1px solid #E6C8D0; =
+font-size: 12px; font-weight: normal; }
+.datagrid table tbody .alt td { background: #F7E9ED; color: #2B2B2B; }
+.datagrid table tbody td:first-child { border-left: none; }
+.datagrid table tbody tr:last-child td { border-bottom: none; }
+.datagrid table tfoot td { background-color: #F7E9ED; font-weight: bold; bo=
+rder-top: 1px solid #8C0A2E; }
+</style>
+</head>
+<body>
+<h1>Zur=C3=BCckgestellte Positionen offener Vorg=C3=A4nge</h1>
+<p class=3D"datum">Datum: 05.10.2026</p>
+<div class=3D"datagrid">
+<table>
+<thead><tr><th>Vorgang</th><th>Pos.</th><th>Artikel</th><th>Bezeichnung</th=
+><th>Menge</th><th>ME</th><th>Termin</th><th>Grund</th></tr></thead>
+<tfoot><tr><td colspan=3D"8">10 Positionen &middot; Auswertung erstellt vom=
+ Testsystem ERP-Report</td></tr></tfoot>
+<tbody>
+<tr><td>VG260871</td><td>1</td><td>TESTGEHAEUSE-A12</td><td>Geh&#228;use Al=
+uminium 120 x 80 mm, eloxiert</td><td>25</td><td>Stk</td><td>12.10.2026</td=
+><td>Material fehlt</td></tr>
+<tr class=3D"alt"><td>VG260871</td><td>3</td><td>TESTDICHTUNG-08</td><td>Di=
+chtring NBR 8 mm</td><td>200</td><td>Stk</td><td>12.10.2026</td><td>Pr&#252=
+;fung offen</td></tr>
+<tr><td>VG260904</td><td>2</td><td>MUSTERWELLE-40</td><td>Antriebswelle &#2=
+16; 40 mm, geh&#228;rtet</td><td>4</td><td>Stk</td><td>19.10.2026</td><td>Z=
+eichnung ge&#228;ndert</td></tr>
+<tr class=3D"alt"><td>VG260904</td><td>5</td><td>MUSTERLAGER-6204</td><td>R=
+illenkugellager 6204-2RS</td><td>8</td><td>Stk</td><td>19.10.2026</td><td>L=
+ieferant gesperrt</td></tr>
+<tr><td>VG260932</td><td>1</td><td>TESTKABEL-3X15</td><td>Steuerleitung 3 x=
+ 1,5 mm&#178;, grau</td><td>150</td><td>m</td><td>26.10.2026</td><td>Materi=
+al fehlt</td></tr>
+<tr class=3D"alt"><td>VG260955</td><td>4</td><td>BEISPIELPLATTE-S</td><td>M=
+ontageplatte Stahl verzinkt 400 x 300</td><td>10</td><td>Stk</td><td>02.11.=
+2026</td><td>Qualit&#228;t pr&#252;fen</td></tr>
+<tr><td>VG260955</td><td>6</td><td>BEISPIELSCHRAUBE</td><td>Zylinderschraub=
+e M6 x 20, A2</td><td>500</td><td>Stk</td><td>02.11.2026</td><td>Pr&#252;fu=
+ng offen</td></tr>
+<tr class=3D"alt"><td>VG260987</td><td>2</td><td>TESTMOTOR-075</td><td>Getr=
+iebemotor 0,75 kW, 230/400 V</td><td>2</td><td>Stk</td><td>09.11.2026</td><=
+td>Kundenfreigabe fehlt</td></tr>
+<tr><td>VG261012</td><td>1</td><td>MUSTERSENSOR-IND</td><td>Induktiver Sens=
+or M12, PNP</td><td>12</td><td>Stk</td><td>16.11.2026</td><td>Material fehl=
+t</td></tr>
+<tr class=3D"alt"><td>VG261012</td><td>3</td><td>MUSTERSTECKER-M12</td><td>=
+Steckverbinder M12, 4-polig</td><td>12</td><td>Stk</td><td>16.11.2026</td><=
+td>Lieferant gesperrt</td></tr>
+</tbody>
+</table>
+</div>
+<p>Dies ist eine automatisch erzeugte Nachricht. Bitte nicht antworten.</p>
+</body>
+</html>

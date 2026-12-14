@@ -1,0 +1,31 @@
+{
+	"description": "Apple Mail: inline PDF without Content-ID between two text/plain parts, file name folded inside the quoted string: listed with the joined name, body not blank (#128441, #128091, 6ca0e477c4, 1d0fa300b2)",
+	"original": "sha256:73faf8de0d2116362871270ce91975a5d1a65c613a546dc3453ad412b5af06c5",
+	"subject": "Test: Apple inline PDF, Dateiname umbrochen",
+	"from": [
+		"Test Absender <absender@example.org>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-11-25T09:00:00Z",
+	"body": {
+		"contains": [
+			"Von meinem iPad gesendet"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Dienstreiseantrag T.Test,  Leadership Modul 8.pdf",
+			"type": "application/pdf",
+			"size": 18478,
+			"download": {
+				"filename": "Dienstreiseantrag T.Test,  Leadership Modul 8.pdf",
+				"sha256": "692e0f15599470430e266852a8658bfc2a0f2f5b6d4913511064a776852242ba"
+			}
+		}
+	],
+	"knownFailures": {}
+}

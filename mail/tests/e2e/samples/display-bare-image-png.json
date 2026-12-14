@@ -1,0 +1,30 @@
+{
+	"description": "Whole message is one image/png part, no text body: the image is shown, the body is not blank (#125171)",
+	"original": "sha256:7ef9c0059f643a022ad7118702683ce73292b18eacca75f62bb1c42c6abd7059",
+	"subject": "Scan 0042",
+	"from": [
+		"Scanner Test <scanner@example.com>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-09-24T07:30:00Z",
+	"body": {
+		"contains": [],
+		"notContains": [
+			"iVBORw0KGgo"
+		]
+	},
+	"attachments": [
+		{
+			"name": "scan-0042.png",
+			"type": "image/png",
+			"size": 10851,
+			"download": {
+				"filename": "scan-0042.png",
+				"sha256": "3ed3acd590871123e82774f9ceef15ca6a000896cdd853a1d5ed1fc836100a95"
+			}
+		}
+	],
+	"knownFailures": {}
+}

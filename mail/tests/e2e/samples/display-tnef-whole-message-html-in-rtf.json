@@ -1,0 +1,34 @@
+{
+	"description": "Whole message is application/ms-tnef: the HTML from the RTF is the body, logo inline, PDF listed, no Untitled.rtf (#129011, 0fbcb8c52e)",
+	"original": "sha256:2ff9cfe4d35667506f3811090a6a7139ff249a63ea37a00706cd81160623c55c",
+	"subject": "Quarterly report Q4 2026",
+	"from": [
+		"Jörg Testmann <j.testmann@example.com>"
+	],
+	"to": [
+		"Erika Example <erika@example.org>"
+	],
+	"date": "2026-12-10T08:42:11Z",
+	"body": {
+		"contains": [
+			"please find attached the quarterly report",
+			"Q4 2026"
+		],
+		"notContains": [
+			"Untitled.rtf"
+		],
+		"inlineImages": 1
+	},
+	"attachments": [
+		{
+			"name": "Report-Q4-Test.pdf",
+			"type": "application/pdf",
+			"size": 18297,
+			"download": {
+				"filename": "Report-Q4-Test.pdf",
+				"sha256": "bb13b8095940a6ae2f740b250bc67980c0695f16a54d331b01191b21c83dd9ef"
+			}
+		}
+	],
+	"knownFailures": {}
+}

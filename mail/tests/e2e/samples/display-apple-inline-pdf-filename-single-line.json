@@ -1,0 +1,31 @@
+{
+	"description": "Control for the folded file name: same Apple Mail inline PDF, file name on one line",
+	"original": "sha256:67c3ad2bb8c2e806ef184b2437a8bcb3d29bdca40c045dfc77be528033e3df0e",
+	"subject": "Test: Apple inline PDF, Dateiname einzeilig",
+	"from": [
+		"Test Absender <absender@example.org>"
+	],
+	"to": [
+		"Test Benutzer <test.user@example.org>"
+	],
+	"date": "2026-11-25T09:05:00Z",
+	"body": {
+		"contains": [
+			"Von meinem iPad gesendet"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [
+		{
+			"name": "Auftragsbestaetigung-Test.pdf",
+			"type": "application/pdf",
+			"size": 18478,
+			"download": {
+				"filename": "Auftragsbestaetigung-Test.pdf",
+				"sha256": "692e0f15599470430e266852a8658bfc2a0f2f5b6d4913511064a776852242ba"
+			}
+		}
+	],
+	"knownFailures": {}
+}

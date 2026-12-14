@@ -1,0 +1,23 @@
+{
+	"description": "Single-part HTML report styled only by a <style> sheet in <head>: style kept on JMAP too (#126181, f7034ad256)",
+	"original": "sha256:581d7ed8b211b7411fd9dbc98b484386905f402c79e6a40864992d9de8858937",
+	"subject": "Zurückgestellte Positionen offener Vorgänge",
+	"from": [
+		"ERP Report <erp-report@example.com>"
+	],
+	"to": [
+		"Test Einkauf <einkauf@example.org>"
+	],
+	"date": "2026-10-05T04:00:04Z",
+	"body": {
+		"contains": [
+			"Zurückgestellte Positionen offener Vorgänge",
+			"Zurückgestellte Positionen offener Vorgänge",
+			"Datum: 05.10.2026"
+		],
+		"notContains": [],
+		"inlineImages": 0
+	},
+	"attachments": [],
+	"knownFailures": {}
+}

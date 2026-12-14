@@ -1,0 +1,123 @@
+{
+	"description": "Inline forward with 5 cid images in the body and a winmail.dat holding 5 images and 6 PDFs with umlaut/en dash names: unpacked (#129301, 03ca739cfe)",
+	"original": "sha256:222002ba9f49a0430e403033bc11c858ed6e60cb81067a083e10fa88f1c80d02",
+	"subject": "WG: Unterlagen PV-Anlage Musterstraße 12 Musterhausen V04",
+	"from": [
+		"Test Weiterleiter <weiterleiter@example.org>"
+	],
+	"to": [
+		"Test Kollege <kollege@example.org>"
+	],
+	"date": "2026-12-03T10:20:11Z",
+	"body": {
+		"contains": [
+			"Mit freundlichen Grüßen aus Musterhausen",
+			"Test Weiterleiter",
+			"Stadt Musterhausen - Teststelle EDV"
+		],
+		"notContains": [],
+		"inlineImages": 5
+	},
+	"attachments": [
+		{
+			"name": "image001.png",
+			"type": "image/png",
+			"size": 12225,
+			"download": {
+				"filename": "image001.png",
+				"sha256": "06a82a9527a82588169d4a3592e556f0b4812fc1a8c4ca48a59dfa87f2101f2c"
+			}
+		},
+		{
+			"name": "image002.png",
+			"type": "image/png",
+			"size": 12222,
+			"download": {
+				"filename": "image002.png",
+				"sha256": "fb1ed2ef4f704194c0cb978bc881ee41c16849dee8661949d3408328ecd035f3"
+			}
+		},
+		{
+			"name": "image003.png",
+			"type": "image/png",
+			"size": 12235,
+			"download": {
+				"filename": "image003.png",
+				"sha256": "d072c590de70723e0a7b640830df68bb9f234fc5d863b26f245c04185e88539f"
+			}
+		},
+		{
+			"name": "image004.jpg",
+			"type": "image/jpeg",
+			"size": 12099,
+			"download": {
+				"filename": "image004.jpg",
+				"sha256": "abc48bffa0b38950bded24c471eefafa73547053b9ded76c078571153b2f56d5"
+			}
+		},
+		{
+			"name": "image005.png",
+			"type": "image/png",
+			"size": 12231,
+			"download": {
+				"filename": "image005.png",
+				"sha256": "a4f4a523d863d5a46ff39c75af73f51d9cc9e72526021097889455cb1606ec72"
+			}
+		},
+		{
+			"name": "P-0000123456 Musterstraße 12 Musterhausen V04 AP-Manschettenplan.pdf",
+			"type": "application/pdf",
+			"size": 18414,
+			"download": {
+				"filename": "P-0000123456 Musterstraße 12 Musterhausen V04 AP-Manschettenplan.pdf",
+				"sha256": "d76a1ac5022c3112d419e4e43044080bb32cf3b003213836c9bd457c46f33b6c"
+			}
+		},
+		{
+			"name": "Testdach Solar Modul X PV-Statik P-0000123456 Musterstraße 12 Musterhausen V04.pdf",
+			"type": "application/pdf",
+			"size": 18428,
+			"download": {
+				"filename": "Testdach Solar Modul X PV-Statik P-0000123456 Musterstraße 12 Musterhausen V04.pdf",
+				"sha256": "f4f11c4ca8699d889c9386127b055bfca706d506af0f0199c066b8e2c5f99bac"
+			}
+		},
+		{
+			"name": "P-0000123456 Musterstraße 12 Musterhausen V04 Belegungsplan.pdf",
+			"type": "application/pdf",
+			"size": 18409,
+			"download": {
+				"filename": "P-0000123456 Musterstraße 12 Musterhausen V04 Belegungsplan.pdf",
+				"sha256": "90efd8069843004425d582eeb94307160f9376ee84d304fd2fb6722694c55ca5"
+			}
+		},
+		{
+			"name": "P-0000123456 Musterstraße 12 Musterhausen V04 Stringplan.pdf",
+			"type": "application/pdf",
+			"size": 18406,
+			"download": {
+				"filename": "P-0000123456 Musterstraße 12 Musterhausen V04 Stringplan.pdf",
+				"sha256": "c6caf0be38a172cc5e4dc5d398f838b4aebca96a75f4f5cbcb00bc1400b1a5d2"
+			}
+		},
+		{
+			"name": "Datenblatt Wechselrichter Test 10 kW (Größe M).pdf",
+			"type": "application/pdf",
+			"size": 18401,
+			"download": {
+				"filename": "Datenblatt Wechselrichter Test 10 kW (Größe M).pdf",
+				"sha256": "399ae924332fd4c01a4dc702d6c18020be15de2e23b35169f93ffdebde4f41e4"
+			}
+		},
+		{
+			"name": "Prüfbericht Nr. 4711 – Blitzschutz Musterstraße 12.pdf",
+			"type": "application/pdf",
+			"size": 18406,
+			"download": {
+				"filename": "Prüfbericht Nr. 4711 – Blitzschutz Musterstraße 12.pdf",
+				"sha256": "ce0b95eeb73b83cd5e10884c0fe511b44d87ec93a1bf765cfcdb65f6bfd81893"
+			}
+		}
+	],
+	"knownFailures": {}
+}
