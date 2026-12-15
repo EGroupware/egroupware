@@ -7482,16 +7482,21 @@ class Mail
 			//echo __METHOD__." called for $uid,$partid <br>";
 			$headers = $mailClass->getMessageHeader($uid,$partid,true,false,$mailbox,$_accountId);
 			if (empty($headers)) return false;
+			// S/MIME message of a JMAP-only account: body and attachments come from the decrypted
+			// message, see jmapSmimeStructure()
+			$smimeStructure = (string)$partid === '' ? $mailClass->jmapSmimeStructure($uid, $_accountId) : null;
 			// dont force retrieval of the textpart, let mailClass preferences decide
 			$calendar_part = null;  // not used, but required to specify $output_no_body
-			$bodyParts = $mailClass->getMessageBody($uid, $preserveHTML?'always_display':'only_if_no_text', $partid, null, false, $mailbox, $calendar_part, $output_no_body, $_accountId);
+			$bodyParts = $smimeStructure ? self::structureBodyParts($smimeStructure, $preserveHTML?'always_display':'only_if_no_text') :
+				$mailClass->getMessageBody($uid, $preserveHTML?'always_display':'only_if_no_text', $partid, null, false, $mailbox, $calendar_part, $output_no_body, $_accountId);
 			if(!isset($preserveHTML))
 			{
 				try {
 					$unusedCalPart = null;
 					$html = static::getdisplayablebody(
 						$mailClass,
-						$mailClass->getMessageBody($uid,'always_display',$partid,null,false,$mailbox,$unusedCalPart,true,$_accountId),
+						$smimeStructure ? self::structureBodyParts($smimeStructure, 'always_display') :
+							$mailClass->getMessageBody($uid,'always_display',$partid,null,false,$mailbox,$unusedCalPart,true,$_accountId),
 						true
 					);
 				}
@@ -7514,7 +7519,15 @@ class Mail
 				}
 			}
 			//error_log(array2string($bodyParts));
-			$attachments = $includeAttachments?$mailClass->getMessageAttachments($uid,$partid,null,true,false,true,$mailbox,$_accountId):array();
+			if ($smimeStructure)
+			{
+				// already in their final form (contents written to tmp_name), skipped by the loop below
+				$attachments = $includeAttachments ? self::structureAttachments($smimeStructure) : array();
+			}
+			else
+			{
+				$attachments = $includeAttachments?$mailClass->getMessageAttachments($uid,$partid,null,true,false,true,$mailbox,$_accountId):array();
+			}
 
 			if ($mailClass->isSentFolder($mailbox)) $mailaddress = $headers['TO'];
 			elseif (isset($headers['FROM'])) $mailaddress = $headers['FROM'];
@@ -7529,7 +7542,7 @@ class Mail
 			$message = $headdata.$message;
 			//echo __METHOD__.'<br>';
 			//_debug_array($attachments);
-			if (is_array($attachments))
+			if (is_array($attachments) && !$smimeStructure)
 			{
 				// For dealing with multiple files of the same name
 				$dupe_count = $file_list = array();
@@ -7618,6 +7631,121 @@ class Mail
 			}
 
 			return $return;
+	}
+
+	/**
+	 * Decrypted / verified structure of an S/MIME message of a JMAP-only (eg. Stalwart) account,
+	 * for get_mailcontent()
+	 *
+	 * The JMAP-native body and attachment methods only see the undecrypted message: no text body
+	 * and a single smime.p7m attachment. getMessageBody() therefore falls back to getStructure(),
+	 * whose IMAP FETCH a JMAP-only server does not answer. This downloads the raw message as JMAP
+	 * blob and resolves it via Mail\Smime::resolveMessage(), without any IMAP connection.
+	 *
+	 * @param mixed $_uid JMAP Email id
+	 * @param ?string $accountId owning JMAP accountId of a shared mailbox, null for the user's own one
+	 * @return ?Horde_Mime_Part null for a non-JMAP account or a message which is not S/MIME
+	 * @throws Mail\Smime\PassphraseMissing if the private key needs a passphrase, which is not cached
+	 */
+	private function jmapSmimeStructure($_uid, ?string $accountId=null) : ?Horde_Mime_Part
+	{
+		if (!($this->icServer instanceof Mail\Imap\Jmap) || class_exists('mail_zpush', false) ||
+			($ids = $this->jmapMessageIds($_uid)) === null || count($ids) !== 1)
+		{
+			return null;
+		}
+		$jmap = $this->icServer->jmapClient();
+		$email = $jmap->emailGet($ids[0], ['blobId', 'bodyStructure', 'from'], true, $accountId);
+		if (empty($email['bodyStructure']) || empty($email['blobId']) ||
+			Mail\Jmap\Imap::specialCaseType($email['bodyStructure']) !== 'smime')
+		{
+			return null;
+		}
+		$raw = $jmap->downloadBlob($email['blobId'], 'message.eml', 'message/rfc822', $accountId);
+
+		return Mail\Smime::resolveMessage((int)$this->profileID, $raw, $email['bodyStructure']['type'],
+			'', $email['from'][0]['email'] ?? null);
+	}
+
+	/**
+	 * Body of an already fully parsed message (all contents present), in getMessageBody()'s format
+	 *
+	 * @param Horde_Mime_Part $structure
+	 * @param string $htmlOptions 'always_display': prefer text/html, otherwise prefer text/plain
+	 * @return array[] with values for keys 'body', 'mimeType' and 'charSet'
+	 */
+	private static function structureBodyParts(Horde_Mime_Part $structure, string $htmlOptions) : array
+	{
+		$textId = $structure->findBody('plain');
+		$htmlId = $structure->findBody('html');
+		$partId = $htmlOptions === 'always_display' && $htmlId !== null ? $htmlId : ($textId ?? $htmlId);
+		if ($partId === null || !($part = $structure->getPart($partId)))
+		{
+			return [[
+				'body' => '',
+				'mimeType' => 'text/plain',
+				'charSet' => self::$displayCharset,
+			]];
+		}
+		return [[
+			'body' => $part->getContents(),
+			'mimeType' => $part->getType() === 'text/html' ? 'text/html' : 'text/plain',
+			'charSet' => $part->getCharset(),
+		]];
+	}
+
+	/**
+	 * Attachments of an already fully parsed message (all contents present), in the format
+	 * get_mailcontent() returns them: contents written to a temp. file registered as upload
+	 *
+	 * Every non-multipart part except the text/plain and text/html body counts as attachment.
+	 *
+	 * @param Horde_Mime_Part $structure
+	 * @return array[] with values for keys 'name', 'mimeType', 'type', 'size' and 'tmp_name'
+	 */
+	private static function structureAttachments(Horde_Mime_Part $structure) : array
+	{
+		$textId = $structure->findBody('plain');
+		$htmlId = $structure->findBody('html');
+		$attachments = $dupe_count = [];
+		foreach ($structure->partIterator() as $part)
+		{
+			/** @var Horde_Mime_Part $part */
+			$id = $part->getMimeId();
+			if ($part->getPrimaryType() === 'multipart' || $id === $textId || $id === $htmlId)
+			{
+				continue;
+			}
+			$type = strtolower($part->getType());
+			if (!($name = $part->getName()))
+			{
+				$ext = MimeMagic::mime2ext($type);
+				$name = lang('unknown').'_Part'.$id.($ext ? '.'.$ext : '');
+			}
+			// same name twice: add a counter, like get_mailcontent() does
+			if (isset($dupe_count[$name]))
+			{
+				$counted = pathinfo($name, PATHINFO_FILENAME).' ('.(++$dupe_count[$name]).')'.
+					(($ext = pathinfo($name, PATHINFO_EXTENSION)) ? '.'.$ext : '');
+			}
+			else
+			{
+				$dupe_count[$name] = 1;
+			}
+			$tmp_name = tempnam($GLOBALS['egw_info']['server']['temp_dir'], $GLOBALS['egw_info']['flags']['currentapp']."_");
+			// may be linked to an entry: register it like an upload of this session
+			Etemplate\Widget\File::remember_upload($tmp_name);
+			$size = file_put_contents($tmp_name, $part->getContents());
+			$attachments[] = [
+				'name' => $counted ?? $name,
+				'mimeType' => $type,
+				'type' => $type,
+				'size' => $size,
+				'tmp_name' => $tmp_name,
+			];
+			unset($counted);
+		}
+		return $attachments;
 	}
 
 	/**
