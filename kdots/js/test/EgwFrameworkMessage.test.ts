@@ -132,3 +132,90 @@ describe('EgwFrameworkMessage entity decoding', () =>
 		assert.include(alert.textContent, 'Saved <img src=x> <b>x</b> & more');
 	});
 });
+
+/**
+ * Only an anchor in the message whose href is http:, https:, mailto: or relative (resolving to the
+ * page's own scheme) is rendered as a link; any other anchor is shown as plain text.
+ *
+ * Setup: isAllowedHref() is checked directly for a list of hrefs, then messages containing an
+ * anchor - plain and entity-encoded, as a value echoed into a translated message arrives - are
+ * rendered and the alert's content inspected.
+ * Pass: allowed hrefs give exactly one <a> with that href, refused ones give no <a> at all and the
+ * anchor markup appears as text.
+ */
+describe('EgwFrameworkMessage links', () =>
+{
+	const alertOf = (el : EgwFrameworkMessage) => el.shadowRoot.querySelector('sl-alert');
+
+	it('isAllowedHref() allows http:, https:, mailto: and relative hrefs', () =>
+	{
+		for(const href of [
+			'https://www.egroupware.org/',
+			'http://example.org/path?x=1',
+			'HTTPS://example.org',
+			'mailto:info@example.org',
+			'index.php?menuaction=addressbook.addressbook_ui.index',
+			'/egroupware/index.php',
+			'../somewhere',
+			'#anchor',
+			'//example.org/path',	// protocol-relative: the page's own scheme
+		])
+		{
+			assert.isTrue(EgwFrameworkMessage.isAllowedHref(href), href);
+		}
+	});
+
+	it('isAllowedHref() refuses every other scheme, however it is written', () =>
+	{
+		for(const href of [
+			'javascript:alert(1)',
+			'JavaScript:alert(1)',
+			' javascript:alert(1)',
+			'\tjava\nscript:alert(1)',
+			'\u0001javascript:alert(1)',
+			'vbscript:msgbox(1)',
+			'data:text/html,<b>x</b>',
+			'blob:https://example.org/1234',
+			'file:///etc/passwd',
+			'ftp://example.org/file',
+			'about:blank',
+			'tel:+49123',
+		])
+		{
+			assert.isFalse(EgwFrameworkMessage.isAllowedHref(href), JSON.stringify(href));
+		}
+	});
+
+	it('renders an allowed anchor as a link', async() =>
+	{
+		for(const href of ['https://www.egroupware.org/', 'mailto:info@example.org', 'index.php?menuaction=x.y.z'])
+		{
+			const el : EgwFrameworkMessage = await fixture(html`
+                <egw-message .message=${`See <a href="${href}">here</a> for more`} .type=${"info"}></egw-message>`);
+			const links = alertOf(el).querySelectorAll('a');
+
+			assert.equal(links.length, 1, href);
+			assert.equal(links[0].getAttribute('href'), href);
+			assert.equal(links[0].textContent, 'here');
+		}
+	});
+
+	it('shows an anchor with any other scheme as text, entity-encoded or not', async() =>
+	{
+		for(const message of [
+			'Renamed &lt;a href=&quot;javascript:alert(1)&quot;&gt;x.txt&lt;/a&gt; to y.txt',
+			'Renamed &lt;a href=&quot;javascript&#58;alert(1)&quot;&gt;x.txt&lt;/a&gt; to y.txt',
+			'Renamed <a href="data:text/html,x">x.txt</a> to y.txt',
+			'Renamed <a href=" JaVaScRiPt:alert(1)">x.txt</a> to y.txt',
+		])
+		{
+			const el : EgwFrameworkMessage = await fixture(html`
+                <egw-message .message=${message} .type=${"info"}></egw-message>`);
+			const alert = alertOf(el);
+
+			// a count, not the node: chai hangs describing a DOM node in a failure message
+			assert.equal(alert.querySelectorAll('a').length, 0, message);
+			assert.include(alert.textContent, '>x.txt</a> to y.txt', message);
+		}
+	});
+});

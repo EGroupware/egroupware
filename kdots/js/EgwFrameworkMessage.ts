@@ -85,6 +85,33 @@ export class EgwFrameworkMessage extends LitElement
 	private HREF_REG = /<a href="([^"]+)">([^<]+)<\/a>/img;
 	private NEWLINE_REG = /<\/?(?:p|br)\s*\/?>|\n+/ig;
 
+	// Schemes an anchor in the message may have to be rendered as a link, see isAllowedHref()
+	private static LINK_PROTOCOLS = ["http:", "https:", "mailto:"];
+
+	/**
+	 * Check if an href from an anchor in the message may be rendered as a link
+	 *
+	 * Only http:, https: and mailto: links are allowed.  A relative href resolves against the
+	 * page, so it gets the page's own scheme and is allowed too.  The href is parsed the same way
+	 * the browser would parse it for the link, so whitespace or letter case in the scheme make no
+	 * difference.  An anchor whose href is not allowed is shown as plain text.
+	 *
+	 * @param {string} _href href attribute, entities already decoded
+	 * @returns {boolean}
+	 */
+	public static isAllowedHref(_href : string) : boolean
+	{
+		try
+		{
+			return EgwFrameworkMessage.LINK_PROTOCOLS.includes(new URL(_href, document.baseURI).protocol);
+		}
+		catch(e)
+		{
+			// not parseable as URL
+			return false;
+		}
+	}
+
 
 	public willUpdate(changedProperties: PropertyValues<this>)
 	{
@@ -306,7 +333,8 @@ export class EgwFrameworkMessage extends LitElement
 			return html`${join(split, html`<br>`)}`;
 		}
 		const matches = this.HREF_REG.exec(_message);
-		if (matches)
+		// An anchor with a not allowed href is no link, it is shown as text by the else branch
+		if (matches && EgwFrameworkMessage.isAllowedHref(matches[1]))
 		{
 			// Activate 1 anchor tag
 			const parts = _message.split(matches[0]);
