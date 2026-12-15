@@ -1162,6 +1162,49 @@ class MergeTest extends LoggedInTest
 	}
 
 	/**
+	 * Formula cells lose their stored result, so calc calculates them over the merged rows,
+	 * other cells keep their value
+	 */
+	public function testRemoveFormulaResults()
+	{
+		$content = '<table:table-row>' .
+			'<table:table-cell table:formula="of:=SUBTOTAL(9;[.G6:.G99])" office:value-type="float" office:value="0" calcext:value-type="float"><text:p>0</text:p></table:table-cell>' .
+			'<table:table-cell table:formula="of:=IF([.A1]>0;&quot;x&quot;;&quot;y&quot;)" office:value-type="string" office:string-value="y"><text:p>y</text:p></table:table-cell>' .
+			'<table:table-cell table:formula="of:=TODAY()" office:value-type="date" office:date-value="2026-01-01"><text:p>01.01.26</text:p></table:table-cell>' .
+			'<table:table-cell office:value-type="float" office:value="500"><text:p>500</text:p></table:table-cell>' .
+			'</table:table-row>';
+
+		$result = Api\Storage\Merge::remove_formula_results($content);
+
+		$this->assertStringContainsString('<table:table-cell table:formula="of:=SUBTOTAL(9;[.G6:.G99])" office:value-type="float" calcext:value-type="float">', $result);
+		$this->assertStringContainsString('<table:table-cell table:formula="of:=IF([.A1]>0;&quot;x&quot;;&quot;y&quot;)" office:value-type="string">', $result);
+		$this->assertStringContainsString('<table:table-cell table:formula="of:=TODAY()" office:value-type="date">', $result);
+		$this->assertStringContainsString('<table:table-cell office:value-type="float" office:value="500">', $result);
+	}
+
+	/**
+	 * The generator of a merged document names EGroupware with its version, in front of the template's
+	 */
+	public function testAddGenerator()
+	{
+		$version = $GLOBALS['egw_info']['server']['versions']['maintenance_release'];
+		$egroupware = 'EGroupware ' . $version;
+
+		$this->assertEquals(
+			'<office:meta><meta:generator>' . $egroupware . ' / Collabora_Office/26.04.5.3$Linux_X86_64</meta:generator></office:meta>',
+			Api\Storage\Merge::add_generator('<office:meta><meta:generator>Collabora_Office/26.04.5.3$Linux_X86_64</meta:generator></office:meta>')
+		);
+		$this->assertEquals(
+			'<office:meta><meta:generator>' . $egroupware . '</meta:generator></office:meta>',
+			Api\Storage\Merge::add_generator('<office:meta><meta:generator/></office:meta>')
+		);
+		$this->assertEquals(
+			'<office:meta><meta:generator>' . $egroupware . '</meta:generator><dc:title>x</dc:title></office:meta>',
+			Api\Storage\Merge::add_generator('<office:meta><dc:title>x</dc:title></office:meta>')
+		);
+	}
+
+	/**
 	 * Merge::is_implemented(): pure static mimetype/extension support matrix.
 	 */
 	#[\PHPUnit\Framework\Attributes\DataProvider('isImplementedProvider')]

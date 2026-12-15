@@ -2771,6 +2771,15 @@ abstract class Merge
 					throw new Api\Exception("!ZipArchive::open('$archive',|ZIPARCHIVE::CHECKCONS)");
 				}
 			}
+			if(str_starts_with($mimetype, 'application/vnd.oasis.opendocument.'))
+			{
+				$merged = static::remove_formula_results($merged);
+				if(($meta = $zip->getFromName('meta.xml')) !== false &&
+					$zip->addFromString('meta.xml', static::add_generator($meta)) !== true)
+				{
+					throw new Api\Exception("!ZipArchive::addFromString('meta.xml',\$meta)");
+				}
+			}
 			if($zip->addFromString($content_file, $merged) !== true)
 			{
 				throw new Api\Exception("!ZipArchive::addFromString('$content_file',\$merged)");
@@ -2843,6 +2852,56 @@ abstract class Merge
 			'',
 			$_POST['data_document_dir']
 		);
+	}
+
+	/**
+	 * Remove the stored results of the formulas in an OpenDocument content.xml
+	 *
+	 * A template saved by an office suite stores the result of each formula along with it, e.g.
+	 * office:value="0" for a sum over the still empty rows of a $$pagerepeat$$ block. Calc uses
+	 * a stored result when it loads the document, instead of calculating the formula over the
+	 * merged rows, so a sum showed the template's 0. Without a stored result the formula
+	 * has to be calculated when the document is loaded.
+	 *
+	 * @param string $content content.xml
+	 * @return string content.xml without office:value, office:date-value, office:time-value,
+	 *	office:boolean-value and office:string-value on cells with a table:formula
+	 */
+	public static function remove_formula_results(string $content) : string
+	{
+		return preg_replace_callback('/<table:table-cell\b(?=(?:[^>"]|"[^"]*")*\btable:formula=")(?:[^>"]|"[^"]*")*>/', static function($matches)
+		{
+			return preg_replace('/\s+office:(?:value|date-value|time-value|boolean-value|string-value)="[^"]*"/', '', $matches[0]);
+		}, $content);
+	}
+
+	/**
+	 * Name EGroupware and its version in the generator of an OpenDocument meta.xml
+	 *
+	 * The generator is the application that wrote the document. A merged document keeps the
+	 * meta.xml of its template, so without this it named the office suite the template was last
+	 * saved with, as if that had written the merged document too.
+	 *
+	 * @param string $meta meta.xml
+	 * @return string meta.xml with "EGroupware <version> / " in front of the template's generator,
+	 *	or as only generator, if the template has none
+	 */
+	public static function add_generator(string $meta) : string
+	{
+		$egroupware = 'EGroupware ' . ($GLOBALS['egw_info']['server']['versions']['maintenance_release'] ?? '');
+		$egroupware = htmlspecialchars(trim($egroupware), ENT_XML1);
+		if(preg_match('#<meta:generator>(.*?)</meta:generator>#s', $meta))
+		{
+			return preg_replace_callback('#<meta:generator>(.*?)</meta:generator>#s', static function($matches) use ($egroupware)
+			{
+				return '<meta:generator>' . $egroupware . ($matches[1] !== '' ? ' / ' . $matches[1] : '') . '</meta:generator>';
+			}, $meta, 1);
+		}
+		if(preg_match('#<meta:generator\s*/>#', $meta))
+		{
+			return preg_replace('#<meta:generator\s*/>#', '<meta:generator>' . $egroupware . '</meta:generator>', $meta, 1);
+		}
+		return preg_replace('#<office:meta\s*>#', '$0<meta:generator>' . $egroupware . '</meta:generator>', $meta, 1);
 	}
 
 	/**
