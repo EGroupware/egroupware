@@ -3079,6 +3079,7 @@ abstract class Merge
 	 * @param boolean options[individual] Instead of merging all entries into the file, merge each entry into its own file
 	 * @param boolean options[pdf] Convert result to PDF
 	 * @param boolean options[link] Link generated file to the entry
+	 * @param boolean options[select_all] Merge all entries of the list ("select all"), instead of the given ids
 	 * @param boolean $return Return the path of the generated document instead of opening or downloading
 	 * @throws Api\Exception
 	 * @throws Api\Exception\AssertionFailed
@@ -3117,7 +3118,7 @@ abstract class Merge
 		{
 			$ids = is_string($_REQUEST['id']) && strpos($_REQUEST['id'], '[') === FALSE ? explode(',', $_REQUEST['id']) : json_decode($_REQUEST['id'], true);
 		}
-		if($_REQUEST['select_all'] === 'true')
+		if($_REQUEST['select_all'] === 'true' || !empty($options['select_all']))
 		{
 			$ids = static::get_all_ids($document_merge);
 		}
@@ -3430,7 +3431,8 @@ abstract class Merge
 		$response = Api\Json\Response::get();
 		$_REQUEST['document'] = $documents;
 		$app = $options['app'] ?? $GLOBALS['egw_info']['flags']['currentapp'];
-		$message = implode(', ', Api\Link::titles($app, $ids)) . ":\n";
+		// with "select all" there are no ids, the entries come from the list on the server
+		$message = $ids && count($ids) < 5 ? implode(', ', Api\Link::titles($app, $ids)) . ":\n" : '';
 		$return = true;
 		$open_email = $options['open_email'];
 
