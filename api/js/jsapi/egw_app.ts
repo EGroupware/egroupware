@@ -1445,9 +1445,10 @@ export abstract class EgwApp
 			{
 				vars.options.open_email = !vars.options.download && typeof email != "undefined";
 
-				// Handle it all on the server in one request
+				// Handle it all on the server in one request. With "select all" there are no ids,
+				// the server gets them from the list itself.
 				this.egw.loading_prompt(vars.menuaction, true);
-				mergedFiles = await this.egw.request(vars.menuaction, [vars.id, vars.document, vars.options]);
+				mergedFiles = await this.egw.request(vars.menuaction, [vars.id, vars.document, {...vars.options, select_all: all}]);
 				this.egw.loading_prompt(vars.menuaction, false);
 
 				// One entry, email template selected, nothing to download: the email is not sent,
