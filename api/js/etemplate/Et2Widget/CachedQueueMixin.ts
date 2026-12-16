@@ -1,6 +1,6 @@
 import {Et2Widget} from "./Et2Widget";
 import type {IegwAppLocal} from "../../jsapi/egw_global";
-import {LitElement} from "lit";
+import {CSSResultGroup, LitElement} from "lit";
 
 export interface ICachedQueueMixin
 {
@@ -19,7 +19,7 @@ export type CachedQueueData = {
 	promise? : Promise<any>;
 }
 
-type Constructor<T = LitElement> = new (...args : any[]) => T;
+type Constructor<T = LitElement> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 /**
  * CachedQueueMixin allows a widget to request something from the server and the response be cached for future calls

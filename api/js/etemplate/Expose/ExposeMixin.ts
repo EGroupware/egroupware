@@ -11,7 +11,7 @@
 
 // Don't import this more than once
 import "../../../../node_modules/blueimp-gallery/js/blueimp-gallery.min";
-import {css, html, LitElement, render} from "lit";
+import {css, CSSResultGroup, html, LitElement, render} from "lit";
 import {property} from "lit/decorators/property.js";
 import type {Et2Nextmatch} from "../Et2Nextmatch/Et2Nextmatch";
 import {Et2Dialog} from "../Et2Dialog/Et2Dialog";
@@ -46,7 +46,7 @@ const MIME_AUDIO_REGEX = new RegExp(/(audio\/:*)/, 'i');
 // open office document mime type currently supported by webodf editor
 const MIME_ODF_REGEX = new RegExp(/application\/vnd\.oasis\.opendocument\.text/);
 
-type Constructor<T> = { new(...args : any[]) : T };
+type Constructor<T> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 /**
  * Interface used to determine if widget can expose

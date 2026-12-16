@@ -46,7 +46,7 @@ function applyMixins(derivedCtor : any, baseCtors : any[])
 	});
 }
 
-type Constructor<T = LitElement> = new (...args : any[]) => T;
+type Constructor<T = LitElement> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 /**
  * The styles of a base class as a list, for a widget to put its own styles after:

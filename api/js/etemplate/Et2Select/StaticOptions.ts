@@ -7,6 +7,7 @@
  *
  * @param {type} widget
  */
+import type {CSSResultGroup} from "lit";
 import {sprintf} from "../../egw_action/egw_action_common";
 import {Et2SelectReadonly} from "./Select/Et2SelectReadonly";
 import {cleanSelectOptions, find_select_options, SelectOption} from "./FindSelectOptions";
@@ -22,7 +23,7 @@ type NumberOptions = {
 };
 
 // Export the Interface for TypeScript
-type Constructor<T = {}> = new (...args : any[]) => T;
+type Constructor<T = {}> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 /**
  * Copy options into the window which owns the shared egw cache

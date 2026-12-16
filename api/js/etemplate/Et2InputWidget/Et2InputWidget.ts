@@ -1,4 +1,4 @@
-import {html, LitElement, nothing, PropertyValues, TemplateResult} from "lit";
+import {CSSResultGroup, html, LitElement, nothing, PropertyValues, TemplateResult} from "lit";
 import {et2_IInput, et2_IInputNode, et2_ISubmitListener} from "../et2_core_interfaces";
 import {Et2Widget} from "../Et2Widget/Et2Widget";
 import {HasSlotController} from "../Et2Widget/slot";
@@ -173,7 +173,7 @@ export async function validate(widget,skipManual = false)
 }
 
 
-type Constructor<T = {}> = new (...args : any[]) => T;
+type Constructor<T = {}> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 const Et2InputWidgetMixin = <T extends Constructor<LitElement>>(superclass : T) =>
 {
 	class Et2InputWidgetClass extends Et2Widget(superclass) implements et2_IInput, et2_IInputNode, et2_ISubmitListener

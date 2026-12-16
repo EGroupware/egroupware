@@ -1,7 +1,7 @@
 // Export the Interface for TypeScript
-import {css, LitElement} from "lit";
+import {css, CSSResultGroup, LitElement} from "lit";
 
-type Constructor<T = {}> = new (...args : any[]) => T;
+type Constructor<T = {}> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 /**
  * Mixin to support widgets that have a set number of rows.

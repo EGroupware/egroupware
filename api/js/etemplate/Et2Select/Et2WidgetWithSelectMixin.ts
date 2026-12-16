@@ -8,7 +8,7 @@
  */
 
 import {Et2InputWidget, Et2InputWidgetInterface} from "../Et2InputWidget/Et2InputWidget";
-import {html, LitElement, PropertyValues, TemplateResult} from "lit";
+import {CSSResultGroup, html, LitElement, PropertyValues, TemplateResult} from "lit";
 import {property} from "lit/decorators/property.js";
 import {et2_readAttrWithDefault} from "../et2_core_xml";
 import {cleanSelectOptions, find_select_options, SelectOption} from "./FindSelectOptions";
@@ -50,7 +50,7 @@ import {repeat} from "lit/directives/repeat.js";
  *
  */
 // Export the Interface for TypeScript
-type Constructor<T = {}> = new (...args : any[]) => T;
+type Constructor<T = {}> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 
 export const Et2WidgetWithSelectMixin = <T extends Constructor<LitElement>>(superclass : T) =>
 {

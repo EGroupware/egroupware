@@ -1,4 +1,4 @@
-import {Et2Widget} from "../../Et2Widget/Et2Widget";
+import {Et2Widget, styleList} from "../../Et2Widget/Et2Widget";
 import {SlTab} from "@shoelace-style/shoelace";
 import shoelace from "../../Styles/shoelace";
 import {css} from "lit";
@@ -9,7 +9,7 @@ export class Et2Tab extends Et2Widget(SlTab)
 	static get styles()
 	{
 		return [
-			...super.styles,
+			...styleList(super.styles),
 			...shoelace,
 			css`
 				.tab {

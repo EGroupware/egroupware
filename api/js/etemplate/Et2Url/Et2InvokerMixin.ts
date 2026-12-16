@@ -8,7 +8,7 @@
  */
 
 /* eslint-disable import/no-extraneous-dependencies */
-import {css, html, LitElement, render} from 'lit';
+import {css, CSSResultGroup, html, LitElement, render} from 'lit';
 import {state} from "lit/decorators/state.js";
 import {Et2InputWidget, Et2InputWidgetInterface} from "../Et2InputWidget/Et2InputWidget";
 import {colorsDefStyles} from "../Styles/colorsDefStyles";
@@ -24,7 +24,7 @@ import styles from "./Et2InvokerMixin.styles";
  * Inspired by Lion date-picker.
  */
 
-type Constructor<T = Et2InputWidgetInterface> = new (...args : any[]) => T;
+type Constructor<T = Et2InputWidgetInterface> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 export const Et2InvokerMixin = dedupeMixin(<T extends Constructor<LitElement>>(superclass : T) =>
 {
 	class Et2Invoker extends Et2InputWidget(superclass)

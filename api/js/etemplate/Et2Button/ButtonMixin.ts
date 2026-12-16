@@ -9,14 +9,14 @@
  */
 
 
-import {LitElement, PropertyValues} from "lit";
+import {CSSResultGroup, LitElement, PropertyValues} from "lit";
 import {property} from "lit/decorators/property.js";
 import '../Et2Image/Et2Image';
 import shoelace from "../Styles/shoelace";
 import {egw_registerGlobalShortcut, egw_unregisterGlobalShortcut} from "../../egw_action/egw_keymanager";
 
 import styles from "./ButtonMixin.styles";
-type Constructor<T = LitElement> = new (...args : any[]) => T;
+type Constructor<T = LitElement> = (new (...args : any[]) => T) & { styles? : CSSResultGroup };
 export const ButtonMixin = <T extends Constructor>(superclass : T) =>
 {
 	class ButtonMixinClass extends superclass
