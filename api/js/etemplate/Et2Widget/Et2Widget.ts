@@ -8,7 +8,7 @@ import {et2_cloneObject, et2_csvSplit} from "../et2_core_common";
 import type {IegwAppLocal} from "../../jsapi/egw_global";
 import {egw} from "../../jsapi/egw_global";
 import {ClassWithAttributes, ClassWithInterfaces} from "../et2_core_inheritance";
-import {css, LitElement, PropertyValues, unsafeCSS} from "lit";
+import {css, CSSResultArray, CSSResultGroup, LitElement, PropertyValues, unsafeCSS} from "lit";
 import {dedupeMixin} from "@open-wc/dedupe-mixin";
 import type {et2_container} from "../et2_core_baseWidget";
 import type {et2_DOMWidget} from "../et2_core_DOMWidget";
@@ -47,6 +47,23 @@ function applyMixins(derivedCtor : any, baseCtors : any[])
 }
 
 type Constructor<T = LitElement> = new (...args : any[]) => T;
+
+/**
+ * The styles of a base class as a list, for a widget to put its own styles after:
+ *
+ * static get styles()
+ * {
+ * 	return [...styleList(super.styles), styles];
+ * }
+ *
+ * A Lit class may give its styles as one sheet, a list (of sheets or lists), or not at all; this
+ * gives a list in every case, where spreading `super.styles` itself is a type error and fails for
+ * a single sheet.
+ */
+export function styleList(styles : CSSResultGroup | undefined | null) : CSSResultArray
+{
+	return Array.isArray(styles) ? styles : (styles ? [styles] : []);
+}
 const Et2WidgetMixin = <T extends Constructor>(superClass : T) =>
 {
 	class Et2WidgetClass extends superClass implements et2_IDOMNode
@@ -115,7 +132,7 @@ const Et2WidgetMixin = <T extends Constructor>(superClass : T) =>
 		static get styles()
 		{
 			return [
-				...(super.styles ? (Array.isArray(super.styles) ? super.styles : [super.styles]) : []),
+				...styleList(super.styles),
 				bootstrapIcons,
 				styles];
 		}
