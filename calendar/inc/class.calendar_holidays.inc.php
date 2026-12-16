@@ -39,6 +39,18 @@ class calendar_holidays
 	const HOLIDAY_CACHE_TIME = 864000; // 10 days
 
 	/**
+	 * Corrected names for holidays a country's iCal names in the wrong language
+	 *
+	 * Country code => [name in the iCal => name in that country's language].
+	 * Applied to holidays read for a country, not for a custom iCal URL.
+	 */
+	const NAME_CORRECTIONS = [
+		'DE' => ['Boxing Day' => 'Zweiter Weihnachtstag'],
+		'FI' => ['Boxing Day' => 'Tapaninpäivä'],
+		'SE' => ['Epiphany' => 'Trettondedag jul', 'Boxing Day' => 'Annandag jul'],
+	];
+
+	/**
 	 * Read holidays for given country/url and year
 	 *
 	 * @param string $country 2-digit iso country code or URL
@@ -65,7 +77,22 @@ class calendar_holidays
 			}
 			$holidays = $years[$year];
 		}
-		return (array)$holidays;
+		$holidays = (array)$holidays;
+
+		// correct names after reading, so holidays already in the cache get corrected too
+		if (($corrections = self::NAME_CORRECTIONS[$country] ?? null))
+		{
+			foreach($holidays as &$day)
+			{
+				foreach($day as &$holiday)
+				{
+					$holiday['name'] = $corrections[$holiday['name']] ?? $holiday['name'];
+				}
+				unset($holiday);
+			}
+			unset($day);
+		}
+		return $holidays;
 	}
 
 	/**
