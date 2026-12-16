@@ -1107,19 +1107,23 @@ class calendar_so
 			$join .= $u_join;
 		}
 
-		// Check for some special sorting, used by planner views
-		if($params['order'] == 'participants , cal_non_blocking DESC')
+		// Check for some special sorting, used by planner views: "participants" or "categories",
+		// optionally followed by a direction, as the list's get_rows() appends the nextmatch's sort
+		$planner_order = is_string($params['order'] ?? null) &&
+			preg_match('/^(participants|categories) *(ASC|DESC)? *, *cal_non_blocking DESC$/iD', $params['order'], $matches) ?
+			[strtolower($matches[1]), strtoupper($matches[2] ?? '') === 'DESC' ? ' DESC' : ''] : null;
+		if($planner_order && $planner_order[0] === 'participants')
 		{
 			$order = ($GLOBALS['egw_info']['user']['preferences']['common']['account_display'] == 'lastname' ? 'n_family' : 'n_fileas');
 			$cols .= ",egw_addressbook.{$order}";
 			$join .= "LEFT JOIN egw_addressbook ON ".
 					($this->db->Type == 'pgsql'? "egw_addressbook.account_id::varchar = ":"egw_addressbook.account_id = ").
 					"{$this->user_table}.cal_user_id";
-			$params['order'] = "$order, cal_non_blocking DESC";
+			$params['order'] = "$order$planner_order[1], cal_non_blocking DESC";
 		}
-		else if ($params['order'] == 'categories , cal_non_blocking DESC')
+		else if ($planner_order && $planner_order[0] === 'categories')
 		{
-			$params['order'] = 'cat_name, cal_non_blocking DESC';
+			$params['order'] = "cat_name$planner_order[1], cal_non_blocking DESC";
 			$cols .= ',egw_categories.cat_name';
 			$join .= "LEFT JOIN egw_categories ON egw_categories.cat_id = {$this->cal_table}.cal_category";
 		}
