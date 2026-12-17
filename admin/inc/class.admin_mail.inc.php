@@ -2004,7 +2004,10 @@ class admin_mail
 		// admin access to account with no credentials available
 		if ($this->is_admin && (!empty($content['called_for']) || empty($content['acc_imap_host']) || $content['called_for']) ||
 			// if OAuth failed, do not try to connect and trigger next authentication(-failure), but show failure message
-			!empty($content['oauth_failure']))
+			!empty($content['oauth_failure']) ||
+			// JMAP account without fixed credentials, eg. for all users with the username from the login type:
+			// there is nothing to log in with, and a failed login only risks getting blocked by the server
+			self::noJmapCredentials($content, $this->is_admin))
 		{
 			// can't connection to imap --> allow free entries in taglists
 			foreach(array('acc_folder_sent', 'acc_folder_trash', 'acc_folder_draft', 'acc_folder_template', 'acc_folder_junk') as $folder)
@@ -3349,6 +3352,23 @@ class admin_mail
 	protected static function jmapClient(string $host, string $username, string $password, ?string &$accountId=null, bool $verify=true) : JmapHttp
 	{
 		return new JmapHttp($host, $username, $password, $accountId, $verify);
+	}
+
+	/**
+	 * Check if a JMAP account has no fixed credentials to look up its folders with
+	 *
+	 * An account for all users takes the username from the login type of each user,
+	 * the admin editing it has only his own session credentials, which the mail server might not know.
+	 *
+	 * @param array $content values for acc_imap_(type|username|password|logintype) and account_id
+	 * @param bool $is_admin true: admin editing the account
+	 * @return bool true: JMAP account without (fixed) credentials
+	 */
+	protected static function noJmapCredentials(array $content, bool $is_admin) : bool
+	{
+		return is_a($content['acc_imap_type'] ?? '', Mail\Imap\Jmap::class, true) &&
+			(empty($content['acc_imap_username']) || empty($content['acc_imap_password']) ||
+				$is_admin && !empty($content['acc_imap_logintype']) && Mail\Account::is_multiple(['account_id' => $content['account_id'] ?? 0]));
 	}
 
 	/**

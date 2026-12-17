@@ -361,4 +361,27 @@ class AdminMailPureLogicTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('someone@example.org', $result['ident_email']);
 		$this->assertArrayNotHasKey('ident_email_defaulted', $result);
 	}
+
+	/**
+	 * The folder lookup of edit() must not log in to a JMAP server without fixed credentials:
+	 * a new all-users account has none (null password gave a TypeError), an existing one only has
+	 * the admin's own session credentials (a 401 against the server).
+	 * Pass: true (no lookup) for those, false for a JMAP account with fixed credentials and for IMAP.
+	 */
+	public function testNoJmapCredentials()
+	{
+		$jmap = ['acc_imap_type' => Mail\Imap\Stalwart::class, 'account_id' => 0];
+
+		$this->assertTrue($this->callPrivateStatic('noJmapCredentials',
+			[$jmap + ['acc_imap_logintype' => 'email', 'acc_imap_username' => null, 'acc_imap_password' => null], true]));
+		$this->assertTrue($this->callPrivateStatic('noJmapCredentials',
+			[$jmap + ['acc_imap_logintype' => 'email', 'acc_imap_username' => 'admin', 'acc_imap_password' => 'session'], true]));
+		$this->assertFalse($this->callPrivateStatic('noJmapCredentials',
+			[$jmap + ['acc_imap_logintype' => '', 'acc_imap_username' => 'shared', 'acc_imap_password' => 'secret'], true]));
+		// a user (not admin) looks up the folders with his own credentials from the session
+		$this->assertFalse($this->callPrivateStatic('noJmapCredentials',
+			[$jmap + ['acc_imap_logintype' => 'email', 'acc_imap_username' => 'user', 'acc_imap_password' => 'session'], false]));
+		$this->assertFalse($this->callPrivateStatic('noJmapCredentials',
+			[['acc_imap_type' => Mail\Imap::class, 'account_id' => 0, 'acc_imap_logintype' => 'email'], true]));
+	}
 }
