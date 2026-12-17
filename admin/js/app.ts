@@ -796,7 +796,13 @@ export class AdminApp extends EgwApp
 				break;
 
 			case 'delete':
-				this.egw.request('admin_account::ajax_delete_group', [account_id, _action.data, this.et2.getInstanceManager().etemplate_exec_id]);
+				// Send only what the server reads: the nextmatch puts itself into action.data
+				// (data.nextmatch), which cannot be serialized and made the request fail
+				this.egw.request('admin_account::ajax_delete_group', [
+					account_id,
+					{admin_cmd: _action.data?.admin_cmd ?? {}},
+					this.et2.getInstanceManager().etemplate_exec_id
+				]);
 				break;
 			default:
 				if (!_action.data.url)
