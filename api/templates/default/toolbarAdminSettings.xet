@@ -4,7 +4,7 @@
 <overlay>
     <et2-template  id="api.toolbarAdminSettings" template="" lang="" group="0" version="1.9.001" height="100%">
         <et2-vbox  height="100%">
-            <et2-listbox  id="actions" multiple="true" label="show" helpText="show these toolbar items helptext" height="100%"
+            <et2-listbox  id="actions" class="toolbar-settings__actions" multiple="true" label="show" helpText="show these toolbar items helptext" height="100%"
             ></et2-listbox>
             <et2-vbox  hidden="!@isAdmin">
                 <et2-checkbox  id="default" label="Set as default" statustext="Save as default preference for all users"></et2-checkbox>
@@ -12,13 +12,36 @@
             </et2-vbox>
         </et2-vbox>
         <et2-styles>
-            #api-toolbarAdminSettings {
-            height: 100%;
+            /*
+             * DOM ids depend on where the dialog opens, so select by class.  The list opens 25em tall (less if the
+             * window is short), grows when the dialog is made larger and scrolls inside its own box, keeping its
+             * label and help text in view.
+             */
+            et2-listbox.toolbar-settings__actions {
+            flex: 1 1 25em;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
             }
-            #_actions {
-            flex-grow:1;
-            max-height: 25em;
+            et2-listbox.toolbar-settings__actions::part(form-control) {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: auto 1fr;
+            grid-template-rows: minmax(0, 1fr) auto;
+            align-items: stretch;
+            }
+            et2-listbox.toolbar-settings__actions::part(form-control-label) {
+            align-self: start;
+            }
+            et2-listbox.toolbar-settings__actions::part(form-control-input) {
+            min-height: 0;
             overflow-y: auto;
+            }
+            et2-listbox.toolbar-settings__actions::part(form-control-help-text) {
+            grid-column: 1 / -1;
+            position: static;
             }
         </et2-styles>
     </et2-template>
