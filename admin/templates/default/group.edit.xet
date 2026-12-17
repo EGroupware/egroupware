@@ -26,8 +26,9 @@
 			<et2-textbox  label="Group name" class="et2-label-fixed" id="account_lid" maxlength="64" onchange="app.admin.changeGroup" required="true"></et2-textbox>
 		</et2-hbox>
 		<et2-textbox  label="Description" id="account_description" maxlength="64" span="all"></et2-textbox>
-		<et2-url-email  label="EMail" id="account_email" maxlength="64" hidden="!@mailAllowed" disabled="!@mailAllowed"></et2-url-email>
-		<et2-select  label="Stalwart sync" id="stalwart_sync" hidden="!@stalwart_available"></et2-select>
+		<et2-url-email  label="EMail" id="account_email" maxlength="64" hidden="!@mailAllowed" disabled="!@mailAllowed" onchange="app.admin.groupMailSyncChanged"></et2-url-email>
+		<et2-select  label="Stalwart sync" id="stalwart_sync" hidden="!@stalwart_available" onchange="app.admin.groupMailSyncChanged"></et2-select>
+		<et2-email  label="Aliases" id="account_aliases" multiple="true" searchUrl="" emailDisplay="email" hidden="!@stalwart_available" span="all"></et2-email>
 		<et2-textbox  label="Filesystem quota" id="quota" disabled="!@epl" placeholder="@default_quota"></et2-textbox>
 		<et2-textbox  label="Container" id="account_dn" maxlength="255" disabled="@disable_dn" statustext="Can be used to show groups by container, if enabled"></et2-textbox>
 		<et2-checkbox  id="hidden" label="Group hidden from non-admins" span="all"></et2-checkbox>
@@ -42,8 +43,8 @@
 			</tabpanels>
 		</et2-tabbox>
 		<et2-hbox  class="dialogFooterToolbar">
-			<et2-button  label="Save" id="button[save]"></et2-button>
-			<et2-button  label="Apply" id="button[apply]"></et2-button>
+			<et2-button  label="Save" id="button[save]" onclick="app.admin.groupSave"></et2-button>
+			<et2-button  label="Apply" id="button[apply]" onclick="app.admin.groupSave"></et2-button>
 			<et2-button  label="Cancel" id="button[cancel]" onclick="window.close();"></et2-button>
 			<et2-button  align="right" label="Delete" id="button[delete]" onclick="app.admin.deleteGroup"></et2-button>
 		</et2-hbox>

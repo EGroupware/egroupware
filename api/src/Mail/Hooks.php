@@ -20,6 +20,33 @@ namespace EGroupware\Api\Mail;
 class Hooks
 {
 	/**
+	 * true: plugin hooks do nothing, so unit tests do not create or change objects on a real mail server
+	 */
+	public static bool $skipPluginHooks = false;
+
+	/**
+	 * Messages of plugin hooks that failed, see errors()
+	 *
+	 * @var string[]
+	 */
+	protected static array $errors = [];
+
+	/**
+	 * Return and clear the messages of failed plugin hooks and the warnings of Smtp\Stalwart
+	 *
+	 * The hooks must not abort saving an account, so they only collect what the mail server refused,
+	 * for the UI to show it.
+	 *
+	 * @return string[]
+	 */
+	public static function errors() : array
+	{
+		$errors = array_values(array_unique(array_merge(self::$errors, Smtp\Stalwart::$warnings)));
+		self::$errors = Smtp\Stalwart::$warnings = [];
+		return $errors;
+	}
+
+	/**
 	 * Password changed hook --> unset cached objects, as password might be used for email connection
 	 *
 	 * @param array $hook_data
@@ -101,6 +128,8 @@ class Hooks
 	 */
 	protected static function run_plugin_hooks($method, array $data)
 	{
+		if (self::$skipPluginHooks) return;
+
 		foreach(Account::search((int)$data['account_id'], 'params') as $params)
 		{
 			if (!Account::is_multiple($params)) continue;	// no need to waste time on personal accounts
@@ -129,7 +158,8 @@ class Hooks
 			}
 			catch(\Exception $e) {
 				_egw_log_exception($e);
-				// ignore exception, without stalling other hooks
+				// ignore exception, without stalling other hooks, but report it
+				self::$errors[] = $e->getMessage();
 			}
 		}
 	}

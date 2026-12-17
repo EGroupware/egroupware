@@ -79,6 +79,17 @@ class StalwartGroupSyncModeTest extends Api\LoggedInTest
 			$this->stalwart->groupSyncMode(self::TEST_ACCOUNT_ID));
 	}
 
+	public function testDefaultIsNotPersistedOnRequest()
+	{
+		// the mail ACL dialog only computes the default ...
+		$this->assertSame(Mail\Smtp\Stalwart::GROUP_SYNC_LIST,
+			$this->stalwart->groupSyncMode(self::TEST_ACCOUNT_ID, 'test-group@example.org', false));
+
+		// ... so a later read still derives it from the email, here none
+		$this->assertSame(Mail\Smtp\Stalwart::GROUP_SYNC_ACL,
+			$this->stalwart->groupSyncMode(self::TEST_ACCOUNT_ID, null, false));
+	}
+
 	public function testSaveThenReadRoundTripsEveryMode()
 	{
 		foreach ([
@@ -108,5 +119,27 @@ class StalwartGroupSyncModeTest extends Api\LoggedInTest
 			'mail_type' => Mail\Smtp\Sql::TYPE_GROUP_SYNC,
 		], __LINE__, __FILE__, false, '', 'api'));
 		$this->assertCount(1, $rows);
+	}
+
+	/**
+	 * Group aliases are TYPE_GROUP_ALIAS rows (several per group, TYPE_ALIAS is the group's single email):
+	 * saving replaces the previous set (normalised lower-case, unique, no empty entries), reading returns them sorted,
+	 * saving an empty list clears them, and neither touches the sync-mode row.
+	 */
+	public function testGroupAliasesRoundTrip()
+	{
+		$method = new \ReflectionMethod(Mail\Smtp\Stalwart::class, 'saveGroupAliases');
+		$this->saveGroupSyncMode(self::TEST_ACCOUNT_ID, Mail\Smtp\Stalwart::GROUP_SYNC_LIST);
+
+		$method->invoke($this->stalwart, self::TEST_ACCOUNT_ID, ['Sales@Example.org', 'info@example.org', '', 'sales@example.org']);
+		$this->assertSame(['info@example.org', 'sales@example.org'], $this->stalwart->groupAliases(self::TEST_ACCOUNT_ID));
+
+		$method->invoke($this->stalwart, self::TEST_ACCOUNT_ID, ['office@example.org']);
+		$this->assertSame(['office@example.org'], $this->stalwart->groupAliases(self::TEST_ACCOUNT_ID));
+
+		$method->invoke($this->stalwart, self::TEST_ACCOUNT_ID, []);
+		$this->assertSame([], $this->stalwart->groupAliases(self::TEST_ACCOUNT_ID));
+
+		$this->assertSame(Mail\Smtp\Stalwart::GROUP_SYNC_LIST, $this->stalwart->groupSyncMode(self::TEST_ACCOUNT_ID));
 	}
 }

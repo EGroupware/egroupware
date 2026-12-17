@@ -34,6 +34,8 @@
 3 month	admin	en	3 month
 6 month	admin	en	6 month
 a background color and a background image can not be used at the same time.	admin	en	A background colour and a background image can not be used at the same time.
+a group name must not start with "%1", it is reserved for the mail server!	admin	en	A group name must not start with "%1", it is reserved for the mail server!
+a group with an email address can only be synced as distribution list or shared mailbox!	admin	en	A group with an email address can only be synced as distribution list or shared mailbox!
 access by	admin	en	Access by
 access control	admin	en	Access control
 access to %1 data by others	admin	en	Access to %1 data by others
@@ -102,6 +104,7 @@ advanced options	admin	en	Advanced options
 after how many failed attempts should egroupware stop trying to reach the push server?	admin	en	After how many failed attempts should EGroupware stop trying to reach the push server?
 after how many unsuccessful attempts to login, an account should be blocked (default 3) ?	admin	en	After how many unsuccessful attempts to login an account should be blocked. Default = 3
 after how many unsuccessful attempts to login, an ip should be blocked (default 15) ?	admin	en	After how many unsuccessful attempts to login an IP should be blocked. Default = 15
+alias %1 is the email address of the group itself!	admin	en	Alias %1 is the email address of the group itself!
 aliases	admin	en	Aliases
 all accounts	admin	en	All accounts
 all acls	admin	en	All ACLs
@@ -123,6 +126,7 @@ allow users to create identities for aliases	admin	en	Allow users to create iden
 allowed for get requests, default in modern browsers, if attribute is not set	admin	en	allowed for get requests, default in modern browsers, if attribute is not set
 allowed just as second factor	admin	en	Allowed just as second factor
 alternate email address	admin	en	Alternate email address
+an account named %1 exists on the mail server, the group can not be synced!	admin	en	An account named %1 exists on the mail server, the group can not be synced!
 an unrecognized host	common	en	an unrecognized host
 and logged in	admin	en	and logged in
 anonymous user	admin	en	Anonymous user
@@ -307,6 +311,7 @@ delete including sub-entries	admin	en	Delete including sub-entries
 delete peer server	admin	en	Delete peer server
 delete s/mime certificate	admin	en	Delete S/MIME certificate
 delete selected entries	admin	en	Delete selected entries
+delete shared mailbox	admin	en	Delete shared mailbox
 delete the category	admin	en	Delete the category
 delete the group	admin	en	Delete the group
 delete the selected entries	admin	en	Delete the selected entries
@@ -389,6 +394,7 @@ egroupware version	admin	en	EGroupware version
 either install id and config password needed or the remote hash!	admin	en	Either install ID AND config password needed OR the remote hash!
 email account active	admin	en	Email account active
 email address	admin	en	Email address
+email address %1 is already used by group %2!	admin	en	Email address %1 is already used by group %2!
 email settings	common	en	Email settings
 emailadmin	admin	en	EmailAdmin
 emailadmin: group assigned profile	common	en	EmailAdmin: Group assigned profile
@@ -506,6 +512,7 @@ group hierarchy	admin	en	Group hierarchy
 group list	admin	en	Group list
 group manager	admin	en	Group manager
 group name	admin	en	Group name
+group saved, but the mail server refused the change: %1	admin	en	Group saved, but the mail server refused the change: %1
 hash	admin	en	Hash
 hide php information	admin	en	Hide PHP information
 hide sidebox video tutorials	admin	en	Hide sidebox video tutorials
@@ -564,6 +571,7 @@ invalid email	admin	en	Invalid email
 invalid format, must end in a group of digits e.g. %1 or %2	admin	en	Invalid Format, must end in a group of digits e.g. %1 or %2
 invalid formated date "%1"!	admin	en	Invalid formated date "%1"!
 invalid remote id or name "%1"!	admin	en	Invalid remote ID or name "%1"!
+invalid sync mode %1!	admin	en	Invalid sync mode %1!
 invalid type "%1"!	admin	en	Invalid type "%1"!
 invalid value "%1" use yes or no!	admin	en	Invalid value "%1" use yes or no!
 invalid value "%1", use only:	admin	en	Invalid value "%1", use only:
@@ -912,6 +920,7 @@ the install id of an instance can be found under admin &gt; site configuration	a
 the install id of an instance can be found under admin > site configuration	admin	en	The install ID of an instance can be found under Admin > Site configuration
 the login and password can not be the same	admin	en	The login and password can not be the same.
 the loginid can not be more then 8 characters	admin	en	The login ID can not be more than 8 characters.
+the mail server can not distinguish group name %1 from the existing group %2!	admin	en	The mail server can not distinguish group name %1 from the existing group %2!
 the mimeparser can not parse this message.	admin	en	The MIME parser can not parse this message.
 the passphrase entered was not correct, please try again.	admin	en	The passphrase entered was not correct, please try again.
 the server "%1" answered, but presented a certificate issued for "%2" - not for "%1". this usually means a wrong hostname/dns entry, or a load-balancer routing to the wrong backend - not just an outdated certificate. disabling certificate validation lets you connect anyway, but makes the connection vulnerable to a man-in-the-middle attack - only do that if you understand and accept that risk.	common	en	The server "%1" answered, but presented a certificate issued for "%2" - NOT for "%1". This usually means a wrong hostname/DNS entry, or a load-balancer routing to the wrong backend - not just an outdated certificate. Disabling certificate validation lets you connect anyway, but makes the connection vulnerable to a man-in-the-middle attack - only do that if you understand and accept that risk.
@@ -924,6 +933,7 @@ they must be removed before you can continue	admin	en	They must be removed befor
 this application is current	admin	en	This application is current.
 this application requires an upgrade	admin	en	This application requires an upgrade.
 this category is currently being used by applications as a parent category	admin	en	This category is currently being used by applications as a parent category.
+this change deletes the shared mailbox of the group and all mails in it. are you sure?	admin	en	This change deletes the shared mailbox of the group and all mails in it. Are you sure?
 this controls exports and merging.	admin	en	This controls exports and merge prints.
 this is a mail account for all users!	admin	en	This is a mail account for ALL users!
 this is not a personal mail account!\n\naccount will be deleted for all users!\n\nare you really sure you want to do that?	admin	en	This is NOT a personal mail account!\n\nAccount will be deleted for ALL users!\n\nAre you really sure you want to do that?
@@ -1074,3 +1084,5 @@ distribution list	admin	en	Distribution list
 this sync mode requires an email address - set one, or switch to a mode that does not need it.	admin	en	This sync mode requires an email address - set one, or switch to a mode that does not need it.
 shared mailbox	admin	en	Shared mailbox
 invalid location %1 for an acl entry	admin	en	Invalid location %1 for an ACL entry
+only available for groups without an email address	admin	en	Only available for groups without an email address
+group '%1' is used in the acl of mailbox(es) %2, remove that first!	admin	en	Group '%1' is used in the ACL of mailbox(es) %2, remove that first!

@@ -98,6 +98,10 @@ if (!isset($_SERVER['HTTP_HOST']) && $GLOBALS['EGW_DOMAIN'] !== 'default')
 	$_SERVER['HTTP_HOST'] = $GLOBALS['EGW_DOMAIN'];
 }
 
+// tests add, change and delete users and groups:
+// the mail hooks must not sync them to the real mail server of a managed mail account (eg. Stalwart)
+EGroupware\Api\Mail\Hooks::$skipPluginHooks = true;
+
 // Symlink api/src/fixtures/apps/* to root
 // Fixture app install should not try to control host webserver services in CI/CLI.
 putenv('EGW_START_WEBSERVER=');

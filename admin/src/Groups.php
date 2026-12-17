@@ -48,6 +48,13 @@ class Groups
 	protected $acl;
 
 	/**
+	 * true: the group was saved, but the mail server refused to sync it, see run_command()
+	 *
+	 * @var bool
+	 */
+	protected $mail_sync_failed = false;
+
+	/**
 	 * Apps supporting (group) ACL
 	 *
 	 * @var type
@@ -171,7 +178,7 @@ class Groups
 								$content['account_members'] = array_diff($content['account_members'], $content['unaccessible_members']);
 							}
 							$content['old'] = array_intersect_key($content, $content['old'] ? $content['old'] :
-								array_flip(array('account_id','account_lid','account_email','account_members','stalwart_sync')));
+								array_flip(array('account_id','account_lid','account_email','account_members','stalwart_sync','account_aliases')));
 						}
 						$apps = array();
 						foreach((array)$content['apps'] as $data)
@@ -207,10 +214,16 @@ class Groups
 						}
 						$content['old_run'] = $apps;
 					}
-					catch (Exception $ex) {
+					catch (\Exception $ex) {
 						$msg .= $ex->getMessage();
 						unset($button);    // do NOT close dialog
 					}
+					// saved, but not synced to the mail server: the admin has to read that
+					if ($this->mail_sync_failed)
+					{
+						unset($button);    // do NOT close dialog
+					}
+					$failed = isset($ex) || $this->mail_sync_failed;
 					if (!$msg)
 					{
 						$msg = lang('Nothing to save.');
@@ -218,11 +231,11 @@ class Groups
 					else
 					{
 						Framework::refresh_opener($msg, 'admin', $content['account_id'], $refresh_type, null, null, null,
-												  isset($ex) ? 'error' : 'success');
+												  $failed ? 'error' : 'success');
 					}
 					if ($button != 'save')
 					{
-						Framework::message($msg, isset($ex) ? 'error' : 'success');
+						Framework::message($msg, $failed ? 'error' : 'success');
 						break;
 					}
 					Framework::window_close();
@@ -277,7 +290,8 @@ class Groups
 	 * logic as Mail\Hooks::run_plugin_hooks(), so "will the hook fire" and "does the UI show
 	 * the selector" stay in sync by construction, rather than guessing independently) and, if
 	 * so, populate $content['stalwart_available'], $sel_options['stalwart_sync'] and (when
-	 * editing an existing group) $content['stalwart_sync'] with its current mode.
+	 * editing an existing group) $content['stalwart_sync'] with its current mode and
+	 * $content['account_aliases'] with its stored aliases.
 	 *
 	 * Must be called BEFORE edit()'s own $content['old'] = $content snapshot (initial-load
 	 * branch), not just at the end of edit() - found live, 2026-11-10: selecting a different
@@ -299,35 +313,31 @@ class Groups
 	private function addStalwartSyncOptions(array &$content, array &$sel_options) : void
 	{
 		$content['stalwart_available'] = false;
-		foreach (Mail\Account::search($content['account_id'] ?: 0, 'params') as $params)
+		// same backend the command validates the aliases against
+		if (($smtp = admin_cmd_edit_group::stalwartSmtp((int)$content['account_id'])))
 		{
-			if (Mail\Account::is_multiple($params) &&
-				is_a($params['acc_smtp_type'] ?? '', Mail\Smtp\Stalwart::class, true))
+			$content['stalwart_available'] = true;
+			// a new group has no account yet, which would set it
+			$content['mailAllowed'] = true;
+			// all modes are always sent, app.admin.groupMailSyncChanged() disables the ones not fitting the email;
+			// the tooltip is bound once per option, so it is static and true whether the option is disabled or not
+			$no_email = lang('Only available for groups without an email address');
+			$sel_options['stalwart_sync'] = [
+				['value' => Mail\Smtp\Stalwart::GROUP_SYNC_NONE, 'label' => lang('No sync to Stalwart'), 'title' => $no_email],
+				['value' => Mail\Smtp\Stalwart::GROUP_SYNC_ACL, 'label' => lang('ACL group (no mailbox)'), 'title' => $no_email],
+				['value' => Mail\Smtp\Stalwart::GROUP_SYNC_LIST, 'label' => lang('Distribution list')],
+				['value' => Mail\Smtp\Stalwart::GROUP_SYNC_MAILBOX, 'label' => lang('Shared mailbox')],
+			];
+			if ($content['account_id'])
 			{
-				$content['stalwart_available'] = true;
-				$options = [
-					Mail\Smtp\Stalwart::GROUP_SYNC_NONE => lang('No sync to Stalwart'),
-					Mail\Smtp\Stalwart::GROUP_SYNC_ACL => lang('ACL group (no mailbox)'),
-				];
-				$needs_email = [
-					Mail\Smtp\Stalwart::GROUP_SYNC_LIST => lang('Distribution list'),
-					Mail\Smtp\Stalwart::GROUP_SYNC_MAILBOX => lang('Shared mailbox'),
-				];
-				if ($content['account_id'])
+				$content['stalwart_sync'] = $smtp->groupSyncMode($content['account_id'], $content['account_email'] ?? null);
+				// the initial load needs them before the $content['old'] snapshot, like stalwart_sync;
+				// after a submit only the enabled field (list or mailbox) holds the admin's values
+				if (!isset($content['account_aliases']) || !in_array($content['stalwart_sync'],
+					[Mail\Smtp\Stalwart::GROUP_SYNC_LIST, Mail\Smtp\Stalwart::GROUP_SYNC_MAILBOX], true))
 				{
-					$content['stalwart_sync'] = (new Mail\Account($params))->smtpServer()
-						->groupSyncMode($content['account_id'], $content['account_email'] ?? null);
+					$content['account_aliases'] = $smtp->groupAliases($content['account_id']);
 				}
-				// modes requiring an email are only offered once the group actually has one - avoids
-				// ever presenting a choice admin_cmd_edit_group::exec() would reject on save anyway;
-				// still shown if that's already the stored mode, so an (otherwise-prevented) existing
-				// email-less list/mailbox group doesn't have its real value hidden from the admin
-				if (!empty($content['account_email']) || isset($needs_email[$content['stalwart_sync'] ?? null]))
-				{
-					$options += $needs_email;
-				}
-				$sel_options['stalwart_sync'] = $options;
-				break;
 			}
 		}
 	}
@@ -348,7 +358,17 @@ class Groups
 			'account_members',
 			'hidden',
 			'stalwart_sync',
+			'account_aliases',
 		);
+		// aliases are only synced for list and mailbox, otherwise their (disabled, so not submitted) field must not clear them
+		if (!in_array($content['stalwart_sync'] ?? null, [Mail\Smtp\Stalwart::GROUP_SYNC_LIST, Mail\Smtp\Stalwart::GROUP_SYNC_MAILBOX], true))
+		{
+			$content['account_aliases'] = $content['old']['account_aliases'] ?? null;
+		}
+		elseif (isset($content['account_aliases']) || isset($content['old']['account_aliases']))
+		{
+			$content['account_aliases'] = array_values(array_filter((array)($content['account_aliases'] ?? [])));
+		}
 		// Only send real changes
 		$account = array();
 		$old = array_intersect_key((array)$content['old'], array_flip($fields));
@@ -361,6 +381,13 @@ class Groups
 			}
 			switch($field)
 			{
+				case 'account_aliases':
+					if (!isset($content[$field]))
+					{
+						unset($old[$field]);
+						continue 2;
+					}
+					// fall through: compared sorted, like the members
 				case 'account_members':
 					sort($content[$field]);
 					if (is_array($old[$field])) sort($old[$field]);
@@ -383,7 +410,15 @@ class Groups
 			'old'     => $old,
 			// This is the documentation from policy app
 		)+(array)$content['admin_cmd']);
+		// drop what earlier hooks of this request collected, so only failures of this command get reported
+		Mail\Hooks::errors();
 		$msg = $cmd->run();
+		// the mail hooks must not abort saving the group, they only collect what the mail server refused
+		if (($errors = Mail\Hooks::errors()))
+		{
+			$msg = lang('Group saved, but the mail server refused the change: %1', implode(' ', $errors));
+			$this->mail_sync_failed = true;
+		}
 		return $cmd->account;
 	}
 
@@ -408,7 +443,7 @@ class Groups
 			$cmd = new admin_cmd_edit_group($data['account_id'], $data);
 			$cmd->run(null, false, false, true);
 		}
-		catch(Exception $e)
+		catch (\Exception $e)
 		{
 			Api\Json\Response::get()->data($e->getMessage());
 		}

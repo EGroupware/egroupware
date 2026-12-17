@@ -86,6 +86,28 @@ class admin_cmd_edit_group extends admin_cmd
 		{
 			$data['hidden'] = admin_cmd::parse_boolean($data['hidden'],null);
 		}
+		if (($data['stalwart_sync'] ?? '') !== '' && !in_array($data['stalwart_sync'], [
+				Api\Mail\Smtp\Stalwart::GROUP_SYNC_NONE,
+				Api\Mail\Smtp\Stalwart::GROUP_SYNC_ACL,
+				Api\Mail\Smtp\Stalwart::GROUP_SYNC_LIST,
+				Api\Mail\Smtp\Stalwart::GROUP_SYNC_MAILBOX,
+			], true))
+		{
+			throw new Api\Exception\WrongUserinput(lang('Invalid sync mode %1!', $data['stalwart_sync']), 22);
+		}
+		$this->checkStalwartName($data['account_lid'] ?? null, $data['account_id'] ?? 0);
+		// only a changed email is submitted, an existing duplicate stays saveable
+		if (!empty($data['account_email']) && ($group = static::groupUsingEmail($data['account_email'], $data['account_id'] ?? 0)))
+		{
+			throw new Api\Exception\WrongUserinput(lang('Email address %1 is already used by group %2!',
+				$data['account_email'], Api\Accounts::id2name($group)), 26);
+		}
+		if (isset($data['account_aliases']))
+		{
+			$data['account_aliases'] = $this->checkAliases($data['account_aliases'], $data['account_id'] ?? 0,
+				array_key_exists('account_email', (array)$this->set) ? $data['account_email'] :
+					(!empty($data['account_id']) ? Api\Accounts::id2name($data['account_id'], 'account_email') : null));
+		}
 		if ($check_only) return true;
 
 		if (($update = $this->account))
@@ -116,6 +138,7 @@ class admin_cmd_edit_group extends admin_cmd
 		{
 			throw new Api\Exception\WrongUserinput(lang('This sync mode requires an email address - set one, or switch to a mode that does not need it.'), 19);
 		}
+		$this->checkEmailSyncMode($data);
 		// Make sure we have lid for hook even if not changed, some backend require it
 		if (empty($data['account_lid']))
 		{
@@ -161,6 +184,164 @@ class admin_cmd_edit_group extends admin_cmd
 	}
 
 	/**
+	 * Check the aliases of a group: valid addresses, and on a domain Stalwart knows
+	 *
+	 * The Stalwart hook swallows its exceptions, so an unknown domain has to be refused here,
+	 * otherwise the admin sees the group saved, but Stalwart is unchanged.
+	 *
+	 * @param string|string[] $aliases
+	 * @param int $account_id 0 for a new group
+	 * @param ?string $email primary email of the group
+	 * @return string[] lower-case, unique addresses
+	 * @throws Api\Exception\WrongUserinput
+	 */
+	protected function checkAliases($aliases, int $account_id, ?string $email=null) : array
+	{
+		$aliases = array_values(array_unique(array_filter(array_map(static fn($alias) => strtolower(trim($alias)),
+			is_array($aliases) ? $aliases : explode(',', $aliases)))));
+
+		$stalwart = null;
+		foreach($aliases as $alias)
+		{
+			if (!filter_var($alias, FILTER_VALIDATE_EMAIL))
+			{
+				throw new Api\Exception\WrongUserinput(lang('Invalid email').': '.$alias, 20);
+			}
+			if (!empty($email) && $alias === strtolower(trim($email)))
+			{
+				throw new Api\Exception\WrongUserinput(lang('Alias %1 is the email address of the group itself!', $alias), 28);
+			}
+			// the list or mailbox of the other group would be overwritten or deleted
+			if (($group = static::groupUsingEmail($alias, $account_id)))
+			{
+				throw new Api\Exception\WrongUserinput(lang('Email address %1 is already used by group %2!',
+					$alias, Api\Accounts::id2name($group)), 27);
+			}
+			$stalwart ??= static::stalwartSmtp($account_id) ?? false;
+			[, $domain] = explode('@', $alias);
+			if ($stalwart && !$stalwart->domainIdOrAliasDomain($domain))
+			{
+				throw new Api\Exception\WrongUserinput(lang('Domain %1 of alias %2 is neither a domain nor an alias-domain of the mail server, it must be created first!',
+					$domain, $alias), 21);
+			}
+		}
+		return $aliases;
+	}
+
+	/**
+	 * Other group using an address as its email or one of its aliases
+	 *
+	 * @param string $email
+	 * @param int $account_id own group, 0 for a new one
+	 * @return ?int account_id of the other group
+	 */
+	protected static function groupUsingEmail(string $email, int $account_id) : ?int
+	{
+		if (($id = (int)admin_cmd::$accounts->name2id($email, 'account_email', 'g')) < 0 && $id !== $account_id)
+		{
+			return $id;
+		}
+		// aliases, and the email of a group name2id() misses, as it returns a user with the same email first
+		$db = $GLOBALS['egw']->db;
+		foreach($db->select(Api\Mail\Smtp\Sql::TABLE, 'account_id', [
+			Api\Db\SqlFragment::caseInsensitiveEquals($db, 'mail_value', $email),
+			'mail_type' => [Api\Mail\Smtp\Sql::TYPE_ALIAS, Api\Mail\Smtp\Sql::TYPE_GROUP_ALIAS],
+			Api\Db\SqlFragment::raw('account_id<0'),
+			Api\Db\SqlFragment::raw('account_id<>'.$account_id),
+		], __LINE__, __FILE__, false, '', Api\Mail\Smtp\Sql::APP) as $row)
+		{
+			return (int)$row['account_id'];
+		}
+		return null;
+	}
+
+	/**
+	 * Refuse a group name, which makes the ACL identifier of a group ambiguous on Stalwart
+	 *
+	 * Stalwart\groupByAclIdentifier() strips the noreply- prefix and compares name2stalwart() names,
+	 * so "foo" and "noreply-foo" or "Sales Team" and "sales_team" would resolve to the same group.
+	 * Only checked for a new or changed name, so existing groups stay saveable.
+	 *
+	 * @param ?string $account_lid submitted name, null if unchanged
+	 * @param int $account_id 0 for a new group
+	 * @throws Api\Exception\WrongUserinput
+	 */
+	protected function checkStalwartName(?string $account_lid, int $account_id) : void
+	{
+		if ((string)$account_lid === '' || !static::stalwartSmtp($account_id))
+		{
+			return;
+		}
+		$name = Api\Mail\Smtp\Stalwart::name2stalwart($account_lid);
+		if ($account_id && ($old = Api\Accounts::id2name($account_id)) && Api\Mail\Smtp\Stalwart::name2stalwart($old) === $name)
+		{
+			return;
+		}
+		if (str_starts_with($name, Api\Mail\Smtp\Stalwart::NON_MAILBOX_GROUP_PREFIX))
+		{
+			throw new Api\Exception\WrongUserinput(lang('A group name must not start with "%1", it is reserved for the mail server!',
+				Api\Mail\Smtp\Stalwart::NON_MAILBOX_GROUP_PREFIX), 24);
+		}
+		foreach(admin_cmd::$accounts->search(['type' => 'groups', 'hidden' => null]) as $id => $group)
+		{
+			if ((int)$id !== $account_id && Api\Mail\Smtp\Stalwart::name2stalwart($group['account_lid']) === $name)
+			{
+				throw new Api\Exception\WrongUserinput(lang('The mail server can not distinguish group name %1 from the existing group %2!',
+					$account_lid, $group['account_lid']), 25);
+			}
+		}
+	}
+
+	/**
+	 * Refuse an email together with sync mode none or acl, which the group dialog does not allow either
+	 *
+	 * The dialog submits changed fields only and switches to list, when an email is entered:
+	 * so a legacy group with email and stored mode none or acl stays saveable, as long as neither changes.
+	 *
+	 * @param array $data group data, unchanged fields filled from the stored ones
+	 * @throws Api\Exception\WrongUserinput
+	 */
+	protected function checkEmailSyncMode(array $data) : void
+	{
+		$set = (array)$this->set;
+		if (empty($data['account_email']) || (($set['stalwart_sync'] ?? '') === '' && empty($set['account_email'])))
+		{
+			return;
+		}
+		$mode = $set['stalwart_sync'] ?? null;
+		// stored mode, without a stored one the hook defaults to list for a group with email
+		if (($mode ?? '') === '' && !empty($data['account_id']) && ($smtp = static::stalwartSmtp($data['account_id'])))
+		{
+			$mode = $smtp->groupSyncMode($data['account_id'], $data['account_email'], false);
+		}
+		if (in_array($mode, [Api\Mail\Smtp\Stalwart::GROUP_SYNC_NONE, Api\Mail\Smtp\Stalwart::GROUP_SYNC_ACL], true))
+		{
+			throw new Api\Exception\WrongUserinput(lang('A group with an email address can only be synced as distribution list or shared mailbox!'), 23);
+		}
+	}
+
+	/**
+	 * Stalwart SMTP backend of the shared mail account the group hook would sync to (same search as Mail\Hooks)
+	 *
+	 * Also used by the group edit dialog, so it shows the sync fields exactly when they are validated here.
+	 *
+	 * @param int $account_id
+	 * @return ?Api\Mail\Smtp\Stalwart
+	 */
+	public static function stalwartSmtp(int $account_id) : ?Api\Mail\Smtp\Stalwart
+	{
+		foreach(Api\Mail\Account::search($account_id, 'params') as $params)
+		{
+			if (Api\Mail\Account::is_multiple($params) &&
+				is_a($params['acc_smtp_type'] ?? '', Api\Mail\Smtp\Stalwart::class, true))
+			{
+				return (new Api\Mail\Account($params))->smtpServer();
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Return a title / string representation for a given command, eg. to display it
 	 *
 	 * @return string
@@ -197,6 +378,7 @@ class admin_cmd_edit_group extends admin_cmd
 
 		$labels['account_members'] = 'Members';
 		$labels['account_email'] = 'Email';
+		$labels['account_aliases'] = 'Aliases';
 
 		return $labels;
 	}

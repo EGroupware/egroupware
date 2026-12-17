@@ -82,7 +82,7 @@ class Stalwart extends Sql
 	 *
 	 * @param array $data values for keys "location", "account_id", "account_lid", "account_email",
 	 *  "stalwart_sync" (new, one of groupSyncMode()'s GROUP_SYNC_* values - only present when the
-	 *  admin UI's new selector submitted one) and "mailbox"
+	 *  admin UI's new selector submitted one), "account_aliases" (only present when changed) and "mailbox"
 	 * @return void
 	 */
 	function updateGroup($data)
@@ -91,10 +91,49 @@ class Stalwart extends Sql
 		$account_lid = $data['account_lid'];
 		$account_email = $data['account_email'] ?? Api\Accounts::id2name($account_id, 'account_email');
 
+		// admin_cmd_edit_group runs this hook before it stores the members: use the submitted ones
+		$this->submitted_members = isset($data['account_members']) ?
+			[(int)$account_id => array_map('intval', (array)$data['account_members'])] : [];
+
+		// the admin UI sends changed fields only, eg. a pure mode switch carries no aliases
+		if (isset($data['account_aliases']))
+		{
+			$this->saveGroupAliases($account_id, (array)$data['account_aliases']);
+		}
+		$aliases = $this->groupAliases($account_id);
+
 		$old_mode = $this->groupSyncMode($account_id, $account_email);
-		$this->applyGroupSyncMode($account_id, $account_lid, $account_email, $data['stalwart_sync'] ?? $old_mode, $old_mode);
+		try {
+			$this->applyGroupSyncMode($account_id, $account_lid, $account_email, $data['stalwart_sync'] ?? $old_mode, $old_mode, $aliases);
+		}
+		finally {
+			$this->submitted_members = [];
+		}
 
 		parent::updateGroup($data);
+	}
+
+	/**
+	 * Members submitted with the group, while updateGroup() runs, see groupMembers()
+	 *
+	 * @var int[][] account_id of group => account_id of members
+	 */
+	protected array $submitted_members = [];
+
+	/**
+	 * Members of a group: the submitted ones while the group is saved, otherwise the stored ones
+	 *
+	 * @param int $account_id
+	 * @return int[]
+	 */
+	protected function groupMembers(int $account_id) : array
+	{
+		if (isset($this->submitted_members[$account_id]))
+		{
+			// like members() only the active ones
+			return array_values(array_filter($this->submitted_members[$account_id], [Api\Accounts::class, 'is_active']));
+		}
+		return Api\Accounts::getInstance()->members($account_id, true) ?: [];
 	}
 
 	/**
@@ -105,9 +144,10 @@ class Stalwart extends Sql
 	 * @param ?string $account_email
 	 * @param string $mode new mode, one of self::GROUP_SYNC_*
 	 * @param string $old_mode previous mode
+	 * @param string[] $aliases further addresses of the group, only synced for list and mailbox
 	 * @return void
 	 */
-	protected function applyGroupSyncMode(int $account_id, string $account_lid, ?string $account_email, string $mode, string $old_mode) : void
+	protected function applyGroupSyncMode(int $account_id, string $account_lid, ?string $account_email, string $mode, string $old_mode, array $aliases=[]) : void
 	{
 		switch ($mode)
 		{
@@ -123,12 +163,20 @@ class Stalwart extends Sql
 				// ONLY the mailing-list: a Group principal comes with INBOX/Sent/... folders, members get access to them and clients
 				// (eg. Samsung Mail) store sent mails there, visible to all members (RBZ, 2026-12). An existing principal is deleted,
 				// unless it is used in a mailbox ACL (data model of Dovecot allowed that) - then it stays and a warning is reported.
-				$this->syncGroupMailingList($account_id, $account_lid, $account_email);
+				// leaving a shared mailbox: it holds the address of the list, so it has to be deleted first,
+				// with all its mails (the admin confirmed that in the group dialog), and that fails if it is still used in an ACL
+				if ($old_mode === self::GROUP_SYNC_MAILBOX)
+				{
+					$this->deleteGroupPrincipal($account_id, $account_lid);
+				}
+				$this->syncGroupMailingList($account_id, $account_lid, $account_email, $aliases);
 				$this->deleteGroupPrincipal($account_id, $account_lid, true);
 				break;
 
 			case self::GROUP_SYNC_MAILBOX:
-				$groupId = $this->group($account_id, $account_lid, $account_email, null, true);
+				// a list of the group has to go first, the mailbox can not be created while the list holds its address
+				if (!empty($account_email)) $this->deleteMailingList($account_email);
+				$groupId = $this->group($account_id, $account_lid, $account_email, null, true, $aliases);
 				$this->syncMailboxShares($account_id, $groupId);
 				break;
 		}
@@ -742,9 +790,11 @@ class Stalwart extends Sql
 	 *
 	 * @param int $account_id
 	 * @param ?string $account_email pass when already known, to avoid a second accounts lookup
+	 * @param bool $store_default false: only compute the default, eg. for the mail ACL dialog,
+	 *  which every user can open and which must not change how a group is synced
 	 * @return string one of self::GROUP_SYNC_*
 	 */
-	public function groupSyncMode(int $account_id, ?string $account_email=null) : string
+	public function groupSyncMode(int $account_id, ?string $account_email=null, bool $store_default=true) : string
 	{
 		foreach ($this->db->select(self::TABLE, 'mail_value', [
 			'account_id' => $account_id,
@@ -755,7 +805,7 @@ class Stalwart extends Sql
 		}
 		$mode = empty($account_email ?? Api\Accounts::id2name($account_id, 'account_email')) ?
 			self::GROUP_SYNC_ACL : self::GROUP_SYNC_LIST;
-		$this->saveGroupSyncMode($account_id, $mode);
+		if ($store_default) $this->saveGroupSyncMode($account_id, $mode);
 		return $mode;
 	}
 
@@ -774,6 +824,51 @@ class Stalwart extends Sql
 			'account_id' => $account_id,
 			'mail_type' => self::TYPE_GROUP_SYNC,
 		], __LINE__, __FILE__, self::APP);
+	}
+
+	/**
+	 * Further addresses (aliases) of a group, stored in EGroupware
+	 *
+	 * Kept for every sync mode, but only synced to Stalwart for list and mailbox.
+	 *
+	 * @param int $account_id
+	 * @return string[] lower-case addresses, sorted
+	 */
+	public function groupAliases(int $account_id) : array
+	{
+		$aliases = [];
+		foreach ($this->db->select(self::TABLE, 'mail_value', [
+			'account_id' => $account_id,
+			'mail_type' => self::TYPE_GROUP_ALIAS,
+		], __LINE__, __FILE__, false, 'ORDER BY mail_value', self::APP) as $row)
+		{
+			$aliases[] = $row['mail_value'];
+		}
+		return $aliases;
+	}
+
+	/**
+	 * Store the aliases of a group, replacing the existing ones
+	 *
+	 * @param int $account_id
+	 * @param string[] $aliases
+	 * @return void
+	 */
+	protected function saveGroupAliases(int $account_id, array $aliases) : void
+	{
+		$this->db->delete(self::TABLE, [
+			'account_id' => $account_id,
+			'mail_type' => self::TYPE_GROUP_ALIAS,
+		], __LINE__, __FILE__, self::APP);
+
+		foreach (array_unique(array_filter(array_map(static fn($alias) => strtolower(trim($alias)), $aliases))) as $alias)
+		{
+			$this->db->insert(self::TABLE, [
+				'account_id' => $account_id,
+				'mail_type' => self::TYPE_GROUP_ALIAS,
+				'mail_value' => $alias,
+			], false, __LINE__, __FILE__, self::APP);
+		}
 	}
 
 	/**
@@ -799,43 +894,20 @@ class Stalwart extends Sql
 	 */
 	protected function deleteGroupPrincipal(int $account_id, string $account_lid, bool $keep_list=false) : void
 	{
-		$domainId = $this->domainId($this->defaultDomain);
 		$name = self::name2stalwart($account_lid);
 
 		// delete an existing mailing-list, if any - same lookup/delete shape as group()'s own
 		// "remove evtl. existing mailing-list" branch, which is never reached for this mode
 		$account_email = $this->groupEmail($account_id, $name);
-		foreach ($keep_list ? [] : $this->getMailingListByRecipient($account_email, false, true) as $list)
-		{
-			if (strtolower($list['emailAddress']) === strtolower($account_email))
-			{
-				$response = $this->jmapClient()->jmapCall([
-					['x:Account/set', [
-						'destroy' => [$list['id']],
-					], 'a'],
-				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-				if (!in_array($list['id'], $response['methodResponses'][0][1]['destroyed'] ?? []))
-				{
-					throw new \Exception("Could not delete mailing list '$account_email'!");
-				}
-				break;
-			}
-		}
+		if (!$keep_list) $this->deleteMailingList($account_email);
 
 		// delete whichever Group principal currently exists - the noreply-prefixed ACL-only one
 		// (modes acl/list) or the unprefixed real shared-mailbox one (mode mailbox) - at most one
 		// of the two can exist for a given group at a time, so trying both candidate names is safe
-		foreach ([self::NON_MAILBOX_GROUP_PREFIX.$name, $name] as $candidateName)
+		// a user holding one of the names is not ours to delete, so nothing throws here
+		foreach ($this->groupPrincipals([self::NON_MAILBOX_GROUP_PREFIX.$name, $name]) as $principal)
 		{
-			$response = $this->jmapClient()->jmapCall([
-				['x:Account/query', [
-					'filter' => JmapHttp::filterConditions('AND', [
-						'domainId' => $domainId,
-						'name' => $candidateName,
-					]),
-				], 'b'],
-			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-			if (($groupId = $response['methodResponses'][0][1]['ids'][0] ?? null))
+			if (($groupId = $principal['id'] ?? null))
 			{
 				// a group used in the ACL of a mailbox can not simply go: Dovecot allowed ACLs for groups without Stalwart group
 				if (($used = $this->groupAclUsage($groupId)))
@@ -857,6 +929,54 @@ class Stalwart extends Sql
 			'account_id' => $account_id,
 			'mail_type' => self::TYPE_ENABLED,
 		], __LINE__, __FILE__, self::APP);
+	}
+
+	/**
+	 * Group principals of the default domain by name, never a user (or other account) with that name
+	 *
+	 * x:Account holds users and groups: name2stalwart() maps group "Max Mustermann" to the name of user "max_mustermann",
+	 * and with LDAP/AD a group and a user can have the same name, so the first id of a query by name can be a user.
+	 *
+	 * @param string[] $names Stalwart names to look up, all in one request
+	 * @param ?string $used name the group is synced under: a non-group account holding it throws, other names it holds are ignored
+	 * @return array[] name => Group principal (all its properties), only for the found groups
+	 * @throws \Exception (409) if a non-group account holds $used
+	 */
+	protected function groupPrincipals(array $names, ?string $used=null) : array
+	{
+		$domainId = $this->domainId($this->defaultDomain);
+		$calls = [];
+		foreach (array_values($names) as $n => $name)
+		{
+			$calls[] = ['x:Account/query', [
+				'filter' => JmapHttp::filterConditions('AND', [
+					'domainId' => $domainId,
+					'name' => $name,
+				]),
+			], 'q'.$n];
+			$calls[] = ['x:Account/get', [
+				'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'q'.$n],
+			], 'g'.$n];
+		}
+		$response = $this->jmapClient()->jmapCall($calls, [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+		$found = [];
+		foreach (array_values($names) as $n => $name)
+		{
+			foreach ($response['methodResponses'][2*$n+1][1]['list'] ?? [] as $account)
+			{
+				if (strtolower($account['name'] ?? '') !== strtolower($name)) continue;
+
+				if (($account['@type'] ?? null) === 'Group')
+				{
+					$found[$name] = $account;
+				}
+				elseif ($name === $used)
+				{
+					throw new \Exception(lang('An account named %1 exists on the mail server, the group can not be synced!', $name), 409);
+				}
+			}
+		}
+		return $found;
 	}
 
 	/**
@@ -949,6 +1069,61 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Identifier of a group in a mailbox ACL: the email of its Group principal
+	 *
+	 * A shared mailbox uses the principal's own address (name@defaultDomain, see group()),
+	 * as that is what Principal/get reports back, not the group's email.
+	 *
+	 * @param int $account_id (negative) id of the group
+	 * @return ?string null if the group has no Group principal (sync mode none or list), so it can not be used in an ACL
+	 */
+	public function groupAclIdentifier(int $account_id) : ?string
+	{
+		if (!($account_lid = Api\Accounts::id2name($account_id)))
+		{
+			return null;
+		}
+		$name = self::name2stalwart($account_lid);
+		switch ($this->groupSyncMode($account_id, null, false))
+		{
+			case self::GROUP_SYNC_ACL:
+				return self::NON_MAILBOX_GROUP_PREFIX.$name.'@'.strtolower($this->defaultDomain);
+			case self::GROUP_SYNC_MAILBOX:
+				return $name.'@'.strtolower($this->defaultDomain);
+		}
+		return null;
+	}
+
+	/**
+	 * Group of an ACL identifier, reverse of groupAclIdentifier()
+	 *
+	 * Does not check the group's current sync mode, so an ACL row still shows the group,
+	 * if its principal was kept because of the ACL (see applyGroupSyncMode()).
+	 *
+	 * @param string $email email of a Group principal
+	 * @return ?int (negative) id of the group, or null if not found
+	 */
+	public function groupByAclIdentifier(string $email) : ?int
+	{
+		[$local, $domain] = explode('@', strtolower($email), 2)+[1 => ''];
+		if ($domain === strtolower($this->defaultDomain))
+		{
+			if (str_starts_with($local, self::NON_MAILBOX_GROUP_PREFIX))
+			{
+				$local = substr($local, strlen(self::NON_MAILBOX_GROUP_PREFIX));
+			}
+			foreach (Api\Accounts::getInstance()->search(['type' => 'groups', 'hidden' => null]) as $account_id => $group)
+			{
+				if (self::name2stalwart($group['account_lid']) === $local)
+				{
+					return (int)$account_id;
+				}
+			}
+		}
+		return ($account_id = Api\Accounts::getInstance()->name2id($email, 'account_email', 'g')) ? (int)$account_id : null;
+	}
+
+	/**
 	 * Mailboxes of the users of the default domain, which share a folder with the given Group principal (ACL)
 	 *
 	 * @param string $groupId Stalwart id of the group principal
@@ -1037,6 +1212,36 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Delete the mailing-list with the given address, if there is one
+	 *
+	 * Must use x:MailingList/set: lists have their own ids, which overlap with the ones of accounts,
+	 * so x:Account/set with the id of a list deletes an unrelated account!
+	 *
+	 * @param string $email address of the list
+	 * @return void
+	 * @throws \Exception if the list could not be deleted
+	 */
+	protected function deleteMailingList(string $email) : void
+	{
+		foreach ($this->getMailingListByRecipient($email, false, true) as $list)
+		{
+			if (strtolower($list['emailAddress']) === strtolower($email))
+			{
+				$response = $this->jmapClient()->jmapCall([
+					['x:MailingList/set', [
+						'destroy' => [$list['id']],
+					], 'a'],
+				], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+				if (!in_array($list['id'], $response['methodResponses'][0][1]['destroyed'] ?? []))
+				{
+					throw new \Exception("Could not delete mailing list '$email'!");
+				}
+				break;
+			}
+		}
+	}
+
+	/**
 	 * Create the mailing-list of a group, if it does not exist yet (cheap check, members are synced by saving the group)
 	 *
 	 * @param int $account_id
@@ -1065,14 +1270,31 @@ class Stalwart extends Sql
 	 * @param int $account_id
 	 * @param string $account_lid
 	 * @param ?string $account_email address of the list
+	 * @param ?string[] $aliases further addresses of the list, null: leave them untouched
 	 * @return void
 	 */
-	protected function syncGroupMailingList(int $account_id, string $account_lid, ?string $account_email) : void
+	protected function syncGroupMailingList(int $account_id, string $account_lid, ?string $account_email, ?array $aliases=null) : void
 	{
 		if (empty($account_email)) return;
 		$this->mailingList($account_email, self::listRecipients(array_map(fn($account_id) => Api\Accounts::id2name($account_id, 'account_email'),
-				Api\Accounts::getInstance()->members($account_id, true)), $account_email, $this->archiveMailbox($account_email)),
-			null, [], lang('Group').' '.$account_lid);
+				$this->groupMembers($account_id)), $account_email, $this->archiveMailbox($account_email)),
+			null, isset($aliases) ? $this->groupAliasObjects($aliases, $account_email) : null, lang('Group').' '.$account_lid);
+	}
+
+	/**
+	 * Alias objects for the addresses of a group's list or mailbox, without the address of the list or mailbox itself
+	 *
+	 * @param string[] $aliases
+	 * @param string $email address of the list or mailbox
+	 * @return array[] see aliasObjects()
+	 * @throws \Exception 422 for an address on an unknown domain
+	 */
+	protected function groupAliasObjects(array $aliases, string $email) : array
+	{
+		[$name, $domain] = explode('@', strtolower($email), 2)+[1 => ''];
+		$own = ['name' => self::name2stalwart($name), 'domainId' => $this->domainIdOrAliasDomain($domain)];
+		return array_values(array_filter($this->aliasObjects($aliases, $email, $own['name']),
+			static fn($a) => $a['name'] !== $own['name'] || $a['domainId'] !== $own['domainId']));
 	}
 
 	/**
@@ -1265,7 +1487,7 @@ class Stalwart extends Sql
 	{
 		$memberEmails = $account_id === null ? [] : array_values(array_filter(array_map(
 			fn($member_id) => Api\Accounts::id2name($member_id, 'account_email'),
-			Api\Accounts::getInstance()->members($account_id, true))));
+			$this->groupMembers($account_id))));
 
 		$response = $this->jmapClient()->jmapCall([
 			['Mailbox/query', ['accountId' => $groupId, 'filter' => ['role' => 'inbox']], 'a'],
@@ -1319,17 +1541,9 @@ class Stalwart extends Sql
 	 */
 	protected function revokeAllMailboxShares(string $account_lid) : void
 	{
-		$domainId = $this->domainId($this->defaultDomain);
 		$name = self::name2stalwart($account_lid);
-		$response = $this->jmapClient()->jmapCall([
-			['x:Account/query', [
-				'filter' => JmapHttp::filterConditions('AND', [
-					'domainId' => $domainId,
-					'name' => $name,	// UNPREFIXED - the real shared mailbox, not the noreply- one
-				]),
-			], 'b'],
-		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-		if (($groupId = $response['methodResponses'][0][1]['ids'][0] ?? null))
+		// UNPREFIXED - the real shared mailbox, not the noreply- one; never the INBOX of a user with that name
+		if (($groupId = $this->groupPrincipals([$name])[$name]['id'] ?? null))
 		{
 			$this->syncMailboxShares(null, $groupId);
 		}
@@ -1370,7 +1584,8 @@ class Stalwart extends Sql
 				], 'b'],
 				['x:Account/get', [
 					'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'b'],
-					'properties' => ['name'],	// only id and name are used, the full accounts (quotas, aliases, memberships) are much slower
+					// only id, name and type are used, the full accounts (quotas, aliases, memberships) are much slower
+					'properties' => ['name', '@type'],
 				], 'c'],
 			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 			$page = $response['methodResponses'][1][1]['list'] ?? [];
@@ -1380,8 +1595,20 @@ class Stalwart extends Sql
 				break;
 			}
 		}
+		$taken = [];	// names held by users (or other non-group accounts)
 		foreach($accounts as $group)
 		{
+			// a user with the name of a group is skipped, not thrown on: syncing a member must not fail because of a group
+			if (($group['@type'] ?? null) !== 'Group')
+			{
+				$taken[$group['name']] = true;
+				// an id stored by an older version, which did not check the type
+				foreach(array_keys($stalwartIds, $group['id'], true) as $key)
+				{
+					unset($stalwartIds[$key]);
+				}
+				continue;
+			}
 			if (($key=array_search($group['name'], $memberships)) !== false ||
 				str_starts_with($group['name'], self::NON_MAILBOX_GROUP_PREFIX) &&
 					($key=array_search(substr($group['name'], strlen(self::NON_MAILBOX_GROUP_PREFIX)), $memberships)) !== false)
@@ -1422,6 +1649,12 @@ class Stalwart extends Sql
 					$this->ensureGroupMailingList((int)$account_id, $account_lid);
 					continue;
 				}
+				// group() would fail to create a principal under a name a user holds
+				if (isset($taken[$used = ($mode === self::GROUP_SYNC_MAILBOX ? '' : self::NON_MAILBOX_GROUP_PREFIX).$account_lid]))
+				{
+					self::$warnings[] = lang('An account named %1 exists on the mail server, the group can not be synced!', $used).' '.lang('Skipped.');
+					continue;
+				}
 				$stalwartIds[$account_id] = $this->group($account_id, $account_lid,
 					in_array($mode, [self::GROUP_SYNC_LIST, self::GROUP_SYNC_MAILBOX], true) ?
 						Api\Accounts::id2name($account_id, 'account_email') : null,
@@ -1439,9 +1672,10 @@ class Stalwart extends Sql
 	 * @param string|null $account_email
 	 * @param bool|null $exists null: check, false: does not exist, true: does already exist (but groupId not known)
 	 * @param bool $is_shared_mailbox
+	 * @param ?string[] $aliases further addresses of a shared mailbox, null: leave them untouched
 	 * @return string group ID
 	 */
-	public function group(int $account_id, string $account_lid, ?string $account_email, ?bool $exists=null, bool $is_shared_mailbox=false)
+	public function group(int $account_id, string $account_lid, ?string $account_email, ?bool $exists=null, bool $is_shared_mailbox=false, ?array $aliases=null)
 	{
 		$domainId = $this->domainId($this->defaultDomain);
 		$name = self::name2stalwart($account_lid);
@@ -1452,37 +1686,28 @@ class Stalwart extends Sql
 			'description' => $account_lid,
 			//'emailAddress' => strtolower($account_lid.'@'.$this->defaultDomain),  // is server-set by name and domainId
 			'domainId' => $domainId,
-			//'aliases' => $aliases,
 			//'quotas' => ['maxDiskQuota' => $_quota ? $_quota << 20 : null],
 		]);
-		// check if group already exists with or without prefix
+		// only a shared mailbox has aliases, a noreply- group must not receive mail under one
+		// (the principal's own address is name@defaultDomain, not necessarily the group's email)
+		$alias_objects = $prefix !== '' ? [] :
+			(isset($aliases) ? $this->groupAliasObjects($aliases, $name.'@'.$this->defaultDomain) : null);
+		// check if group already exists with or without prefix, a user holding the name to use throws, never gets renamed
 		if ($exists !== false)
 		{
-			$response = $this->jmapClient()->jmapCall([
-				['x:Account/query', [
-					'filter' => JmapHttp::filterConditions('AND', [
-						'domainId' => $domainId,
-						'name' => $name,
-					]),
-				], 'b'],
-				['x:Account/get', [
-					'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'b'],
-				], 'c'],
-				['x:Account/query', [
-					'filter' => JmapHttp::filterConditions('AND', [
-						'domainId' => $domainId,
-						'name' => self::NON_MAILBOX_GROUP_PREFIX.$name,
-					]),
-				], 'd'],
-				['x:Account/get', [
-					'#ids' => ['name' => 'x:Account/query', 'path' => '/ids', 'resultOf' => 'd'],
-				], 'e'],
-			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+			$found = $this->groupPrincipals([$name, self::NON_MAILBOX_GROUP_PREFIX.$name], $prefix.$name);
 		}
-		if ($exists !== false && ($groupId = $response['methodResponses'][0][1]['ids'][0] ?? $response['methodResponses'][2][1]['ids'][0] ?? null))
+		if ($exists !== false && ($group = $found[$name] ?? $found[self::NON_MAILBOX_GROUP_PREFIX.$name] ?? null))
 		{
-			$group = current($response['methodResponses'][1][1]['list']) ?: current($response['methodResponses'][3][1]['list']);
-			if (($diff=array_diff_assoc($account, $group)))
+			$groupId = $group['id'];
+			$diff = array_diff_assoc($account, $group);
+			// array_diff_assoc() is flat only, aliasesPatch() returns the complete new map
+			if (isset($alias_objects) &&
+				($patch = $this->aliasesPatch($alias_objects, $group['aliases'] ?? null)) != (object)($group['aliases'] ?? []))
+			{
+				$diff['aliases'] = $patch;
+			}
+			if ($diff)
 			{
 				// update group
 				$response = $this->jmapClient()->jmapCall([
@@ -1494,6 +1719,10 @@ class Stalwart extends Sql
 		}
 		else
 		{
+			if ($alias_objects)
+			{
+				$account['aliases'] = $this->aliasesPatch($alias_objects);
+			}
 			// create group
 			$response = $this->jmapClient()->jmapCall([
 				['x:Account/set', [
@@ -1531,22 +1760,7 @@ class Stalwart extends Sql
 				// now relies on it being correct
 				$account_email = $name.'@'.$this->defaultDomain;
 			}
-			foreach ($this->getMailingListByRecipient($account_email, false, true) as $list)
-			{
-				if (strtolower($list['emailAddress']) === strtolower($account_email))
-				{
-					$response = $this->jmapClient()->jmapCall([
-						['x:Account/set', [
-							'destroy' => [$list['id']]
-						], 'a'],
-					], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-					if (!in_array($list['id'], $response['methodResponses'][0][1]['destroyed'] ?? []))
-					{
-						throw new \Exception("Could not delete mailing list '$account_email'!");
-					}
-					break;
-				}
-			}
+			$this->deleteMailingList($account_email);
 		}
 		return $groupId;
 	}
@@ -1673,12 +1887,12 @@ class Stalwart extends Sql
 	 * @param string $email
 	 * @param array $recipients email-addresses
 	 * @param string|null $emailAccount accountId currently holding the $email
-	 * @param array $aliases further alias email-addresses for the distribution list
+	 * @param ?array[] $aliases further aliases of the list as alias objects (see aliasObjects()), null: leave them untouched
 	 * @param ?string $description
 	 * @throws \Exception on error
 	 * @return string mailing-list ID
 	 */
-	public function mailingList(string $email, array $recipients, ?string $emailAccount=null, array $aliases=[], ?string $description=null)
+	public function mailingList(string $email, array $recipients, ?string $emailAccount=null, ?array $aliases=null, ?string $description=null)
 	{
 		[$name, $domain] = explode('@', $email);
 		$domainId = $this->domainId($domain);
@@ -1686,9 +1900,11 @@ class Stalwart extends Sql
 			'name' => self::name2stalwart($name),
 			'domainId' => $domainId,
 			'recipients' => (object)array_combine(array_values($recipients), array_fill(0, count($recipients), true)),
-			'aliases' => $this->aliasesPatch($aliases),
+			'aliases' => $this->aliasesPatch($aliases ?? []),
 			'description' => $description,
 		];
+		// aliases wanted for the list, $aliases is reused below for the ones of the account holding $email
+		$new_aliases = $aliases;
 		// the list holding $email itself, also a group's list (named like the group, eg. group "SV" --> sv@),
 		// otherwise it is not found and creating it again fails with primaryKeyViolation
 		// (always, also if an account currently holds $email: a list of an earlier call may already exist)
@@ -1729,13 +1945,18 @@ class Stalwart extends Sql
 			$listId = $response['methodResponses'][0][1]['created']['new1']['id'] ??
 				throw new \Exception("Mailing list '$email' NOT created: ".json_encode($response, JSON_UNESCAPED_SLASHES));
 		}
-		// update mailing list, if there is a change in recipients
-		elseif (($recipient_changes = self::emailPatch($mailing_list['recipients'], $stalwart_mailing_list['recipients'])) != (object)[])
+		// update mailing list, if there is a change in recipients or aliases (null: aliases are not touched)
+		elseif (($update = array_filter([
+			'recipients' => self::emailPatch($mailing_list['recipients'], $stalwart_mailing_list['recipients']) != (object)[] ?
+				$mailing_list['recipients'] : null,
+			'aliases' => isset($new_aliases) && ($patch = $this->aliasesPatch($new_aliases, $stalwart_mailing_list['aliases'] ?? null)) !=
+				(object)($stalwart_mailing_list['aliases'] ?? []) ? $patch : null,
+		])))
 		{
 			$response = $this->jmapClient()->jmapCall([
 				['x:MailingList/set', [
 					'update' => (object)[
-						$stalwart_mailing_list['id'] => ['recipients' => $mailing_list['recipients']],
+						$stalwart_mailing_list['id'] => $update,
 					]
 				], 'a']
 			], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
@@ -1798,9 +2019,19 @@ class Stalwart extends Sql
 			], 'a'],
 			['x:MailingList/get', [
 				'#ids' => ['name' => 'x:MailingList/query', 'path' => '/ids', 'resultOf' => 'a'],
-			], 'b']
+			], 'b'],
+			// Stalwart 1.2.4 found a just created list only by the local part, not by its full address, until it was updated once
+			['x:MailingList/query', [
+				'filter' => [
+					'text' => explode('@', $recipient)[0],
+				]
+			], 'c'],
+			['x:MailingList/get', [
+				'#ids' => ['name' => 'x:MailingList/query', 'path' => '/ids', 'resultOf' => 'c'],
+			], 'd'],
 		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
-		$lists = $response['methodResponses'][1][1]['list'] ?? [];
+		$lists = array_values(array_column(array_merge($response['methodResponses'][1][1]['list'] ?? [],
+			$response['methodResponses'][3][1]['list'] ?? []), null, 'id'));
 
 		// as we can only search field-unspecific, we have to make sure the returned lists really contain $recipient OR use it as emailAddress
 		$lists = array_filter($lists, fn($list) => isset($list['recipients'][$recipient]) || $list['emailAddress'] === $recipient);
@@ -2010,7 +2241,10 @@ class Stalwart extends Sql
 				{
 					throw new \InvalidArgumentException("No admin username or password!");
 				}
-				$this->jmap = new JmapHttp($this->account->acc_smtp_host,
+				// Stalwart on another port than 443: only use the port of a JMAP protocol, it could be a real SMTP port otherwise
+				$ssl = (int)$this->account->acc_smtp_ssl;
+				$this->jmap = new JmapHttp(in_array($ssl & Mail\Account::PROTOCOL_MASK, [Mail\Account::JMAP_HTTP, Mail\Account::JMAP_HTTPS], true) ?
+						Mail\Account::jmapUrl($this->account->acc_smtp_host, (int)$this->account->acc_smtp_port, $ssl) : $this->account->acc_smtp_host,
 					$api_key ? '' : $this->account->acc_imap_admin_username,
 					$this->account->acc_imap_admin_password);
 			}

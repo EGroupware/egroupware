@@ -26,6 +26,9 @@ import type {EgwFrameworkApp} from "../../kdots/js/EgwFrameworkApp";
 import {Et2SelectThumbnail} from "../../api/js/etemplate/Et2Select/Select/Et2SelectThumbnail";
 import {Et2File} from "../../api/js/etemplate/Et2File/Et2File";
 import {Et2Colorpicker} from "../../api/js/etemplate/Et2Colorpicker/Et2Colorpicker";
+import type {Et2Select} from "../../api/js/etemplate/Et2Select/Et2Select";
+import type {Et2UrlEmail} from "../../api/js/etemplate/Et2Url/Et2UrlEmail";
+import type {Et2Email} from "../../api/js/etemplate/Et2Email/Et2Email";
 // egw/app are ambient globals (declare global {} in egw_global.d.ts, unconditionally included
 // via tsconfig's "**/*.d.ts") - no import needed or possible.
 
@@ -187,6 +190,10 @@ export class AdminApp extends EgwApp
 				// Load settings appropriate to currently set type
 				const widget = _et2.widgetContainer.getWidgetById('cf_type');
 				this.cf_type_change(null,widget);
+				break;
+
+			case 'admin.group.edit':
+				this.groupMailSyncChanged(null, null, true);
 				break;
 
 			case 'admin.site-config':
@@ -2447,6 +2454,66 @@ export class AdminApp extends EgwApp
 				_widget.getDOMNode().focus();
 			}
 		});
+	}
+
+	/**
+	 * Save or Apply of a group: ask before a change of the Stalwart sync deletes the shared mailbox of the group
+	 *
+	 * @param _ev
+	 * @param _widget clicked button
+	 * @return false to stop the submit, the dialog submits on Yes
+	 */
+	groupSave(_ev: Event, _widget: any): boolean
+	{
+		const sync = <Et2Select>this.et2?.getWidgetById('stalwart_sync');
+		// mode stored on the server, not the one currently selected
+		const stored = this.et2?.getArrayMgr('content').getEntry('stalwart_sync');
+		if(sync && !sync.hidden && stored === 'mailbox' && ['list', 'none'].includes(<string>sync.value))
+		{
+			Et2Dialog.confirm(_widget,
+				this.egw.lang('This change deletes the shared mailbox of the group and all mails in it. Are you sure?'),
+				this.egw.lang('Delete shared mailbox'));
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Couple the group's email with its Stalwart sync mode
+	 *
+	 * With an email only list and mailbox fit, none and acl get disabled (their tooltip says why);
+	 * list and mailbox require an email and are the only modes with aliases.
+	 * Called on change of either widget and once from et2_ready(), which never switches the mode,
+	 * so a legacy group with email and acl keeps its stored value.
+	 *
+	 * @param _ev
+	 * @param _widget
+	 * @param _initial true: called on load, do not change the mode
+	 */
+	groupMailSyncChanged(_ev?: Event, _widget?: any, _initial: boolean = false)
+	{
+		const email = <Et2UrlEmail>this.et2?.getWidgetById('account_email');
+		const sync = <Et2Select>this.et2?.getWidgetById('stalwart_sync');
+		const aliases = <Et2Email>this.et2?.getWidgetById('account_aliases');
+		// no Stalwart: the select is hidden and nothing is coupled
+		if(!email || !sync || sync.hidden) return;
+
+		const needsNoEmail = ['none', 'acl'];
+		const hasEmail = !!email.value;
+		sync.select_options = sync.select_options.map(option => ({
+			...option,
+			disabled: hasEmail && needsNoEmail.includes(option.value)
+		}));
+		if(hasEmail && !_initial && (!sync.value || needsNoEmail.includes(<string>sync.value)))
+		{
+			sync.value = 'list';
+		}
+		const withEmail = ['list', 'mailbox'].includes(<string>sync.value);
+		email.required = withEmail;
+		if(aliases)
+		{
+			aliases.disabled = !withEmail;
+		}
 	}
 
 	/**

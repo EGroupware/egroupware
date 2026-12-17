@@ -63,6 +63,11 @@ class Sql extends Mail\Smtp
 	 * no-op for every other backend using this same table.
 	 */
 	const TYPE_GROUP_SYNC = 6;
+	/**
+	 * Group-only: further addresses of a group, one row each, see Smtp\Stalwart::groupAliases()
+	 * (TYPE_ALIAS can not be used: for a group it is its single primary email)
+	 */
+	const TYPE_GROUP_ALIAS = 7;
 
 	/**
 	 * Constructor

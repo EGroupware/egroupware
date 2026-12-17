@@ -34,6 +34,8 @@
 3 month	admin	de	3 Monate
 6 month	admin	de	6 Monate
 a background color and a background image can not be used at the same time.	admin	de	Eine Hintergrundfarbe und ein Hintergrundbild können nicht gleichzeitig verwendet werden.
+a group name must not start with "%1", it is reserved for the mail server!	admin	de	Ein Gruppenname darf nicht mit "%1" beginnen, das ist für den Mailserver reserviert!
+a group with an email address can only be synced as distribution list or shared mailbox!	admin	de	Eine Gruppe mit E-Mail-Adresse kann nur als Verteilerliste oder gemeinsames Postfach synchronisiert werden!
 access by	admin	de	Zugriff durch
 access control	admin	de	Zugriffsrechte
 access to %1 data by others	admin	de	Zugriffsrechte %1 durch andere
@@ -102,6 +104,7 @@ advanced options	admin	de	Erweiterte Einstellungen
 after how many failed attempts should egroupware stop trying to reach the push server?	admin	de	Nach wie vielen fehlgeschlagenen Versuchen soll EGroupware aufhören, den Push-Server zu erreichen?
 after how many unsuccessful attempts to login, an account should be blocked (default 3) ?	admin	de	Nach wie vielen erfolglosen Anmeldeversuchen soll ein Benutzerkonto gesperrt werden (Vorgabe 3)?
 after how many unsuccessful attempts to login, an ip should be blocked (default 15) ?	admin	de	Nach wie vielen erfolglosen Anmeldeversuchen soll eine IP-Adresse gesperrt werden (Vorgabe 15)?
+alias %1 is the email address of the group itself!	admin	de	Alias %1 ist die E-Mail-Adresse der Gruppe selbst!
 aliases	admin	de	E-Mail-Alias
 all accounts	admin	de	Alle Konten
 all acls	admin	de	Alle ACLs
@@ -123,6 +126,7 @@ allow users to create identities for aliases	admin	de	Anwender dürfen Identitä
 allowed for get requests, default in modern browsers, if attribute is not set	admin	de	erlaubt für GET Requests, Vorgabe in modernen Browsern, wenn das Attribute nicht gesetzt ist
 allowed just as second factor	admin	de	Ausschließlich als zweiter Faktor
 alternate email address	admin	de	Zusätzliche E-Mail-Adressen
+an account named %1 exists on the mail server, the group can not be synced!	admin	de	Auf dem Mailserver existiert ein Konto mit dem Namen %1, die Gruppe kann nicht synchronisiert werden!
 an unrecognized host	common	de	einen unbekannten Host
 and logged in	admin	de	und eingeloggt
 anonymous user	admin	de	Anonymer Benutzer
@@ -307,6 +311,7 @@ delete including sub-entries	admin	de	Inklusive Untereinträge
 delete peer server	admin	de	Server von Serververbund löschen
 delete s/mime certificate	admin	de	S/MIME-Zertifikat löschen
 delete selected entries	admin	de	Ausgewählte Einträge löschen
+delete shared mailbox	admin	de	Gemeinsames Postfach löschen
 delete the category	admin	de	Kategorie löschen
 delete the group	admin	de	Gruppe löschen
 delete the selected entries	admin	de	Die ausgewählten Einträge löschen
@@ -389,6 +394,7 @@ egroupware version	admin	de	EGroupware Version
 either install id and config password needed or the remote hash!	admin	de	Sie benötigen entweder die Installations-ID UND das Konfigurationspasswort ODER den Remote Hash!
 email account active	admin	de	E-Mail-Konto aktiv
 email address	admin	de	E-Mail-Adresse
+email address %1 is already used by group %2!	admin	de	Die E-Mail-Adresse %1 wird bereits von der Gruppe %2 verwendet!
 email settings	common	de	E-Mail-Konto
 emailadmin	admin	de	E-Mail-Admin
 emailadmin: group assigned profile	common	de	E-Mail-Admin: Vordefiniertes Gruppenprofil
@@ -506,6 +512,7 @@ group hierarchy	admin	de	Gruppen Hierarchie
 group list	admin	de	Liste der Gruppen
 group manager	admin	de	Gruppenmanager
 group name	admin	de	Gruppenname
+group saved, but the mail server refused the change: %1	admin	de	Gruppe gespeichert, aber der Mailserver hat die Änderung abgelehnt: %1
 hash	admin	de	Hash-Wert
 hide php information	admin	de	PHP-Informationen ausblenden
 hide sidebox video tutorials	admin	de	Video-Anleitungen im Seitenmenü nicht anzeigen
@@ -564,6 +571,7 @@ invalid email	admin	de	Ungültige E-Mail-Adresse
 invalid format, must end in a group of digits e.g. %1 or %2	admin	de	Ungültiges Format, muss in einer Gruppe von Zahlen enden z.B. %1 oder %2
 invalid formated date "%1"!	admin	de	Ungültig formatiertes Datum "%1"!
 invalid remote id or name "%1"!	admin	de	Ungültige Remote-ID oder Name "%1"!
+invalid sync mode %1!	admin	de	Ungültiger Synchronisations-Modus %1!
 invalid type "%1"!	admin	de	Ungültiger Typ "%1"!
 invalid value "%1" use yes or no!	admin	de	Ungültiger Wert "%1". Verwenden Sie Ja oder Nein!
 invalid value "%1", use only:	admin	de	Ungültiger Wert "%1". Verwenden Sie nur:
@@ -910,6 +918,7 @@ the install id of an instance can be found under admin &gt; site configuration	a
 the install id of an instance can be found under admin > site configuration	admin	de	Die Installations-ID für diese Instanz wird unter Admin >> Konfiguration der Anwendung angezeigt
 the login and password can not be the same	admin	de	Benutzername und Passwort dürfen nicht identisch sein.
 the loginid can not be more then 8 characters	admin	de	Der Benutzername darf nicht länger als 8 Zeichen sein.
+the mail server can not distinguish group name %1 from the existing group %2!	admin	de	Der Mailserver kann den Gruppennamen %1 nicht von der bestehenden Gruppe %2 unterscheiden!
 the mimeparser can not parse this message.	admin	de	Der MIME-Parser versteht diese Nachricht nicht.
 the passphrase entered was not correct, please try again.	admin	de	Die eingegebene Passphrase war nicht korrekt, bitte versuchen Sie es erneut.
 the server "%1" answered, but presented a certificate issued for "%2" - not for "%1". this usually means a wrong hostname/dns entry, or a load-balancer routing to the wrong backend - not just an outdated certificate. disabling certificate validation lets you connect anyway, but makes the connection vulnerable to a man-in-the-middle attack - only do that if you understand and accept that risk.	common	de	Der Server "%1" hat geantwortet, aber ein Zertifikat für "%2" präsentiert - NICHT für "%1". Das deutet meist auf einen falschen Hostnamen/DNS-Eintrag hin, oder einen Load-Balancer, der zum falschen Server weiterleitet - nicht nur auf ein abgelaufenes Zertifikat. Die Zertifikatsprüfung zu deaktivieren erlaubt trotzdem eine Verbindung, macht diese aber anfällig für einen Man-in-the-Middle-Angriff - tun Sie das nur, wenn Sie dieses Risiko verstehen und akzeptieren.
@@ -922,6 +931,7 @@ they must be removed before you can continue	admin	de	Sie müssen zuvor aus dies
 this application is current	admin	de	Diese Anwendung ist aktuell.
 this application requires an upgrade	admin	de	Diese Anwendung benötigt ein Upgrade.
 this category is currently being used by applications as a parent category	admin	de	Diese Kategorie wird gegenwärtig als übergeordnete Kategorie benutzt.
+this change deletes the shared mailbox of the group and all mails in it. are you sure?	admin	de	Diese Änderung löscht das gemeinsame Postfach der Gruppe und alle E-Mails darin. Sind Sie sicher?
 this controls exports and merging.	admin	de	Steuert den Export und den Merge Print von Dokumenten/E-Mails.
 this is a mail account for all users!	admin	de	Das ist ein Mail-Konto für ALLE Benutzer!
 this is not a personal mail account!\n\naccount will be deleted for all users!\n\nare you really sure you want to do that?	admin	de	Das ist KEIN persönliches Mail-Konto!\n\nDas Konto wird für ALLE Benutzer gelöscht!\n\nSind Sie wirklich sicher, dass Sie das wollen?
@@ -1072,3 +1082,5 @@ distribution list	admin	de	Verteilerliste
 this sync mode requires an email address - set one, or switch to a mode that does not need it.	admin	de	Dieser Synchronisations-Modus benötigt eine E-Mail-Adresse - bitte eine eintragen oder einen Modus wählen, der keine benötigt.
 shared mailbox	admin	de	Gemeinsames Postfach
 invalid location %1 for an acl entry	admin	de	Ungültiger Ort %1 für einen ACL-Eintrag
+only available for groups without an email address	admin	de	Nur für Gruppen ohne E-Mail-Adresse verfügbar
+group '%1' is used in the acl of mailbox(es) %2, remove that first!	admin	de	Gruppe '%1' wird in der ACL der Mailbox(en) %2 verwendet, bitte dort zuerst entfernen!
