@@ -292,6 +292,11 @@ export default css`
             grid-template-columns: 0px 0px auto !important;
         }
 
+        /* No divider line beside the content: it is as high as the screen, whatever the page holds */
+        .egw_fw_app__innerSplit::part(divider) {
+            display: none;
+        }
+
         /* Show all content.  Not a scroll container (overflow: auto), which makes the browser lose the
            last rows of a long printed list */
         .egw_fw_app__main {
