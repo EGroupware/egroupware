@@ -127,6 +127,8 @@ class Cache extends Etemplate\Request
 		{
 			//error_log(__METHOD__."() destroying $this->id");
 			Api\Cache::unsetTree($GLOBALS['egw_info']['server']['install_id'].'_etemplate', $this->id);
+			// TEMPORARY diagnostics, remove with the rest of Request::notFoundDiagnostics()
+			self::noteRemoved($this->id, $this->removed_by);
 		}
 		elseif (($this->data_modified ||
 			// if half of expiration time is over, save it anyway, to restart expiration time

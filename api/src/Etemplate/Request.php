@@ -216,6 +216,8 @@ class Request
 			// add a unique token to redirect to avoid client-side framework tries refreshing via nextmatch
 			$index_url .= (strpos($index_url, '?') ? '&' : '?').'redirect='.microtime(true);
 			error_log(__METHOD__."('$id', ...) eT2 request not found / expired --> redirecting app $app to $index_url (_GET[menuaction]=$_GET[menuaction], isJSONRequest()=".array2string(Api\Json\Request::isJSONRequest()).')');
+			// TEMPORARY diagnostics for requests users cannot get past, remove with this commit
+			error_log(__METHOD__."() eT2 request not found diagnostics: ".self::notFoundDiagnostics($id, true));
 			if (Api\Json\Request::isJSONRequest())
 			{
 				// we must not redirect ajax_destroy_session calls, as they might originate from our own redirect!
@@ -274,6 +276,8 @@ class Request
 		if (empty($id) || !($request = self::read($id, false)) || !$request->isCurrentUsers())
 		{
 			error_log(__METHOD__."('$id', $caller, ".json_encode($args).") called with invalid/expired etemplate_exec_id: possible CSRF detected from IP ".$_SERVER['REMOTE_ADDR'].' to '.$_SERVER['REQUEST_METHOD'].' '.$_SERVER['REQUEST_URI']);
+			// TEMPORARY diagnostics for requests users cannot get past, remove with this commit
+			error_log(__METHOD__."() eT2 request not found diagnostics: ".self::notFoundDiagnostics($id, false));
 			$msg = lang('Request could not be processed, please reload your window (press F5 or Cmd R)!');
 
 			if (Api\Json\Request::isJSONRequest())
@@ -660,5 +664,128 @@ class Request
 	public function remove_if_not_modified()
 	{
 		$this->remove_if_not_modified = true;
+		// TEMPORARY diagnostics, remove with this commit
+		$caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1] ?? [];
+		$this->removed_by = ($caller['class'] ?? '').($caller['type'] ?? '').($caller['function'] ?? '');
+	}
+
+	/*
+	 * TEMPORARY diagnostics for "eT2 request not found / expired" redirects users cannot get past.
+	 * Everything from here to the end of the class belongs to that and is removed with it.
+	 */
+
+	/**
+	 * Method that called remove_if_not_modified(), recorded with the removal by noteRemoved()
+	 *
+	 * @var string|null
+	 */
+	protected $removed_by;
+
+	/**
+	 * Cache location of the removal records
+	 */
+	const REMOVED_LOCATION = '_etemplate_removed';
+
+	/**
+	 * How long a removal record is kept, in seconds
+	 */
+	const REMOVED_EXPIRATION = 3600;
+
+	/**
+	 * Window in which redirects of one session are counted, in seconds
+	 */
+	const NOT_FOUND_WINDOW = 600;
+
+	/**
+	 * Length of the random token at the end of a request id, see request_id()
+	 */
+	const TOKEN_LENGTH = 44;
+
+	/**
+	 * Record that a request was removed on purpose, so a later lookup of it can say so
+	 *
+	 * @param string $id request id
+	 * @param string|null $by method that asked for the removal
+	 */
+	protected static function noteRemoved(string $id, ?string $by) : void
+	{
+		Api\Cache::setTree($GLOBALS['egw_info']['server']['install_id'].self::REMOVED_LOCATION, $id,
+			['time' => time(), 'by' => $by], self::REMOVED_EXPIRATION);
+	}
+
+	/**
+	 * Describe a request that could not be found, as JSON for the server log
+	 *
+	 * Every value the client supplied is JSON encoded, so it cannot start a new log line. No
+	 * session id, cookie or stored content is included.
+	 *
+	 * @param mixed $id request id as sent by the client, anything but a string is ignored
+	 * @param bool $redirecting true: the caller redirects, count it for this session
+	 * @return string
+	 */
+	protected static function notFoundDiagnostics($id, bool $redirecting) : string
+	{
+		$id = is_string($id) ? $id : null;
+		$user = $GLOBALS['egw_info']['user'] ?? [];
+		$info = [
+			'account_id' => (int)($user['account_id'] ?? 0),
+			'account_lid' => $user['account_lid'] ?? null,
+			'method' => $_SERVER['REQUEST_METHOD'] ?? null,
+			'menuaction' => is_string($_GET['menuaction'] ?? null) ? $_GET['menuaction'] : null,
+		];
+
+		// the id is <currentapp>_<account_lid>_<token>, see request_id(); app names may contain "_"
+		$id_app = null;
+		if (is_string($id) && strlen($id) > self::TOKEN_LENGTH + 2)
+		{
+			foreach(array_keys($GLOBALS['egw_info']['apps'] ?? []) as $app)
+			{
+				if (str_starts_with($id, $app.'_') && strlen($app) > strlen($id_app ?? ''))
+				{
+					$id_app = $app;
+				}
+			}
+			if ($id_app)
+			{
+				$id_lid = substr($id, strlen($id_app) + 1, -(self::TOKEN_LENGTH + 1));
+				$info['id_app'] = $id_app;
+				$info['id_account_lid'] = $id_lid;
+				$info['id_is_current_user'] = $id_lid === preg_replace('/[^a-z0-9_\\.@-]/i', '_', $user['account_lid'] ?? '');
+			}
+		}
+
+		// expired (or never existed) and removed on purpose look the same in the request cache
+		$removed = is_string($id) && $id !== '' ?
+			Api\Cache::getTree($GLOBALS['egw_info']['server']['install_id'].self::REMOVED_LOCATION, $id) : null;
+		$info['removed'] = is_array($removed) ?
+			['seconds_ago' => time() - (int)$removed['time'], 'by' => $removed['by']] :
+			'no record: expired, removed over '.self::REMOVED_EXPIRATION.'s ago, or never existed';
+
+		// the page the call came from: a popup's calls carry its own url
+		if (!empty($_SERVER['HTTP_REFERER']) && is_string($_SERVER['HTTP_REFERER']))
+		{
+			$referer = parse_url($_SERVER['HTTP_REFERER']);
+			$info['referer'] = substr(($referer['path'] ?? '').(isset($referer['query']) ? '?'.$referer['query'] : ''), 0, 300);
+		}
+
+		// which list queries etc. that app keeps in the session: names only, not the values
+		if ($id_app && is_array($_SESSION[Api\Session::EGW_APPSESSION_VAR][$id_app] ?? null))
+		{
+			$info['session_keys'] = array_slice(array_keys($_SESSION[Api\Session::EGW_APPSESSION_VAR][$id_app]), 0, 20);
+		}
+
+		// recent redirects of this session, to see a loop in the log
+		$times = Api\Cache::getSession(__CLASS__, 'not_found_redirects');
+		$times = array_values(array_filter(is_array($times) ? $times : [],
+			static fn($time) => is_int($time) && $time > time() - self::NOT_FOUND_WINDOW));
+		if ($redirecting)
+		{
+			$times[] = time();
+			Api\Cache::setSession(__CLASS__, 'not_found_redirects', $times);
+		}
+		$info['redirects_in_session'] = count($times).' in last '.self::NOT_FOUND_WINDOW.'s'.
+			($times ? ', first '.(time() - $times[0]).'s ago' : '');
+
+		return json_encode($info, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
 	}
 }
