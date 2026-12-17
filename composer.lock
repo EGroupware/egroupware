@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2685512be286f51a6f20d4c33554fa84",
+    "content-hash": "2c1e8ba4d927d0f37f68ebc70b2ef1e6",
     "packages": [
         {
             "name": "adldap2/adldap2",
@@ -1168,7 +1168,7 @@
         },
         {
             "name": "egroupware/activesync",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/activesync.git",
@@ -1205,7 +1205,7 @@
             "description": "EGroupware support for ActiveSync protocol using z-Push",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/activesync/tree/26"
+                "source": "https://github.com/EGroupware/activesync/tree/26.12.20261217"
             },
             "time": "2026-01-30T11:05:36+00:00"
         },
@@ -1272,16 +1272,16 @@
         },
         {
             "name": "egroupware/aitools",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/aitools.git",
-                "reference": "5464dcadf300746725bd2042c751dec98b0ae501"
+                "reference": "4925f49fce829ab2355027ed27e154da3e00cbce"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/aitools/zipball/5464dcadf300746725bd2042c751dec98b0ae501",
-                "reference": "5464dcadf300746725bd2042c751dec98b0ae501",
+                "url": "https://api.github.com/repos/EGroupware/aitools/zipball/4925f49fce829ab2355027ed27e154da3e00cbce",
+                "reference": "4925f49fce829ab2355027ed27e154da3e00cbce",
                 "shasum": ""
             },
             "require": {
@@ -1302,22 +1302,22 @@
             "description": "AI Tools for EGroupware.",
             "support": {
                 "issues": "https://github.com/EGroupware/aitools/issues",
-                "source": "https://github.com/EGroupware/aitools/tree/26"
+                "source": "https://github.com/EGroupware/aitools/tree/26.12.20261217"
             },
-            "time": "2026-11-17T14:20:02+00:00"
+            "time": "2026-12-05T19:50:59+00:00"
         },
         {
             "name": "egroupware/bookmarks",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/bookmarks.git",
-                "reference": "81e673ec6b09554c9c372bf8b9dcc73b1d3a0c1d"
+                "reference": "4bbdffff61c2a9c5889a1d9aa82643a6401ee672"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/bookmarks/zipball/81e673ec6b09554c9c372bf8b9dcc73b1d3a0c1d",
-                "reference": "81e673ec6b09554c9c372bf8b9dcc73b1d3a0c1d",
+                "url": "https://api.github.com/repos/EGroupware/bookmarks/zipball/4bbdffff61c2a9c5889a1d9aa82643a6401ee672",
+                "reference": "4bbdffff61c2a9c5889a1d9aa82643a6401ee672",
                 "shasum": ""
             },
             "type": "egroupware-app",
@@ -1334,22 +1334,22 @@
             "description": "EGroupware app to manage bookmarks",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/bookmarks/tree/26"
+                "source": "https://github.com/EGroupware/bookmarks/tree/26.12.20261217"
             },
-            "time": "2026-11-12T14:22:26+00:00"
+            "time": "2026-12-11T07:28:29+00:00"
         },
         {
             "name": "egroupware/collabora",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/collabora.git",
-                "reference": "653edc286c6fa3b099c5ff05931f5348272bdcc0"
+                "reference": "bd761559a0e8bf9852b591a7ad2073f57871eb15"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/collabora/zipball/653edc286c6fa3b099c5ff05931f5348272bdcc0",
-                "reference": "653edc286c6fa3b099c5ff05931f5348272bdcc0",
+                "url": "https://api.github.com/repos/EGroupware/collabora/zipball/bd761559a0e8bf9852b591a7ad2073f57871eb15",
+                "reference": "bd761559a0e8bf9852b591a7ad2073f57871eb15",
                 "shasum": ""
             },
             "type": "egroupware-app",
@@ -1374,9 +1374,9 @@
             "description": "EGroupware integration for Collabora Online Office",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/collabora/tree/26"
+                "source": "https://github.com/EGroupware/collabora/tree/26.12.20261217"
             },
-            "time": "2026-11-12T11:41:40+00:00"
+            "time": "2026-12-08T14:26:40+00:00"
         },
         {
             "name": "egroupware/compress",
@@ -2251,16 +2251,16 @@
         },
         {
             "name": "egroupware/news_admin",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/news_admin.git",
-                "reference": "8f7abfb614a96b8a69962c1229a6b1d956b81dc0"
+                "reference": "30d5885a0a68750116ac8f7f594bba108a29b118"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/news_admin/zipball/8f7abfb614a96b8a69962c1229a6b1d956b81dc0",
-                "reference": "8f7abfb614a96b8a69962c1229a6b1d956b81dc0",
+                "url": "https://api.github.com/repos/EGroupware/news_admin/zipball/30d5885a0a68750116ac8f7f594bba108a29b118",
+                "reference": "30d5885a0a68750116ac8f7f594bba108a29b118",
                 "shasum": ""
             },
             "type": "egroupware-app",
@@ -2277,9 +2277,9 @@
             "description": "EGroupware app to supply and aggregate RSS/Atom feeds",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/news_admin/tree/26"
+                "source": "https://github.com/EGroupware/news_admin/tree/26.12.20261217"
             },
-            "time": "2026-11-19T16:04:11+00:00"
+            "time": "2026-12-11T07:29:20+00:00"
         },
         {
             "name": "egroupware/nls",
@@ -2339,16 +2339,16 @@
         },
         {
             "name": "egroupware/openid",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/openid.git",
-                "reference": "98874733bd169e59034cc9255ccad949f921f3e8"
+                "reference": "76c1e5fe2071a1f61bbbc1d461f68a3608a0c9f1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/openid/zipball/98874733bd169e59034cc9255ccad949f921f3e8",
-                "reference": "98874733bd169e59034cc9255ccad949f921f3e8",
+                "url": "https://api.github.com/repos/EGroupware/openid/zipball/76c1e5fe2071a1f61bbbc1d461f68a3608a0c9f1",
+                "reference": "76c1e5fe2071a1f61bbbc1d461f68a3608a0c9f1",
                 "shasum": ""
             },
             "require": {
@@ -2381,22 +2381,22 @@
             "description": "EGroupware OpenID Connect / OAuth2 server",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/openid/tree/26"
+                "source": "https://github.com/EGroupware/openid/tree/26.12.20261217"
             },
-            "time": "2026-11-06T07:56:15+00:00"
+            "time": "2026-12-11T07:29:45+00:00"
         },
         {
             "name": "egroupware/projectmanager",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/projectmanager.git",
-                "reference": "0495046551fd6fe8fea7c1106b6f0881eb89d882"
+                "reference": "9ebe3f1d85094691534e33a558d8ef8db74df898"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/projectmanager/zipball/0495046551fd6fe8fea7c1106b6f0881eb89d882",
-                "reference": "0495046551fd6fe8fea7c1106b6f0881eb89d882",
+                "url": "https://api.github.com/repos/EGroupware/projectmanager/zipball/9ebe3f1d85094691534e33a558d8ef8db74df898",
+                "reference": "9ebe3f1d85094691534e33a558d8ef8db74df898",
                 "shasum": ""
             },
             "require": {
@@ -2424,23 +2424,28 @@
             "description": "EGroupware project-management application",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/projectmanager/tree/26"
+                "source": "https://github.com/EGroupware/projectmanager/tree/26.12.20261217"
             },
-            "time": "2026-11-17T14:20:01+00:00"
+            "time": "2026-12-11T07:32:46+00:00"
         },
         {
             "name": "egroupware/rag",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/rag.git",
-                "reference": "5af040957d9bd00cfa255d5e105577f533727057"
+                "reference": "169aa12152307a4ac6bcbaed90ce9717e5fcacdc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/rag/zipball/5af040957d9bd00cfa255d5e105577f533727057",
-                "reference": "5af040957d9bd00cfa255d5e105577f533727057",
+                "url": "https://api.github.com/repos/EGroupware/rag/zipball/169aa12152307a4ac6bcbaed90ce9717e5fcacdc",
+                "reference": "169aa12152307a4ac6bcbaed90ce9717e5fcacdc",
                 "shasum": ""
+            },
+            "require": {
+                "nyholm/psr7": "^1.8",
+                "openai-php/client": "^0.18.0",
+                "symfony/http-client": "^7.3"
             },
             "type": "egroupware-app",
             "notification-url": "https://packagist.org/downloads/",
@@ -2452,22 +2457,22 @@
             ],
             "description": "A RAG system for EGroupware.",
             "support": {
-                "source": "https://github.com/EGroupware/rag/tree/26"
+                "source": "https://github.com/EGroupware/rag/tree/26.12.20261217"
             },
-            "time": "2026-11-11T10:46:49+00:00"
+            "time": "2026-12-10T21:31:34+00:00"
         },
         {
             "name": "egroupware/registration",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/registration.git",
-                "reference": "cf1ab92ebc767f9327ac9c3f7d53b050fa30a315"
+                "reference": "bb3dfbb9ae9bc682611da01b681cd5c7312c9673"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/registration/zipball/cf1ab92ebc767f9327ac9c3f7d53b050fa30a315",
-                "reference": "cf1ab92ebc767f9327ac9c3f7d53b050fa30a315",
+                "url": "https://api.github.com/repos/EGroupware/registration/zipball/bb3dfbb9ae9bc682611da01b681cd5c7312c9673",
+                "reference": "bb3dfbb9ae9bc682611da01b681cd5c7312c9673",
                 "shasum": ""
             },
             "type": "egroupware-app",
@@ -2501,13 +2506,13 @@
             "description": "EGroupware app to allow self-registration of users",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/registration/tree/26"
+                "source": "https://github.com/EGroupware/registration/tree/26.12.20261217"
             },
-            "time": "2026-11-06T07:56:15+00:00"
+            "time": "2026-12-11T07:30:43+00:00"
         },
         {
             "name": "egroupware/rocketchat",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/rocketchat.git",
@@ -2541,7 +2546,7 @@
             "description": "EGroupware Rocket.Chat app allowing to access Rocket.Chat from within EGroupware",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/rocketchat/tree/26"
+                "source": "https://github.com/EGroupware/rocketchat/tree/26.12.20261217"
             },
             "time": "2026-11-06T07:56:14+00:00"
         },
@@ -2604,16 +2609,16 @@
         },
         {
             "name": "egroupware/smallpart",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/smallpart.git",
-                "reference": "19e1457aee2eb651f368f4101b0491ae26b120c8"
+                "reference": "da47bfb94e37c61c61785c7f676e050033aff4dc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/smallpart/zipball/19e1457aee2eb651f368f4101b0491ae26b120c8",
-                "reference": "19e1457aee2eb651f368f4101b0491ae26b120c8",
+                "url": "https://api.github.com/repos/EGroupware/smallpart/zipball/da47bfb94e37c61c61785c7f676e050033aff4dc",
+                "reference": "da47bfb94e37c61c61785c7f676e050033aff4dc",
                 "shasum": ""
             },
             "require": {
@@ -2646,9 +2651,9 @@
             "description": "EGroupware smallPART - selfdirected media assisted learning lectures & Process Analysis Reflection Tool",
             "homepage": "https://www.smallpart.de/",
             "support": {
-                "source": "https://github.com/EGroupware/smallpart/tree/26"
+                "source": "https://github.com/EGroupware/smallpart/tree/26.12.20261217"
             },
-            "time": "2026-11-19T15:57:03+00:00"
+            "time": "2026-12-17T16:55:21+00:00"
         },
         {
             "name": "egroupware/smtp",
@@ -2757,16 +2762,16 @@
         },
         {
             "name": "egroupware/status",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/status.git",
-                "reference": "ca1aa349cf7bee0d4ccc25ce95e19ddab065dd4f"
+                "reference": "b0e8c58c93dad8438983707fe11a23c583fa8728"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/status/zipball/ca1aa349cf7bee0d4ccc25ce95e19ddab065dd4f",
-                "reference": "ca1aa349cf7bee0d4ccc25ce95e19ddab065dd4f",
+                "url": "https://api.github.com/repos/EGroupware/status/zipball/b0e8c58c93dad8438983707fe11a23c583fa8728",
+                "reference": "b0e8c58c93dad8438983707fe11a23c583fa8728",
                 "shasum": ""
             },
             "require": {
@@ -2794,9 +2799,9 @@
             "description": "EGroupware status / presence app showing logged in and/or in chat active users",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/status/tree/26"
+                "source": "https://github.com/EGroupware/status/tree/26.12.20261217"
             },
-            "time": "2026-11-06T07:56:14+00:00"
+            "time": "2026-11-27T13:56:51+00:00"
         },
         {
             "name": "egroupware/stream-filter",
@@ -2964,16 +2969,16 @@
         },
         {
             "name": "egroupware/swoolepush",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/swoolepush.git",
-                "reference": "7ac88bd139dd84623caa4f06df7b9af79dab0f18"
+                "reference": "9ee24e2a998cc31e63a7ceeb22c0a1ddd79336b6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/swoolepush/zipball/7ac88bd139dd84623caa4f06df7b9af79dab0f18",
-                "reference": "7ac88bd139dd84623caa4f06df7b9af79dab0f18",
+                "url": "https://api.github.com/repos/EGroupware/swoolepush/zipball/9ee24e2a998cc31e63a7ceeb22c0a1ddd79336b6",
+                "reference": "9ee24e2a998cc31e63a7ceeb22c0a1ddd79336b6",
                 "shasum": ""
             },
             "require": {
@@ -3013,9 +3018,9 @@
             "description": "EGroupware push server using Swoole",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/swoolepush/tree/26"
+                "source": "https://github.com/EGroupware/swoolepush/tree/26.12.20261217"
             },
-            "time": "2026-11-06T07:56:15+00:00"
+            "time": "2026-11-27T18:19:27+00:00"
         },
         {
             "name": "egroupware/text-diff",
@@ -3125,16 +3130,16 @@
         },
         {
             "name": "egroupware/tracker",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/tracker.git",
-                "reference": "17e8b72cce637c1b6d8d12ea2b69e67e5a25fef2"
+                "reference": "88cc75cc57bc106e48721f241e4239d791184a8f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/tracker/zipball/17e8b72cce637c1b6d8d12ea2b69e67e5a25fef2",
-                "reference": "17e8b72cce637c1b6d8d12ea2b69e67e5a25fef2",
+                "url": "https://api.github.com/repos/EGroupware/tracker/zipball/88cc75cc57bc106e48721f241e4239d791184a8f",
+                "reference": "88cc75cc57bc106e48721f241e4239d791184a8f",
                 "shasum": ""
             },
             "type": "egroupware-app",
@@ -3159,9 +3164,9 @@
             "description": "EGroupware bug-tracker and helpdesk application",
             "homepage": "https://www.egroupware.org/",
             "support": {
-                "source": "https://github.com/EGroupware/tracker/tree/26"
+                "source": "https://github.com/EGroupware/tracker/tree/26.12.20261217"
             },
-            "time": "2026-11-17T14:20:00+00:00"
+            "time": "2026-12-08T16:24:59+00:00"
         },
         {
             "name": "egroupware/translation",
@@ -3335,16 +3340,16 @@
         },
         {
             "name": "egroupware/webauthn",
-            "version": "26.x-dev",
+            "version": "26.12.20261217",
             "source": {
                 "type": "git",
                 "url": "https://github.com/EGroupware/webauthn.git",
-                "reference": "461abd683f798aa5e1894b4b7aa28ff4f4276f6d"
+                "reference": "ec4313b549d5086c44f2f42847e43efa91678ae9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/EGroupware/webauthn/zipball/461abd683f798aa5e1894b4b7aa28ff4f4276f6d",
-                "reference": "461abd683f798aa5e1894b4b7aa28ff4f4276f6d",
+                "url": "https://api.github.com/repos/EGroupware/webauthn/zipball/ec4313b549d5086c44f2f42847e43efa91678ae9",
+                "reference": "ec4313b549d5086c44f2f42847e43efa91678ae9",
                 "shasum": ""
             },
             "require": {
@@ -3370,9 +3375,9 @@
             "homepage": "https://www.egroupware.org/",
             "support": {
                 "issues": "https://github.com/EGroupware/webauthn/issues",
-                "source": "https://github.com/EGroupware/webauthn/tree/26"
+                "source": "https://github.com/EGroupware/webauthn/tree/26.12.20261217"
             },
-            "time": "2026-10-02T16:50:54+00:00"
+            "time": "2026-12-11T06:42:12+00:00"
         },
         {
             "name": "egroupware/webdav",
@@ -13977,23 +13982,7 @@
     ],
     "aliases": [],
     "minimum-stability": "dev",
-    "stability-flags": {
-        "egroupware/activesync": 20,
-        "egroupware/aitools": 20,
-        "egroupware/bookmarks": 20,
-        "egroupware/collabora": 20,
-        "egroupware/news_admin": 20,
-        "egroupware/openid": 20,
-        "egroupware/projectmanager": 20,
-        "egroupware/rag": 20,
-        "egroupware/registration": 20,
-        "egroupware/rocketchat": 20,
-        "egroupware/smallpart": 20,
-        "egroupware/status": 20,
-        "egroupware/swoolepush": 20,
-        "egroupware/tracker": 20,
-        "egroupware/webauthn": 20
-    },
+    "stability-flags": {},
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
