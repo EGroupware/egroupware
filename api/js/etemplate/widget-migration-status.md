@@ -1,6 +1,6 @@
 # Legacy Widget → Webcomponent Migration Status
 
-Generated 2026-09-02, last checked against the code 2026-12-11, after the gantt conversion. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
+Generated 2026-09-02, last checked against the code 2026-12-17, after the barcode conversion and the removal of `et2_widget_description.ts`. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
 (under `api/js/etemplate/` and the app-specific `*/js/et2_widget_*.ts` files), matched against
 the current set of Lit-based `Et2*` webcomponents (`api/js/etemplate/Et2*/`, registered as
 `et2-*` custom elements).
@@ -105,7 +105,6 @@ verified against bare tag names.
 | `—` (type alias, no `et2_register_widget` call) | `legacy-shims/et2_widget_tabs.d.ts` (generated) | Yes (`et2-tabbox`, `et2-tab`, `et2-tab-panel`) | 1a-generated | Was: pure `@deprecated` type re-export. |
 | `—` (type aliases, no `et2_register_widget` call) | `legacy-shims/et2_widget_taglist.d.ts` (generated) | Yes (`et2-select`, `et2-select-account`, `et2-email-tag`, `et2-category-tag`, `et2-thumbnail-tag`, `et2-select-state`) | 1a-generated | Was: 6 pure `@deprecated` type re-exports (account/email/category/thumbnail/state taglist variants). |
 | `—` (no `et2_register_widget` call) | `legacy-shims/et2_widget_template.d.ts` (generated) | Yes (`et2-template`) | 1a-generated | Was: `class et2_template extends Et2Template {}`, empty body. |
-| `—` | `et2_widget_description.ts` | n/a | n/a-infrastructure | No `et2_register_widget` call. 441-line real impl. Its former subclasses (`vfs-size`/`vfs-mode` in `et2_widget_vfs.ts`) are gone; the only importer left is `kanban/js/EditBoard.ts`, which creates a `'description'` widget with `et2_createWidget()` and types it as `et2_description`. The `et2-description` webcomponent is an unrelated, separate Lit implementation. |
 
 ### Nextmatch / customfields family
 
@@ -244,7 +243,7 @@ depend on them (i.e. everything marked 1b/1c/2 above) are gone:
 | 1b — kept for a dependent | 0 |
 | 1c — orphaned legacy | 2 |
 | 2 — not yet migrated | 21 |
-| n/a — infrastructure | 5 |
+| n/a — infrastructure | 4 |
 
 Rows count distinct widget-type groupings, not files (a few files register several types with
 different states, e.g. `et2_widget_html.ts`, `et2_widget_number.ts`, `et2_widget_vfs.ts`).
@@ -278,7 +277,7 @@ build/type-check/test time:
   itself re-exports from the real webcomponent using a `../` prefix, since it now lives one
   directory deeper than the widget it replaces.
 
-`et2_widget_toolbar.ts` and `et2_widget_portlet.ts` (and later `et2_widget_historylog.ts`) are the
+`et2_widget_toolbar.ts` and `et2_widget_portlet.ts` (and later `et2_widget_historylog.ts` and `et2_widget_description.ts`) are the
 exceptions: nothing ever imported those classes by name (only `etemplate2.ts`'s bulk `import './et2_widget_toolbar'` side-effect
 line, now deleted along with the file), so they needed no manifest entry, no shim, and no `.d.ts` -
 they're just gone, with `Et2Toolbar`/`Et2Portlet` staying registered via their own real, unrelated
@@ -299,6 +298,7 @@ importers (`etemplate2.ts` directly imports `Et2Toolbar`; `home/js/Et2Portlet*.t
 | `et2_extension_nextmatch_controller.ts`, `et2_extension_nextmatch_rowProvider.ts`, `et2_dataview*.ts` | (legacy nextmatch internals) | `Et2Datagrid`/`Et2RowProvider`/`Et2NextmatchDataProvider` |
 | `et2_widget_audio.ts` | `audio` | `Et2Audio` (`Et2Audio/Et2Audio.ts`) |
 | `et2_widget_barcode.ts` | `barcode` | `Et2Barcode` (`Et2Barcode/Et2Barcode.ts`) |
+| `et2_widget_description.ts` | (base class only, no `et2_register_widget`) | `Et2Description` (`Et2Description/Et2Description.ts`); its last user, the app label in Kanban's board editor, switched to `et2-description` 2026-12-17 |
 | `calendar/js/et2_widget_view.ts`, `et2_widget_timegrid.ts`, `et2_widget_daycol.ts`, `et2_widget_event.ts`, `et2_widget_planner.ts`, `et2_widget_planner_row.ts` | `calendar-timegrid`, `calendar-daycol`, `calendar-event`, `calendar-planner`, `calendar-planner_row` (and their base class `et2_calendar_view`) | Lit components of the same tags, plus `calendar-stack`; the views (`calendar-stack`, `calendar-timegrid`, `calendar-planner`) share the base `CalendarView` (`calendar/js/CalendarView/`); see `calendar/js/README.md` |
 | `et2_widget_countdown.ts` | `countdown` | `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) |
 | `et2_widget_hbox.ts` | `hbox`, `old-hbox` | `Et2HBox` (`Layout/Et2Box/Et2Box.ts`) |
