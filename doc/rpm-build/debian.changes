@@ -1,3 +1,10 @@
+egroupware-docker (26.12.20261217) hardy; urgency=low
+
+  * PHP SECURITY Update to PHP 8.5.14, everyone is adviced to update to the fixed PHP version 8.5.14
+  * All apps: minor fixes in EGroupware
+
+ -- Ralf Becker <rb@egroupware.org>  Thu, 17 Dec 2026 19:50:27 +0100
+
 egroupware-docker (26.12.20261214) hardy; urgency=low
 
   * SECURITY: one high and two moderate security updates in EGroupware, everyone is strongly advised to update to this release!
