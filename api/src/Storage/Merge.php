@@ -2774,6 +2774,11 @@ abstract class Merge
 			if(str_starts_with($mimetype, 'application/vnd.oasis.opendocument.'))
 			{
 				$merged = static::remove_formula_results($merged);
+				$merged = static::declare_calcext_namespace($merged);
+				if(isset($styles_file))
+				{
+					$merged_styles = static::declare_calcext_namespace($merged_styles);
+				}
 				if(($meta = $zip->getFromName('meta.xml')) !== false &&
 					$zip->addFromString('meta.xml', static::add_generator($meta)) !== true)
 				{
@@ -2873,6 +2878,27 @@ abstract class Merge
 		{
 			return preg_replace('/\s+office:(?:value|date-value|time-value|boolean-value|string-value)="[^"]*"/', '', $matches[0]);
 		}, $content);
+	}
+
+	/**
+	 * Declare the calcext namespace on the root element of an OpenDocument XML file using it
+	 *
+	 * Number and date cells get a calcext:value-type next to their office:value-type. Templates
+	 * saved by OpenOffice or MS Office do not declare the calcext namespace, which makes the
+	 * merged file not namespace-well-formed: LibreOffice and Collabora still open it, Excel
+	 * refuses it as an undeclared prefix.
+	 *
+	 * @param string $xml content.xml or styles.xml
+	 * @return string $xml with xmlns:calcext on its root element, if it uses the prefix without declaring it
+	 */
+	public static function declare_calcext_namespace(string $xml) : string
+	{
+		if(!str_contains($xml, 'calcext:') || str_contains($xml, 'xmlns:calcext='))
+		{
+			return $xml;
+		}
+		return preg_replace('#<office:document(?:-content|-styles)?\b#',
+			'$0 xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"', $xml, 1);
 	}
 
 	/**

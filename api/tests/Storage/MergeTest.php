@@ -1183,6 +1183,48 @@ class MergeTest extends LoggedInTest
 	}
 
 	/**
+	 * A merged file using calcext: declares its namespace on the root element, once
+	 */
+	public function testDeclareCalcextNamespace()
+	{
+		$xmlns = 'xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"';
+		$cell = '<table:table-cell office:value-type="float" calcext:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>';
+
+		// template saved by OpenOffice or MS Office: prefix used, but not declared
+		$content = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" .
+			'<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"' .
+			' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">' .
+			'<office:body>' . $cell . '</office:body></office:document-content>';
+		$result = Api\Storage\Merge::declare_calcext_namespace($content);
+		$this->assertStringContainsString('<office:document-content ' . $xmlns . ' xmlns:office=', $result);
+		$this->assertEquals(1, substr_count($result, 'xmlns:calcext='));
+		$errors = static function(string $xml) : array
+		{
+			$use = libxml_use_internal_errors(true);
+			libxml_clear_errors();
+			(new \DOMDocument())->loadXML($xml);
+			$errors = array_map(static fn($error) => trim($error->message), libxml_get_errors());
+			libxml_clear_errors();
+			libxml_use_internal_errors($use);
+			return $errors;
+		};
+		$this->assertContains('Namespace prefix calcext for value-type on table-cell is not defined', $errors($content));
+		$this->assertEquals([], $errors($result), 'merged content.xml is namespace-well-formed');
+
+		// already declared, e.g. saved by LibreOffice or Collabora: unchanged
+		$declared = str_replace('<office:document-content ', '<office:document-content ' . $xmlns . ' ', $content);
+		$this->assertEquals($declared, Api\Storage\Merge::declare_calcext_namespace($declared));
+
+		// prefix not used: unchanged
+		$plain = str_replace(' calcext:value-type="float"', '', $content);
+		$this->assertEquals($plain, Api\Storage\Merge::declare_calcext_namespace($plain));
+
+		// styles.xml
+		$styles = '<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0">' . $cell . '</office:document-styles>';
+		$this->assertStringStartsWith('<office:document-styles ' . $xmlns, Api\Storage\Merge::declare_calcext_namespace($styles));
+	}
+
+	/**
 	 * The generator of a merged document names EGroupware with its version, in front of the template's
 	 */
 	public function testAddGenerator()
