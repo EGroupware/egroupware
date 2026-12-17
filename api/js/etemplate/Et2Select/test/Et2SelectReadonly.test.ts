@@ -261,4 +261,81 @@ describe("Et2SelectReadonly", () =>
 			assert.deepEqual(rendered(element), ["Two*"], "and the row should re-render with it");
 		});
 	});
+
+	describe("static <option> markup children", () =>
+	{
+		/**
+		 * A readonly select could never show a value whose label wasn't produced by its own
+		 * find_select_options() (eg. tokens.xet's "Stalwart" row, a token_hash that isn't scoped to
+		 * any real EGroupware app) - loadFromXML() was a hard no-op, and nextmatch never calls it
+		 * per row anyway (see connectedCallback()'s own docblock: nextmatch deep-clones the one row
+		 * it built from XML instead, for speed). Markup options are read in connectedCallback(),
+		 * which fires for the original AND for every cloneNode(true) copy once connected - that is
+		 * the scenario the last test below pins directly.
+		 */
+		it("reads value/label pairs from <option> children once connected", async() =>
+		{
+			const element = <Et2SelectReadonly>await fixture(`
+				<et2-select_ro>
+					<option value="stalwart">Stalwart</option>
+				</et2-select_ro>
+			`);
+			element.value = "stalwart";
+			await element.updateComplete;
+
+			assert.deepEqual(element.select_options, [{value: "stalwart", label: "Stalwart"}],
+				"the markup option should be the only one present");
+			assert.deepEqual(rendered(element), ["Stalwart*"], "and it should render, translated like any other label");
+		});
+
+		it("merges markup options with ones set afterwards, rather than losing them", async() =>
+		{
+			const element = <Et2SelectReadonly>await fixture(`
+				<et2-select_ro>
+					<option value="stalwart">Stalwart</option>
+				</et2-select_ro>
+			`);
+			// Mirrors a subclass's find_select_options() running after connectedCallback() and
+			// replacing __select_options wholesale (eg. Et2SelectBoolReadonly) - the markup
+			// option must still survive, it is kept separate for exactly this reason
+			element.select_options = OPTIONS.map(o => ({...o}));
+			await element.updateComplete;
+
+			assert.includeDeepMembers(<any[]>element.select_options, [{value: "stalwart", label: "Stalwart"}],
+				"the markup option must survive a later select_options replacement");
+			assert.includeDeepMembers(<any[]>element.select_options, OPTIONS,
+				"the later options must still be present too");
+		});
+
+		it("does nothing when there are no <option> children", async() =>
+		{
+			const element = <Et2SelectReadonly>await fixture(`<et2-select_ro></et2-select_ro>`);
+			element.select_options = OPTIONS.map(o => ({...o}));
+			await element.updateComplete;
+
+			assert.deepEqual(element.select_options, OPTIONS, "no markup options should mean no change");
+		});
+
+		it("survives a cloneNode(true) copy, the way nextmatch builds every row but the first", async() =>
+		{
+			// This is the actual nextmatch mechanism (et2_extension_nextmatch_rowProvider.js's
+			// cloneNode(true)): loadFromXML() runs (if at all) only on the original, never on the
+			// clone, but cloneNode(true) does copy the <option> markup child into the clone's DOM
+			const original = <Et2SelectReadonly>await fixture(`
+				<et2-select_ro>
+					<option value="stalwart">Stalwart</option>
+				</et2-select_ro>
+			`);
+			const clone = <Et2SelectReadonly>original.cloneNode(true);
+			document.body.appendChild(clone);
+			clone.value = "stalwart";
+			await clone.updateComplete;
+
+			assert.deepEqual(clone.select_options, [{value: "stalwart", label: "Stalwart"}],
+				"the clone must read its own markup option, not rely on the original having done so");
+			assert.deepEqual(rendered(clone), ["Stalwart*"], "and it should render");
+
+			clone.remove();
+		});
+	});
 });

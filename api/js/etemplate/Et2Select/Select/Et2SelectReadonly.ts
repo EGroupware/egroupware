@@ -11,6 +11,7 @@
 import {css, html, LitElement, nothing, TemplateResult} from "lit";
 import {repeat} from "lit/directives/repeat.js";
 import {et2_IDetachedDOM} from "../../et2_core_interfaces";
+import {et2_readAttrWithDefault} from "../../et2_core_xml";
 import {Et2Widget} from "../../Et2Widget/Et2Widget";
 import {Et2StaticSelectMixin, StaticOptions, StaticOptions as so} from "../StaticOptions";
 import {cleanSelectOptions, find_select_options, SelectOption} from "../FindSelectOptions";
@@ -82,12 +83,67 @@ li {
 	private __value : string[];
 	private __fetchComplete : Promise<void> = null;
 
+	/**
+	 * Options read once from static <option> markup children, kept separate from
+	 * __select_options so a subclass's find_select_options() (some replace __select_options
+	 * wholesale, some merge via Et2StaticSelectMixin's own _static_options - see that class) can
+	 * never wipe them out, the same reason Et2StaticSelectMixin keeps _static_options separate.
+	 */
+	private __markupOptions : SelectOption[] = [];
+	private __markupOptionsRead = false;
+
 	constructor()
 	{
 		super();
 		this.type = "";
 		this.__select_options = <SelectOption[]>[];
 		this.__value = [];
+	}
+
+	/**
+	 * Nextmatch never calls loadFromXML() per row - it deep-clones the one row it DID build from
+	 * XML (see et2_extension_nextmatch_rowProvider.js's cloneNode(true)) instead, for speed (see
+	 * transformAttributes()'s own comment below). cloneNode(true) copies the <option> markup
+	 * children into each clone's light DOM, but NOT this class's own JS fields - __markupOptions
+	 * would stay empty on every cloned row forever if it were only ever filled by loadFromXML().
+	 * connectedCallback() is a native custom-element hook that reliably fires for the original AND
+	 * for every clone once inserted, so reading from `this` here (rather than relying on
+	 * loadFromXML()'s _node argument) is what actually reaches nextmatch rows.
+	 */
+	connectedCallback()
+	{
+		super.connectedCallback();
+		this._readMarkupOptions();
+	}
+
+	/**
+	 * Read static <option> children straight from markup into __markupOptions - once per
+	 * instance. The select_options getter always merges them in, covering a value the widget's own
+	 * dynamic find_select_options() never produces (eg. tokens.xet's "Stalwart" option, for a
+	 * token_hash that isn't scoped to any real EGroupware app).
+	 */
+	private _readMarkupOptions()
+	{
+		if(this.__markupOptionsRead)
+		{
+			return;
+		}
+		this.__markupOptionsRead = true;
+
+		let options = this.querySelectorAll(":scope > option");
+		if(!options.length)
+		{
+			return;
+		}
+		let new_options : SelectOption[] = [];
+		for(let i = 0; i < options.length; i++)
+		{
+			new_options.push({
+				value: et2_readAttrWithDefault(<HTMLElement>options[i], "value", options[i].textContent),
+				label: options[i].textContent.replace(/{([^}]+)}/g, (str, p1) => this.egw().lang(p1)),
+			});
+		}
+		this.__markupOptions = new_options;
 	}
 
 	public async getUpdateComplete()
@@ -259,7 +315,18 @@ li {
 
 	get select_options() : SelectOption[] | { [key : string] : string }
 	{
-		return this.__select_options;
+		if(!this.__markupOptions.length)
+		{
+			return this.__select_options;
+		}
+		if(!Array.isArray(this.__select_options) || !this.__select_options.length)
+		{
+			return this.__markupOptions;
+		}
+		// Merge & make sure the result is unique - a later (fetched/computed) entry wins over a
+		// markup one with the same value, same precedence Et2StaticSelectMixin's own getter uses
+		return [...new Map([...this.__markupOptions, ...this.__select_options].map(item =>
+			[item.value, item])).values()];
 	}
 
 	get innerText() : string
@@ -322,7 +389,15 @@ li {
 		}
 	}
 
-	loadFromXML()
+	/**
+	 * Deliberately NOT the default Et2Widget.loadFromXML(): that would try to build each <option>
+	 * into a child et2 widget, which is not what a plain option tag here is for. Reading the
+	 * actual markup options happens in connectedCallback()/_readMarkupOptions() instead - this is
+	 * only called once, on the one row nextmatch builds from XML, never on the (far more common)
+	 * cloned rows, so it is not a reliable place to read per-instance markup from in the first
+	 * place (see connectedCallback()'s own docblock).
+	 */
+	loadFromXML(_node : Element)
 	{
 		// nope
 	}
