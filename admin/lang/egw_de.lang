@@ -107,6 +107,7 @@ all accounts	admin	de	Alle Konten
 all acls	admin	de	Alle ACLs
 all applications	admin	de	Alle Anwendungen
 all applications of the user	admin	de	Alle Anwendungen des Benutzers
+all egroupware apps, no direct stalwart access	admin	de	Alle EGroupware Apps, kein direkter Stalwart-Zugriff
 all groups	admin	de	Alle Gruppen
 all records and account information will be lost!	admin	de	Alle Datensätze und Kontoinformationen sind dann verloren!
 all users	admin	de	Alle Benutzer
@@ -1058,6 +1059,13 @@ your last submission was less then %1 days ago!	admin	de	Ihre letzte Übertragun
 your name	admin	de	Ihr Name
 your session could not be verified.	admin	de	Ihre Sitzung konnte nicht verifiziert werden.
 stalwart sync	admin	de	Stalwart-Synchronisation
+stalwart direct access (imap/pop3/smtp/jmap)	admin	de	Direkter Stalwart-Zugriff (IMAP/POP3/SMTP/JMAP)
+instead of an egroupware app-password, create a stalwart-native app-password for direct imap/pop3/smtp/jmap access, bypassing egroupware entirely. only offered when creating a new token.	admin	de	Statt eines EGroupware-App-Passworts ein Stalwart-eigenes App-Passwort für direkten IMAP/POP3/SMTP/JMAP-Zugriff erzeugen, unter Umgehung von EGroupware. Nur beim Erstellen eines neuen Tokens verfügbar.
+a stalwart app-password cannot be reactivated once revoked	admin	de	Ein Stalwart-App-Passwort kann nach dem Widerruf nicht reaktiviert werden
+token revoked locally, but stalwart could not be reached to revoke it there too - please check manually	admin	de	Token lokal widerrufen, Stalwart konnte aber nicht erreicht werden, um es dort ebenfalls zu widerrufen - bitte manuell prüfen
+no stalwart-backed mail account is configured for this installation	admin	de	Für diese Installation ist kein auf Stalwart basierendes Mailkonto konfiguriert
+the stalwart mail account is not configured with a matching stalwart smtp server	admin	de	Das Stalwart-Mailkonto ist nicht mit einem passenden Stalwart-SMTP-Server konfiguriert
+egroupware app-password	admin	de	EGroupware-App-Passwort
 no sync to stalwart	admin	de	Keine Synchronisation mit Stalwart
 acl group (no mailbox)	admin	de	ACL-Gruppe (ohne Postfach)
 distribution list	admin	de	Verteilerliste

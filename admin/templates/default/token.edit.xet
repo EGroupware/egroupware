@@ -2,14 +2,20 @@
 <?xml-model href="../../../doc/etemplate2/etemplate2.0.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
 <!DOCTYPE overlay PUBLIC "-//EGroupware GmbH//eTemplate 2.0//EN" "https://www.egroupware.org/etemplate2.0.dtd">
 <overlay>
-	<et2-template  id="admin.token.edit" template="" lang="" group="0" version="19.2" layout="edit">
+	<et2-template  id="admin.token.edit" template="" lang="" group="0" version="19.2" layout="edit" onload="var cb = widget.getWidgetById('token_stalwart'); var stalwart = cb ? !!cb.getValue() : false; var apps = widget.getWidgetById('token_apps'); if (apps) apps.set_disabled(stalwart); var nt = widget.getWidgetById('new_token'); if (nt) nt.set_disabled(stalwart);">
+		<et2-hbox  span="all" hidden="!@token_user">
+			<et2-textbox  label="Username" class="token et2-label-fixed" id="token_user" readonly="true" onclick="app.admin.copyClipboard(this)"></et2-textbox>
+			<et2-button  id="copy_token_user" image="copy" noSubmit="true" statustext="Copy to clipboard" onclick="app.admin.copyClipboard(document.querySelector('#admin-token-edit_token_user'))"/>
+		</et2-hbox>
 		<et2-hbox  span="all" hidden="!@token">
 			<et2-textbox  label="Token" class="token et2-label-fixed" id="token" readonly="true" onclick="app.admin.copyClipboard(this)"></et2-textbox>
 			<et2-button  id="copy_token" image="copy" noSubmit="true" statustext="Copy to clipboard" onclick="app.admin.copyClipboard(document.querySelector('#admin-token-edit_token'))"/>
 		</et2-hbox>
 		<et2-password  label="Current password" id="password" required="true" hidden="@admin" disabled="@admin"></et2-password>
 		<et2-select-account  label="User" id="account_id" accountType="accounts" emptyLabel="All users" hidden="!@admin" disabled="!@admin"></et2-select-account>
-		<et2-select-app  label="Applications" id="token_apps" multiple="true" placeholder="All applications of the user" helpText="Select the applications you want the token to be limited to, or leave the default of all applications."></et2-select-app>
+		<et2-description  span="all" value="Instead of an EGroupware app-password, create a Stalwart-native app-password for direct IMAP/POP3/SMTP/JMAP access, bypassing EGroupware entirely. Only offered when creating a new token." hidden="!@stalwart_available"></et2-description>
+		<et2-checkbox  label="Stalwart direct access (IMAP/POP3/SMTP/JMAP)" id="token_stalwart" hidden="!@stalwart_available" onchange="var stalwart = !!widget.getValue(); var root = widget.getRoot(); var apps = root.getWidgetById('token_apps'); if (apps) apps.set_disabled(stalwart); var newToken = root.getWidgetById('new_token'); if (newToken) newToken.set_disabled(stalwart); return true;"></et2-checkbox>
+		<et2-select-app  label="Applications" id="token_apps" multiple="true" placeholder="All EGroupware Apps, no direct Stalwart access" helpText="Select the applications you want the token to be limited to, or leave the default of all applications."></et2-select-app>
 		<et2-date  label="Expiration" id="token_valid_until" dataFormat="object"></et2-date>
 		<et2-ai  span="all"><et2-textarea  label="Remark" class="et2-label-fixed" id="token_remark" rows="5"></et2-textarea></et2-ai>
 		<et2-hbox  class="dialogMeta" hidden="!@token_id">

@@ -1097,6 +1097,139 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Explicit allow-list for createAppPassword()'s `{"@type":"Replace",...}` permissions,
+	 * scoped to exactly what "Stalwart direct access (IMAP/POP3/SMTP/JMAP)" promises - Stalwart's
+	 * own `Replace` mode "keeps only the listed permissions that the account ALSO holds" (its
+	 * docs' own wording) and can NEVER extend an account's permissions, only narrow them - so this
+	 * list being an ALLOW-list (not a deny-list of admin permissions to subtract) is the fail-safe
+	 * choice: a name missing from here just makes the credential slightly more restrictive
+	 * (a mail feature might not work), never less secure, whereas a deny-list missing even one
+	 * `sys*`/admin name would leak it straight through. No `sys*`, `impersonate`, `scimAccess`,
+	 * `unlimitedRequests`/`unlimitedUploads`, `live*`/`action*`, or any Calendar/CardDAV/WebDAV/
+	 * ManageSieve-protocol permission is EVER in this list, by construction - that's what actually
+	 * removes (tenant-)admin rights from the credential, per ralf's explicit request. POP3 IS
+	 * included (ralf, 2026-11-26: "we must not exclude POP3, as customers sometimes still use it").
+	 *
+	 * Names reconstructed from Stalwart's own docs (stalw.art/docs/ref/permissions/,
+	 * .../auth/authentication/app-password/) 2026-11-26 - the IMAP/ImapMetadata/Pop3 names are
+	 * cross-confirmed verbatim across two independent fetches; the Jmap* group operation names
+	 * follow the documented Get/Changes/Query/QueryChanges/Create/Update/Destroy pattern matching
+	 * each JMAP method 1:1 (eg. Mailbox/get -> jmapMailboxGet) and are internally consistent, but
+	 * were not confirmed character-for-character against the live reference page - if a real
+	 * Stalwart server rejects/drops one, it only needs correcting here, nothing else depends on
+	 * the exact list. JmapSieveScript is included because EGroupware's OWN Sieve\Jmap already
+	 * requires it (urn:ietf:params:jmap:sieve, see api/src/Mail/Sieve/Jmap.php) for vacation
+	 * notice/filter management - genuinely part of this account's own "JMAP" mail surface.
+	 * Deliberately EXCLUDED despite being mail-adjacent: Sieve (the raw ManageSieve TCP protocol,
+	 * as opposed to JMAP's own sieve-script methods above - not promised by the feature's own
+	 * label), JmapPrincipal/JmapShareNotification (can enumerate/reveal other accounts).
+	 */
+	const APP_PASSWORD_PERMISSIONS = [
+		'authenticate', 'authenticateWithAlias', 'emailSend', 'emailReceive',
+		// Imap + ImapMetadata (31 names)
+		'imapAuthenticate', 'imapAclGet', 'imapAclSet', 'imapMyRights', 'imapListRights',
+		'imapAppend', 'imapCapability', 'imapId', 'imapCopy', 'imapMove', 'imapCreate',
+		'imapDelete', 'imapEnable', 'imapExpunge', 'imapFetch', 'imapIdle', 'imapList',
+		'imapLsub', 'imapNamespace', 'imapRename', 'imapSearch', 'imapSort', 'imapSelect',
+		'imapExamine', 'imapStatus', 'imapStore', 'imapSubscribe', 'imapThread',
+		'imapMetadataGet', 'imapMetadataSet', 'imapMetadataPrivate',
+		// Pop3 (6 names)
+		'pop3Authenticate', 'pop3List', 'pop3Uidl', 'pop3Stat', 'pop3Retr', 'pop3Dele',
+		// Jmap* mail-relevant groups
+		'jmapCoreEcho',
+		'jmapMailboxGet', 'jmapMailboxChanges', 'jmapMailboxQuery', 'jmapMailboxQueryChanges',
+		'jmapMailboxCreate', 'jmapMailboxUpdate', 'jmapMailboxDestroy',
+		'jmapEmailGet', 'jmapEmailChanges', 'jmapEmailQuery', 'jmapEmailQueryChanges',
+		'jmapEmailCreate', 'jmapEmailUpdate', 'jmapEmailDestroy', 'jmapEmailCopy',
+		'jmapEmailImport', 'jmapEmailParse',
+		'jmapEmailSubmissionGet', 'jmapEmailSubmissionChanges', 'jmapEmailSubmissionQuery',
+		'jmapEmailSubmissionQueryChanges', 'jmapEmailSubmissionCreate', 'jmapEmailSubmissionUpdate',
+		'jmapEmailSubmissionDestroy',
+		'jmapThreadGet', 'jmapThreadChanges',
+		'jmapBlobGet', 'jmapBlobCopy', 'jmapBlobLookup', 'jmapBlobUpload',
+		'jmapIdentityGet', 'jmapIdentityChanges', 'jmapIdentityCreate', 'jmapIdentityUpdate',
+		'jmapIdentityDestroy',
+		'jmapSearchSnippetGet',
+		'jmapPushSubscriptionGet', 'jmapPushSubscriptionCreate', 'jmapPushSubscriptionUpdate',
+		'jmapPushSubscriptionDestroy',
+		'jmapQuotaGet', 'jmapQuotaChanges', 'jmapQuotaQuery', 'jmapQuotaQueryChanges',
+		'jmapVacationResponseGet', 'jmapVacationResponseCreate', 'jmapVacationResponseUpdate',
+		'jmapVacationResponseDestroy',
+		'jmapSieveScriptGet', 'jmapSieveScriptQuery', 'jmapSieveScriptValidate',
+		'jmapSieveScriptCreate', 'jmapSieveScriptUpdate', 'jmapSieveScriptDestroy',
+	];
+
+	/**
+	 * Create a Stalwart-native "App Password" for direct IMAP/POP3/SMTP/JMAP access, bypassing
+	 * EGroupware entirely - the Stalwart-app-password counterpart of Api\Auth\Token's own
+	 * EGroupware-scoped app-passwords (see Admin/Preferences > Application passwords). Uses
+	 * Stalwart's own `AppPassword` JMAP object (`urn:stalwart:jmap`'s `x:AppPassword/set`), NOT
+	 * `ApiKey` - an ApiKey only authenticates against Stalwart's management/JMAP API, never the
+	 * mail protocols this feature is for.
+	 *
+	 * Permissions use Stalwart's `Replace` mode with APP_PASSWORD_PERMISSIONS (see its own
+	 * docblock for why this is an allow-list, not a deny-list) - this is what actually keeps any
+	 * (tenant-)admin/management capability the underlying account might ALSO hold from ever
+	 * reaching this credential, regardless of what $email's own account can otherwise do.
+	 *
+	 * @param string $email target EGroupware user's own mail identity on this shared account
+	 * @param string $description shown back to the user in their own app-password list
+	 * @param ?\DateTimeInterface $until optional expiry - passed through as Stalwart's own
+	 *  expiresAt, so Stalwart independently enforces it regardless of EGroupware's own bookkeeping
+	 * @return array {id: string, secret: string, username: string} secret is returned ONLY here,
+	 *  by this one call - Stalwart never exposes it again afterwards
+	 * @throws Api\Exception\NotFound if $email has no Stalwart account
+	 * @throws Api\Exception if Stalwart refused to create the app-password
+	 */
+	public function createAppPassword(string $email, string $description, ?\DateTimeInterface $until=null) : array
+	{
+		if (!($principalId = $this->jmapPrincipalId($email)))
+		{
+			throw new Api\Exception\NotFound("No Stalwart account for $email");
+		}
+		$create = [
+			'description' => $description,
+			'permissions' => [
+				'@type' => 'Replace',
+				'permissions' => array_fill_keys(self::APP_PASSWORD_PERMISSIONS, true),
+			],
+		];
+		if ($until)
+		{
+			$create['expiresAt'] = $until->format('Y-m-d\TH:i:s\Z');
+		}
+		$response = $this->jmapClient()->jmapCall([
+			['x:AppPassword/set', ['accountId' => $principalId, 'create' => ['p1' => $create]], 'c'],
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+		$created = $response['methodResponses'][0][1]['created']['p1'] ?? null;
+		if (!$created)
+		{
+			throw new Api\Exception($response['methodResponses'][0][1]['notCreated']['p1']['description'] ??
+				'Stalwart did not create the app-password');
+		}
+		return ['id' => $created['id'], 'secret' => $created['secret'], 'username' => $email];
+	}
+
+	/**
+	 * Revoke (destroy) a Stalwart app-password created by createAppPassword() - permanent, cannot
+	 * be undone (Stalwart has no "reactivate a destroyed AppPassword" operation).
+	 *
+	 * @param string $email target EGroupware user's own mail identity on this shared account
+	 * @param string $appPasswordId the id createAppPassword() returned
+	 * @throws Api\Exception\NotFound if $email has no Stalwart account
+	 */
+	public function revokeAppPassword(string $email, string $appPasswordId) : void
+	{
+		if (!($principalId = $this->jmapPrincipalId($email)))
+		{
+			throw new Api\Exception\NotFound("No Stalwart account for $email");
+		}
+		$this->jmapClient()->jmapCall([
+			['x:AppPassword/set', ['accountId' => $principalId, 'destroy' => [$appPasswordId]], 'd'],
+		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
+	}
+
+	/**
 	 * Full read/write/create/delete/submit access for a shared group-mailbox's own members -
 	 * deliberately NOT mayShare, so a member can never themselves grant others access to the
 	 * group's shared mailbox (that stays an admin-only action, via this group's own membership).

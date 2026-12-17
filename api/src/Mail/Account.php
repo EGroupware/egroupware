@@ -2392,6 +2392,27 @@ class Account implements \ArrayAccess
 	}
 
 	/**
+	 * Id of the mail account valid for everyone (account_id=0), IF its IMAP backend is genuinely
+	 * Stalwart (or a subclass, eg. the hosting's managementserver_stalwart) - used to gate the
+	 * Stalwart app-password feature (Admin/Preferences > Application passwords) to installations
+	 * actually running on Stalwart, mirroring the same is_a()-against-acc_imap_type idiom already
+	 * duplicated in mail_hooks::csp_connect_src() and admin_mail::folder()/save().
+	 *
+	 * @return int|null null if there is no Stalwart-backed account valid for everyone
+	 */
+	public static function globalStalwartAccountId() : ?int
+	{
+		foreach (self::search(0, 'params') as $acc_id => $params)
+		{
+			if (is_a($params['acc_imap_type'] ?? '', Imap\Stalwart::class, true))
+			{
+				return (int)$acc_id;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Magic method to convert account to a string: identity_name
 	 *
 	 * @return string
