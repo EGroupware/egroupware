@@ -70,6 +70,7 @@ class StalwartGroupListOnlyTest extends TestCase
 			public function ensureForTest() { $this->ensureGroupMailingList(7, 'team'); }
 			public function domainId(string $domain) : ?string { return 'd1'; }
 			public function getMailingListByRecipient(string $recipient, bool $return_just_email=false, bool $return_groups_too=false) : array { return $this->existingLists; }
+			public function getMailingListByEmail(string $email) : ?array { return array_values(array_filter($this->existingLists, fn($l) => $l['emailAddress'] === $email))[0] ?? null; }
 			public function jmapClient(bool $adminConnection=true)
 			{
 				$self = $this;
@@ -248,7 +249,7 @@ class StalwartGroupListOnlyTest extends TestCase
 	}
 
 	/**
-	 * Updates sent by the real mailingList() for an existing list (getMailingListByRecipient() stubbed), only x:MailingList/set calls
+	 * Updates sent by the real mailingList() for an existing list (getMailingListByEmail() stubbed), only x:MailingList/set calls
 	 */
 	private function listUpdates(Stalwart $stalwart) : array
 	{

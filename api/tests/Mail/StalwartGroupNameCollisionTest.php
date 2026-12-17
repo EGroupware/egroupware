@@ -54,6 +54,7 @@ class StalwartGroupNameCollisionTest extends TestCase
 			}
 			public function domainId(string $domain) : ?string { return 'd1'; }
 			public function getMailingListByRecipient(string $recipient, bool $return_just_email=false, bool $return_groups_too=false) : array { return []; }
+			public function getMailingListByEmail(string $email) : ?array { return null; }
 			public function apply(string $mode, ?string $email, string $old)
 			{
 				$this->applyGroupSyncMode(-5, 'Max Mustermann', $email, $mode, $old);
