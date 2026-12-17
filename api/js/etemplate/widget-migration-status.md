@@ -61,7 +61,7 @@ verified against bare tag names.
 | Widget type(s) | File(s) | Webcomponent exists? | State | Notes / evidence |
 |---|---|---|---|---|
 | `audio` | *(deleted, no `.d.ts`)* | Yes (`et2-audio`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Audio` (`Et2Audio/Et2Audio.ts`), a wrapper around a native `<audio>` with `play()`/`pause()`/`seek()`/`currentTime()`. The legacy `controls` option became `noControls` (no template used it). Live-checked via `audio_player.xet` as Expose opens it, and stylite's `voicemail.xet` in a dialog set up as stylite's `app.ts` does (with a local mp3). |
-| `barcode` | `et2_widget_barcode.ts` | No | 2-not-migrated | Full legacy impl, no `et2-barcode` tag. |
+| `barcode` | *(deleted, no `.d.ts`)* | Yes (`et2-barcode`) | 1a-generated | Was: legacy impl around the vendored `jquery-barcode.js` plugin, which nothing had loaded since the TypeScript conversion, so it drew nothing. Replaced 2026-12-17 by `Et2Barcode` (`Et2Barcode/Et2Barcode.ts`): the plugin's encoders ported to TypeScript (`Et2Barcode/barcodeEncoders.ts`, output compared with the plugin's on random values of every type) and drawn as SVG; the plugin was deleted. Keeps `code_type` (`codeType`), `bgColor`, `barColor`, `barWidth`, `barHeight`; `format` is accepted and ignored (always SVG); new `moduleSize`, `rectangular`, `noText`, and QR codes (`codeType="qr"`, never supported by the plugin) through Shoelace's `sl-qr-code`, with `size` and `errorCorrection`. Three differences from the plugin: MSI bars now carry the check digit the text shows, Code 128 also packs a trailing run of 4-5 digits, and a Data Matrix needing the 144x144 size (more than 1304 codewords) shows nothing instead of a broken symbol. The legacy `codebar` constant works as an alias of `codabar`. Bare `<barcode>` is preprocessor-rewritten via `ADD_ET2_PREFIX_LEGACY_REGEXP`; no template in any repo uses it. |
 | `countdown` | *(deleted, no `.d.ts`)* | Yes (`et2-countdown`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) with `onFinish`, `alarm`, `onAlarm`, `precision`, `format` and a new `stop()`; `hideEmpties` became `showEmpties`. Server side `Countdown.php` stays, now also registered as `et2-countdown`. `smallpart/js/app.ts` moved from the legacy internals to `alarm`/`onAlarm`/`stop()`. Live-checked in status's video-conference room, and on smallpart's student page by setting short values on its two countdowns: the test timer's alarms fired and its end reached `student_testFinished()`, the not-yet-available countdown submitted the page. |
 | `entry`, `contact-value`, `contact-account`, `contact-template`, `infolog-value`, `tracker-value`, `records-value` | `et2_widget_entry.ts` | No | 2-not-migrated | Full legacy impl; none of these types have webcomponent equivalents. |
 | `grid` | `et2_widget_grid.ts` | No | 2-not-migrated | Full legacy layout-grid impl (~1264 lines); `et2-datagrid` is unrelated (nextmatch row rendering, not the `<grid>` layout widget). |
@@ -138,8 +138,8 @@ checked from the repo.
 | `details` | `et2_details` class in `et2_widget_box.ts` | `api/etemplate.php` rewrites every `<details>` to `<et2-details>`, and nothing created it programmatically. The `.et2_details` CSS rules were left alone. |
 | `ajax_select`, `ajax_select_ro` | `et2_widget_ajaxSelect.ts`, server `AjaxSelect.php` (7699202ec9; records dadec99) | No template or code created it. The only route in was the "Search" custom-field type, which had no source for its options and hadn't been offered by the generic custom-field admin since 23.1.20240905; Records' "Search" field type was removed along with it. |
 
-**Unused in the repo but deliberately kept** (decided 2026-12-10): `barcode` (paid-for feature),
-and `entry`/`contact-*`/`*-value` (used by customer template customisations).
+**Unused in the repo but deliberately kept** (decided 2026-12-10): `barcode` (paid-for feature; converted
+to `et2-barcode` 2026-12-17), and `entry`/`contact-*`/`*-value` (used by customer template customisations).
 
 ---
 
@@ -240,10 +240,10 @@ depend on them (i.e. everything marked 1b/1c/2 above) are gone:
 | State | Count (rows) |
 |---|---|
 | 1a — shim | 1 |
-| 1a — generated | 38 |
+| 1a — generated | 39 |
 | 1b — kept for a dependent | 0 |
 | 1c — orphaned legacy | 2 |
-| 2 — not yet migrated | 22 |
+| 2 — not yet migrated | 21 |
 | n/a — infrastructure | 5 |
 
 Rows count distinct widget-type groupings, not files (a few files register several types with
@@ -254,7 +254,8 @@ different states, e.g. `et2_widget_html.ts`, `et2_widget_number.ts`, `et2_widget
 projectmanager app-specific set and all smallpart widgets except the comment) still have **no**
 webcomponent at all. The 1c group is down to
 `box`/`old-box` (kept alive by `old-box`'s auto-repeat, see below) and smallpart's `smallpart-comment`.
-Unused-but-kept by decision: `barcode` and the `entry`/`*-value` family (see "Removed as unused").
+Unused-but-kept by decision: the `entry`/`*-value` family (see "Removed as unused"); `barcode`, the
+other one, is converted.
 
 ---
 
@@ -297,6 +298,7 @@ importers (`etemplate2.ts` directly imports `Et2Toolbar`; `home/js/Et2Portlet*.t
 | `et2_extension_itempicker_actions.ts` | (helper, no widget) | nothing - removed with `itempicker` |
 | `et2_extension_nextmatch_controller.ts`, `et2_extension_nextmatch_rowProvider.ts`, `et2_dataview*.ts` | (legacy nextmatch internals) | `Et2Datagrid`/`Et2RowProvider`/`Et2NextmatchDataProvider` |
 | `et2_widget_audio.ts` | `audio` | `Et2Audio` (`Et2Audio/Et2Audio.ts`) |
+| `et2_widget_barcode.ts` | `barcode` | `Et2Barcode` (`Et2Barcode/Et2Barcode.ts`) |
 | `calendar/js/et2_widget_view.ts`, `et2_widget_timegrid.ts`, `et2_widget_daycol.ts`, `et2_widget_event.ts`, `et2_widget_planner.ts`, `et2_widget_planner_row.ts` | `calendar-timegrid`, `calendar-daycol`, `calendar-event`, `calendar-planner`, `calendar-planner_row` (and their base class `et2_calendar_view`) | Lit components of the same tags, plus `calendar-stack`; the views (`calendar-stack`, `calendar-timegrid`, `calendar-planner`) share the base `CalendarView` (`calendar/js/CalendarView/`); see `calendar/js/README.md` |
 | `et2_widget_countdown.ts` | `countdown` | `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) |
 | `et2_widget_hbox.ts` | `hbox`, `old-hbox` | `Et2HBox` (`Layout/Et2Box/Et2Box.ts`) |
