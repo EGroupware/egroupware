@@ -191,17 +191,15 @@ converting these three templates' repeat groups to use `<grid>` (or equivalent) 
 
 Apps do define their own webcomponents next to their legacy widgets (as of 2026-12-11: 12 in
 `smallpart/js`, 5 `et2-portlet-*` in `home/js`, 3 in `calendar/js`, 1 in `projectmanager/js`;
-none in `kanban`), and two of them replace a legacy type below: `et2-smallpart-comment` and
-`projectmanager-gantt`.
+none in `kanban`; the calendar's view components since then), and some of them replace a legacy
+type below: `et2-smallpart-comment`, `projectmanager-gantt` and the calendar's views.
 For the rest, neither an app webcomponent nor a shared `Et2*` one has absorbed the type.
 
 | Widget type(s) | File(s) | Webcomponent exists? | State | Notes / evidence |
 |---|---|---|---|---|
-| `calendar-daycol` | `calendar/js/et2_widget_daycol.ts` | No | 2-not-migrated | No matching tag. |
-| `calendar-event` | `calendar/js/et2_widget_event.ts` | No | 2-not-migrated | No matching tag. |
-| `calendar-planner` | `calendar/js/et2_widget_planner.ts` | No | 2-not-migrated | No matching tag. |
-| `calendar-planner_row` | `calendar/js/et2_widget_planner_row.ts` | No | 2-not-migrated | No matching tag. |
-| `calendar-timegrid` | `calendar/js/et2_widget_timegrid.ts` | No | 2-not-migrated | No matching tag. |
+| `calendar-daycol`, `calendar-timegrid` | *(deleted)* | Yes (`calendar-daycol`, `calendar-timegrid`, `calendar/js/CalendarDayColumn/`, `calendar/js/CalendarTimegrid/`) | 1a-generated | Lit components of the same tags. No template uses them: `view.xet` uses `calendar-stack` (`calendar/js/CalendarStack/`), which makes one time grid per row, each with its day columns. |
+| `calendar-event` | *(deleted)* | Yes (`calendar-event`, `calendar/js/CalendarEvent/CalendarEvent.ts`) | 1a-generated | Lit component of the same tag, created by the views. |
+| `calendar-planner`, `calendar-planner_row` | *(deleted)* | Yes (`calendar/js/CalendarPlanner/CalendarPlanner.ts`, `calendar/js/CalendarPlannerRow/CalendarPlannerRow.ts`) | 1a-generated | Lit components of the same tags; `planner.xet` uses `calendar-planner`, which makes its rows. |
 | `kanban-board` | `kanban/js/et2_widget_kanban_board.ts` | No | 2-not-migrated | No matching tag. |
 | `kanban-card` | `kanban/js/et2_widget_kanban_card.ts` | No | 2-not-migrated | No matching tag. |
 | `gantt`, `projectmanager-gantt` | *(deleted, no `.d.ts`)* | Yes (`projectmanager-gantt`, `projectmanager/js/Et2Gantt/Et2Gantt.ts`) | 1a-generated | Was: legacy impl wrapping `dhtmlx-gantt` 6.3.7 with jQuery. Replaced 2026-12-11 by `Et2Gantt` (projectmanager 38a9a1e, stylite ade4660); the chart still renders in light DOM through the library's global `gantt` object. `gantt.xet` is the only template and uses the new tag; bare `gantt` is gone. |
@@ -211,7 +209,6 @@ For the rest, neither an app webcomponent nor a shared `Et2*` one has absorbed t
 | `smallpart-videobar` | `smallpart/js/et2_widget_videobar.ts` | No | 2-not-migrated | No matching tag (`multi-video` custom element is an unrelated video-conferencing element, not a widget-type replacement). |
 | `smallpart-videooverlay` | `smallpart/js/et2_widget_videooverlay.ts` | No | 2-not-migrated | No matching tag. |
 | `smallpart-videooverlay-slider-controller` | `smallpart/js/et2_widget_videooverlay_slider_controller.ts` | No | 2-not-migrated | No matching tag. |
-| `—` (no `et2_register_widget` call) | `calendar/js/et2_widget_view.ts` | n/a | n/a-infrastructure | `et2_calendar_view extends et2_valueWidget`: shared base (owner/start_date/end_date, loader div, date helper) for the 5 calendar widgets above. Still actively extended by all of them plus `calendar/js/app.ts`. |
 | `—` (no `et2_register_widget` call) | `smallpart/js/et2_videooverlay_interface.ts` | n/a | n/a-infrastructure | Defines `OverlayElement`/`PlayerMode` types and the `et2_IOverlayElement` interface. Still imported by `et2_widget_videooverlay.ts`, `et2_widget_videooverlay_slider_controller.ts`, and all of `smallpart/js/overlay_plugins/*`. |
 
 `stylite/docker/{src,dist}/kanban/js/et2_widget_kanban_board.ts` and `et2_widget_kanban_card.ts`
@@ -300,6 +297,7 @@ importers (`etemplate2.ts` directly imports `Et2Toolbar`; `home/js/Et2Portlet*.t
 | `et2_extension_itempicker_actions.ts` | (helper, no widget) | nothing - removed with `itempicker` |
 | `et2_extension_nextmatch_controller.ts`, `et2_extension_nextmatch_rowProvider.ts`, `et2_dataview*.ts` | (legacy nextmatch internals) | `Et2Datagrid`/`Et2RowProvider`/`Et2NextmatchDataProvider` |
 | `et2_widget_audio.ts` | `audio` | `Et2Audio` (`Et2Audio/Et2Audio.ts`) |
+| `calendar/js/et2_widget_view.ts`, `et2_widget_timegrid.ts`, `et2_widget_daycol.ts`, `et2_widget_event.ts`, `et2_widget_planner.ts`, `et2_widget_planner_row.ts` | `calendar-timegrid`, `calendar-daycol`, `calendar-event`, `calendar-planner`, `calendar-planner_row` (and their base class `et2_calendar_view`) | Lit components of the same tags, plus `calendar-stack`; the views (`calendar-stack`, `calendar-timegrid`, `calendar-planner`) share the base `CalendarView` (`calendar/js/CalendarView/`); see `calendar/js/README.md` |
 | `et2_widget_countdown.ts` | `countdown` | `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) |
 | `et2_widget_hbox.ts` | `hbox`, `old-hbox` | `Et2HBox` (`Layout/Et2Box/Et2Box.ts`) |
 | `et2_widget_html.ts` | `html`, `htmlarea_ro` | `Et2Html` (`Et2Html/Et2Html.ts`, new webcomponent) |

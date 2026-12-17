@@ -3624,8 +3624,8 @@ class calendar_uiforms extends calendar_ui
 		{
 			$event['whole_day'] = true;
 			$event['non_blocking'] = true;
-			// Make duration whole days, less 1 second
-			$duration = round(($event_end_ts - $event_start_ts) / DAY_s) * DAY_s - 1;
+			// Make duration whole days (at least one), less 1 second
+			$duration = max(1, round(($event_end_ts - $event_start_ts) / DAY_s)) * DAY_s - 1;
 		}
 		else
 		{

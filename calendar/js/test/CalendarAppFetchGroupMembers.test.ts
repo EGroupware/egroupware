@@ -80,3 +80,92 @@ describe('CalendarApp._fetch_group_members()', () =>
 		assert.isFalse(request.called);
 	});
 });
+
+/**
+ * Contract: a pushed calendar event whose only link to a shown owner is a group taking part is
+ * shown, also when the members of that group are not among the owner options yet.
+ *
+ * Why it matters: the push carries the group, not its members.  Checked right away, the event
+ * belongs to none of the shown owners and the push is dropped, so a new invitation of the user's
+ * group does not show up until the view is loaded again.
+ *
+ * Setup: a bare Object.create(CalendarApp.prototype) showing owner 9, a stand-in owner widget
+ * without the group, a stubbed egw.request() answering the group with its members, and the event
+ * in the data cache as just stored, so the push only has to update the views (_update_events()).
+ *
+ * Pass criteria: the views are not updated before the members arrived and are afterwards; a group
+ * the shown owner is not in does not update them.
+ *
+ * Environment: no network.
+ */
+describe('CalendarApp push of an event a group takes part in', () =>
+{
+	let app : any;
+	let request : sinon.SinonStub;
+	let update : sinon.SinonStub;
+	let restoreCache : () => void;
+	let owner : any;
+	let CalendarAppClass : typeof CalendarApp;
+
+	before(async function()
+	{
+		this.timeout(10000);
+		CalendarAppClass = (await import(APP_SOURCE)).CalendarApp;
+	});
+
+	beforeEach(() =>
+	{
+		owner = {select_options: [{value: "9", label: "Me"}]};
+		request = sinon.stub();
+		update = sinon.stub();
+		const egw = (<any>window).egw;
+		const had = Object.prototype.hasOwnProperty.call(egw, "dataGetUIDdata");
+		const old = egw.dataGetUIDdata;
+		egw.dataGetUIDdata = () => ({timestamp: Date.now(), data: {}});
+		restoreCache = () => { had ? egw.dataGetUIDdata = old : delete egw.dataGetUIDdata; };
+		app = Object.create(CalendarAppClass.prototype);
+		Object.assign(app, {
+			appname: 'calendar',
+			egw: {request},
+			state: {owner: ['9'], status_filter: 'default', first: '2026-12-14T00:00:00Z', last: '2026-12-20T23:59:59Z'},
+			_grants: {},
+			_group_query_cache: {},
+			_update_events: update,
+			sidebox_et2: {getWidgetById: (id) => id === 'owner' ? owner : null}
+		});
+	});
+
+	afterEach(() => restoreCache());
+
+	const push = (group : string) => ({
+		app: 'calendar', id: 77, type: 'add',
+		acl: {id: 77, owner: 6, participants: {[group]: 'U', '6': 'A'}, start: 1797325200, end: 1797328800}
+	});
+
+	it('waits for the members of the group, then shows the event', async() =>
+	{
+		let answer : (data : any) => void;
+		request.returns(new Promise(resolve => answer = resolve));
+
+		app.push_calendar(push("-1171"));
+		await new Promise(resolve => setTimeout(resolve, 0));
+		assert.isTrue(request.calledOnceWithExactly("calendar.calendar_owner_etemplate_widget.ajax_owner", [[-1171]]));
+		assert.isFalse(update.called, "shown before the members were known");
+
+		answer({"-1171": {value: "-1171", label: "Group AG", resources: ["9", "6"]}});
+		await new Promise(resolve => setTimeout(resolve, 0));
+		assert.isTrue(update.calledOnce);
+		assert.deepEqual(update.firstCall.args[1], ['calendar::77']);
+	});
+
+	it('does not show the event of a group the shown owner is not in', async() =>
+	{
+		request.resolves({"-1172": {value: "-1172", label: "Others", resources: ["6", "7"]}});
+
+		app.push_calendar(push("-1172"));
+		await new Promise(resolve => setTimeout(resolve, 0));
+		await new Promise(resolve => setTimeout(resolve, 0));
+		assert.isTrue(request.calledOnce);
+		assert.isFalse(update.called);
+	});
+});

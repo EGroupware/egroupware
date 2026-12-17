@@ -991,6 +991,9 @@ class calendar_uilist extends calendar_ui
 	 */
 	public function get_actions()
 	{
+		// actions which need a calendar event: not for events the user may not view, nor for the
+		// entries of other applications shown in the calendar, whose id is no calendar event's
+		$calendar_event_only = ['rowNoView', 'rowIntegration'];
 		$actions = array(
 			'add' => array(
 				'caption' => 'Add',
@@ -1010,7 +1013,7 @@ class calendar_uilist extends calendar_ui
 			'copy' => array(
 				'caption' => 'Copy',
 				'group' => $group,
-				'disableClass' => 'rowNoView',
+				'disableClass' => $calendar_event_only,
 				'url' => 'menuaction=calendar.calendar_uiforms.edit&cal_id=$id&action=copy',
 				'popup' => Link::get_registry('calendar', 'view_popup'),
 				'allowOnMultiple' => false,
@@ -1018,7 +1021,7 @@ class calendar_uilist extends calendar_ui
 			'print' => array(
 				'caption' => 'Print',
 				'group' => $group,
-				'disableClass' => 'rowNoView',
+				'disableClass' => $calendar_event_only,
 				'url' => 'menuaction=calendar.calendar_uiforms.edit&cal_id=$id&print=1',
 				'popup' => Link::get_registry('calendar', 'view_popup'),
 				'allowOnMultiple' => false,
@@ -1043,6 +1046,7 @@ class calendar_uilist extends calendar_ui
 			'prefix' => 'status-',
 			'children' => $status,
 			'group' => ++$group,
+			'disableClass' => 'rowIntegration',
 			'onExecute' => 'javaScript:app.calendar.ajax_action',
 			// calendar's list endpoint is on calendar_uilist, not the "<app>.<app>_ui.ajax_action"
 			// EgwApp.ajax_action() falls back to - without this the request 400s
@@ -1139,7 +1143,7 @@ class calendar_uilist extends calendar_ui
 			'popup' => Link::get_registry('calendar', 'view_popup'),
 			'allowOnMultiple' => false,
 			'group' => $group,
-			'disableClass' => 'rowNoView',
+			'disableClass' => $calendar_event_only,
 		);
 		if ($GLOBALS['egw_info']['user']['apps']['timesheet'])
 		{
@@ -1192,13 +1196,17 @@ class calendar_uilist extends calendar_ui
 			'caption' => 'Export iCal',
 			'group' => ++$group,
 			'hint' => 'Download this event as iCal',
-			'disableClass' => 'rowNoView',
+			'disableClass' => $calendar_event_only,
 			'postSubmit' => true,	// download needs post submit (not Ajax) to work
 		);
 		$actions['documents'] = calendar_merge::document_action(
 			$this->bo->cal_prefs['document_dir'], ++$group, 'Insert in document', 'document_',
 			$this->bo->cal_prefs['default_document'],Api\Storage\Merge::getExportLimit('calendar')
 		);
+		if (is_array($actions['documents']))
+		{
+			$actions['documents']['disableClass'] = 'rowIntegration';
+		}
 		++$group;
 		$actions['delete'] = array(
 			'caption' => 'Delete',

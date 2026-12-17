@@ -583,19 +583,17 @@ if (($attrs = getByName($grammar, 'attlist.template')))
 removeByName($widgets_choice, 'template');
 $widgets_choice->addChild('ref')->addAttribute('name', 'et2-template');
 
-// app-specific widgets with no generic webcomponent (calendar/kanban/projectmanager/smallpart -
-// see widget-migration-status.md's "App-specific widgets" section, all "2-not-migrated"), plus a
-// few other real legacy leaf tags that never got a components.json entry at all. None of these
-// have their own children (real usage is always a leaf tag), so unlike missing_legacy_attributes
-// this is keyed by widget name -> its full real attribute list, all generic optional strings -
-// exact types don't matter much for widgets this narrowly-used and unlikely to gain a real
-// webcomponent soon.
+// app-specific widgets that have no components.json entry (calendar/kanban/projectmanager/smallpart -
+// see widget-migration-status.md's "App-specific widgets" section; app webcomponents such as the
+// calendar's views are not in the documentation build), plus a few other real legacy leaf tags that
+// never got a components.json entry at all. None of these have their own children in templates
+// (real usage is always a leaf tag), so unlike missing_legacy_attributes this is keyed by widget
+// name -> the attributes templates use, all generic optional strings - exact types don't matter
+// much for widgets this narrowly-used.
 $app_specific_widgets = [
 	'calendar-date' => ['id', 'aria-labelledby'],
-	'calendar-planner' => ['id', 'onchange', 'onevent_change'],
-	'calendar-timegrid' => ['id', 'onchange', 'onevent_change'],
-	'calendar-daycol' => ['id'],
-	'calendar-planner_row' => ['id'],
+	'calendar-planner' => ['id', 'onchange'],
+	'calendar-stack' => ['id', 'onchange'],
 	// full/grow are listed by hand here: this is the only et2-* prefixed entry in this array that
 	// takes span, and being et2-* it is skipped by both the '*' overwrite (it has no
 	// components.json entry) and the legacy global-attrs pass below

@@ -19,11 +19,11 @@ find/replace.
 
 | App | Repo | Files | What |
 |---|---|---|---|
-| **api** | main | 19 | Legacy widgets `et2_core_{baseWidget,common,DOMWidget,editableWidget,inputWidget,valueWidget,widget}.ts` (7) and `et2_widget_{barcode,box,description,entry,grid,radiobox,video}.ts` (7), replaced by web components, not converted. Also `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid calls it, so it goes with that), `egw_global.js`'s re-export of `window.jQuery`, and `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML; it goes when jQuery does). |
-| **calendar** | main | 6 | Legacy widgets `et2_widget_{view,planner,planner_row,daycol,timegrid,event}.ts`, to be replaced by web components. |
+| **api** | main | 19 | Legacy widgets `et2_core_{baseWidget,common,DOMWidget,editableWidget,inputWidget,valueWidget,widget}.ts` (7) and `et2_widget_{barcode,box,description,entry,grid,radiobox,video}.ts` (7), replaced by web components, not converted. Also `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid called it; since the calendar views are web components nothing but its own test does), `egw_global.js`'s re-export of `window.jQuery`, and `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML; it goes when jQuery does). |
+| **calendar** | main | 0 | Done: the legacy widgets `et2_widget_{view,planner,planner_row,daycol,timegrid,event}.ts` were replaced by web components (`calendar/js/README.md`) and deleted; `calendar/js` has no jQuery left. |
 | **smallpart** | separate | 12 | Legacy widgets `et2_widget_{color_radiobox,comment,videobar,videooverlay,videooverlay_slider_controller}.ts` and the 7 question-type overlay plugins `overlay_plugins/et2_smallpart_question_*.ts`. |
 
-**Subtotal: 37 files.**
+**Subtotal: 31 files.**
 
 ## Tier 2 — Some usage, easy to replace
 

@@ -14,10 +14,6 @@ Egroupware
 
 <overlay>
     <et2-template  id="calendar.planner">
-		<calendar-planner id="planner"
-			onchange="app.calendar.update_state(Object.assign({}, ev.data, {view:'planner'}));"
-			onevent_change="app.calendar.event_change"
-		>
-		</calendar-planner>
+		<calendar-planner id="planner" onchange="app.calendar.view_change"></calendar-planner>
 	</et2-template>
 </overlay>

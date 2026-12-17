@@ -39,13 +39,11 @@ enabled.** Enabling it breaks jQuery's internal `innerHTML` writes and `offline.
 Enforcement requires a `TrustedHTML` object, not a plain string, at every DOM-XSS sink, including
 third-party code. Current first-party sinks (excluding tests, vendor, node_modules):
 
-#### `innerHTML =` / `+=` - 23 sites
+#### `innerHTML =` / `+=` - 21 sites
 
 **Static / developer-controlled markup** - rewrite to `textContent`/`createElement()`/Lit templates,
 or cover with a passthrough policy:
 
-- `calendar/js/et2_widget_planner.ts:1861`, `calendar/js/et2_widget_timegrid.ts:462,466` - drag-n-drop
-  time counters
 - `aiassistant/js/app.ts:356,821,844` - typing dots, AI button, menu items
 - `mail/js/app.ts:10326` - attachments block title
 
@@ -60,6 +58,8 @@ sanitizing (DOMPurify is bundled, see `notifications/js/app.ts` `sanitizeMessage
 - `api/js/etemplate/Layout/Et2AppBox/Et2AppBox.ts:254`, `kdots/js/EgwFrameworkApp.ts:426` - loaded
   app/template HTML
 - `mail/js/jmap.ts:6497` - email HTML parsed into an inert `<template>` to strip external content
+- `calendar/js/CalendarEvent/eventTooltip.ts:92` - server HTML parsed into an inert `<template>` for
+  its plain text
 - `mail/js/compose.ts:3118` - compose body rewritten after signature stripping
 
 **Already sanitized:** `notifications/js/app.ts:125` (DOMPurify; still a raw-string sink, needs a
@@ -72,12 +72,11 @@ sanitizing (DOMPurify is bundled, see `notifications/js/app.ts` `sanitizeMessage
   `collabora/js/app.ts:542`
 - `.outerHTML =`: none
 
-#### jQuery `.html()` - 7 call sites
+#### jQuery `.html()` - none left
 
-All in the calendar et2 widgets: `calendar/js/et2_widget_event.ts` (4), `et2_widget_daycol.ts`,
-`et2_widget_planner.ts`, `et2_widget_timegrid.ts`. Content is mostly static
-date/time labels, but the `innerHTML` write happens inside jQuery, so the string cannot be wrapped at
-the call site.
+All were in the calendar et2 widgets, which are gone. The web components that replace them render
+with Lit templates; server HTML (an event's icons sent as HTML, participant names) goes through
+Lit's `unsafeHTML()` in `calendar/js/CalendarEvent/eventTooltip.ts`, a sink to cover the same way.
 
 #### jQuery and `offline.min.js` - not fixable at our call sites
 
@@ -103,8 +102,7 @@ direction of removing jQuery rather than investing in it (see `jquery-removal-in
 
 jQuery is not a separate `<script>`: `api/js/jsapi/egw_modules.js` imports
 `api/js/jquery/jquery.noconflict.js` into the core bundle loaded on every page, because Tier 1 of
-`jquery-removal-inventory.md` (the et2 widget core, and the calendar et2 widgets -
-`et2_widget_view/planner/planner_row/daycol/timegrid/event.ts`) still depends on it synchronously.
+`jquery-removal-inventory.md` (the et2 widget core) still depends on it synchronously.
 That is why a `'default'` policy currently has to cover jQuery at all.
 
 Once Tier 1 is off jQuery, jQuery no longer needs to load on every page. Then:

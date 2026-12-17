@@ -119,7 +119,7 @@ class calendar_favorite_portlet extends home_favorite_portlet
 				$etemplate->set_dom_id($id);
 				$this->actions =& $etemplate->setElementAttribute('planner', 'actions');
 				// Don't notify the calendar app of date changes
-				$etemplate->setElementAttribute('planner','onchange',false);
+				$etemplate->setElementAttribute('planner','onchange','return false;');
 				$ui->planner_view = $this->favorite['state']['planner_view'];
 				$ui->planner(array(), $etemplate);
 				return;
@@ -140,7 +140,7 @@ class calendar_favorite_portlet extends home_favorite_portlet
 				$etemplate->set_dom_id($id);
 				$this->actions =& $etemplate->setElementAttribute('view', 'actions');
 				// Don't notify the calendar app of date changes
-				$etemplate->setElementAttribute('view[0]','onchange',false);
+				$etemplate->setElementAttribute('view','onchange','return false;');
 				$ui->week(array(), $etemplate);
 				return;
 			case 'day':

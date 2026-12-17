@@ -826,7 +826,13 @@ class calendar_ui
 	 * does not change them, and making sure we have everything the client needs
 	 * for proper display.
 	 *
-	 * @param type $event
+	 * Fields the client's views read have one type each: id, app_id, row_id, owner, class, title and
+	 * category are strings, participants an array (uid => status), whole_day, non_blocking, public and is_private booleans, priority and recur_type
+	 * integers (recur_type 0 for an event that does not repeat), start and end strings in the
+	 * user's time, date the start's day as Ymd.  The client's EventRecord type
+	 * (calendar/js/eventInfo.ts) describes them.
+	 *
+	 * @param array $event
 	 */
 	public function to_client(&$event)
 	{
@@ -880,6 +886,8 @@ class calendar_ui
 			}
 			$event['app'] = $app;
 			$event['app_id'] = $app_id;
+			// an entry of another application: actions that need a calendar event are disabled by this class
+			$event['class'] .= ' rowIntegration ';
 			// check if integration-app allows/supports delete
 			if (!calendar_bo::integration_deletable($app, $event))
 			{
@@ -935,6 +943,23 @@ class calendar_ui
 		$event['date'] = $event['start']->format('Ymd');
 		$event['start'] = $event['start']->format(DateTime::ET2);
 		$event['end'] = $event['end']->format(DateTime::ET2);
+
+		// One type per field, whatever the database or an integrated application gave: the client
+		// reads them as they are
+		$event['id'] = (string)$event['id'];
+		$event['app_id'] = (string)$event['app_id'];
+		$event['row_id'] = (string)$event['row_id'];
+		$event['owner'] = (string)($event['owner'] ?? '');
+		$event['class'] = (string)($event['class'] ?? '');
+		$event['title'] = (string)($event['title'] ?? '');
+		$event['category'] = (string)($event['category'] ?? '');
+		$event['participants'] = (array)($event['participants'] ?? []);
+		$event['whole_day'] = !empty($event['whole_day']);
+		$event['is_private'] = !empty($event['is_private']);
+		// Public unless said otherwise (an integrated application's entry may not say)
+		$event['public'] = !isset($event['public']) || (bool)$event['public'];
+		$event['priority'] = (int)($event['priority'] ?? 0);
+		$event['recur_type'] = (int)($event['recur_type'] ?? MCAL_RECUR_NONE);
 
 		// Change dates
 		foreach(calendar_egw_record::$types['date-time'] as $field)

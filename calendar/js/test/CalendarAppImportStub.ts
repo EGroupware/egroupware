@@ -8,35 +8,18 @@
  * - `framework`: without one, egw.js's bootstrap appends "cd=yes" to window.location.search to go
  *   get a framework, reloading the page out from under the test runner. setSidebox() gets called
  *   during that same bootstrap.
- * - `jQuery`: egw.js's bootstrap uses it (page-generation-time display, popup resize).
- *   A chainable no-op covers that, with a `fn` for any jQuery plugin that registers itself on import;
- *   app.ts's own jQuery uses are all inside methods, none of which run here.
  * - `egw.prefsOnly`: the switch egw_core.ts wants to see to build the REAL egw object around the
  *   test runner's own stub (which it keeps, merged in) instead of leaving the stub as-is - without
  *   it there is no egw.extend() for the api/ modules to register themselves on.
  * - `egw.registerJSONPlugin`: called at etemplate2.ts module scope.
- * - `egw.user`: calendar/js/et2_widget_view.ts reads egw.user('account_id') at module scope, for
- *   the owner attribute's default.
+ * - `egw.user`: the calendar views ask for the current user's account id as soon as they get an
+ *   owner, eg. when a test sets one.
  */
 const globals : any = window;
 
 globals.app = globals.app || {classes: {}};
 globals.app.classes = globals.app.classes || {};
 globals.framework = globals.framework || {setSidebox: () => {}};
-
-if(!globals.jQuery)
-{
-	const fn : any = {};
-	const chainable : any = new Proxy(function() { return chainable; }, {
-		get: (target, prop) =>
-		{
-			if(prop === 'length') return 0;
-			if(prop === 'fn') return fn;
-			return () => chainable;
-		}
-	});
-	globals.jQuery = globals.$ = chainable;
-}
 
 if(globals.egw)
 {

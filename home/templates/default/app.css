@@ -44,10 +44,6 @@
 .et2_portlet .et2_container {
 	height: 100%;
 }
-/* give not automatic sizing old calendar views a scrollbar, if necessary */
-div.calendar_favorite_portlet.et2_portlet.ui-widget-content > div:last-of-type {
-	overflow-y: auto;
-}
 
 /* Gridster */
 #portlets {

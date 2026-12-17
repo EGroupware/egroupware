@@ -181,9 +181,7 @@
       <ref name="et2-template"/>
       <ref name="calendar-date"/>
       <ref name="calendar-planner"/>
-      <ref name="calendar-timegrid"/>
-      <ref name="calendar-daycol"/>
-      <ref name="calendar-planner_row"/>
+      <ref name="calendar-stack"/>
       <ref name="et2-calendar-owner"/>
       <ref name="contact-fields"/>
       <ref name="infolog-fields"/>
@@ -33370,9 +33368,6 @@
       <attribute name="onchange"/>
     </optional>
     <optional>
-      <attribute name="onevent_change"/>
-    </optional>
-    <optional>
       <attribute name="width"/>
     </optional>
     <optional>
@@ -33394,85 +33389,18 @@
       <attribute name="grow"/>
     </optional>
   </define>
-  <define name="calendar-timegrid">
-    <element name="calendar-timegrid">
-      <ref name="attlist.calendar-timegrid"/>
+  <define name="calendar-stack">
+    <element name="calendar-stack">
+      <ref name="attlist.calendar-stack"/>
       <empty/>
     </element>
   </define>
-  <define name="attlist.calendar-timegrid" combine="interleave">
+  <define name="attlist.calendar-stack" combine="interleave">
     <optional>
       <attribute name="id"/>
     </optional>
     <optional>
       <attribute name="onchange"/>
-    </optional>
-    <optional>
-      <attribute name="onevent_change"/>
-    </optional>
-    <optional>
-      <attribute name="width"/>
-    </optional>
-    <optional>
-      <attribute name="height"/>
-    </optional>
-    <optional>
-      <attribute name="slot"/>
-    </optional>
-    <optional>
-      <attribute name="style"/>
-    </optional>
-    <optional>
-      <attribute name="span"/>
-    </optional>
-    <optional>
-      <attribute name="full"/>
-    </optional>
-    <optional>
-      <attribute name="grow"/>
-    </optional>
-  </define>
-  <define name="calendar-daycol">
-    <element name="calendar-daycol">
-      <ref name="attlist.calendar-daycol"/>
-      <empty/>
-    </element>
-  </define>
-  <define name="attlist.calendar-daycol" combine="interleave">
-    <optional>
-      <attribute name="id"/>
-    </optional>
-    <optional>
-      <attribute name="width"/>
-    </optional>
-    <optional>
-      <attribute name="height"/>
-    </optional>
-    <optional>
-      <attribute name="slot"/>
-    </optional>
-    <optional>
-      <attribute name="style"/>
-    </optional>
-    <optional>
-      <attribute name="span"/>
-    </optional>
-    <optional>
-      <attribute name="full"/>
-    </optional>
-    <optional>
-      <attribute name="grow"/>
-    </optional>
-  </define>
-  <define name="calendar-planner_row">
-    <element name="calendar-planner_row">
-      <ref name="attlist.calendar-planner_row"/>
-      <empty/>
-    </element>
-  </define>
-  <define name="attlist.calendar-planner_row" combine="interleave">
-    <optional>
-      <attribute name="id"/>
     </optional>
     <optional>
       <attribute name="width"/>

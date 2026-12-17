@@ -51,6 +51,7 @@ alarm management	calendar	de	Alarm Management
 alarms	calendar	de	Alarme
 all day	calendar	de	Ganztägig
 all events	calendar	de	Alle Termine
+all except my own	calendar	de	Alle außer meinen eigenen
 all exceptions are converted into single events.	calendar	de	Alle Ausnahmen wurden zu Einzelterminen konvertiert.
 all future	calendar	de	Alle zukünftigen
 all incl. rejected	calendar	de	Alle einschl. abgelehnte
@@ -421,6 +422,7 @@ no response	calendar	de	Keine Antwort
 no rights to export more than %1 entries!	calendar	de	Sie haben keine Rechte mehr als %1 Einträge zu exportieren!
 no, users will need to contact users with direct booking permission	calendar	de	Nein, Benutzer müssen sich mit Benutzern mit direkter Buchungsberechtigung in Verbindung setzen
 non blocking	calendar	de	Nicht blockierend
+non-blocking only	calendar	de	Nur nicht blockierende
 not	calendar	de	Nicht
 not rejected	calendar	de	Nicht abgelehnt
 nothing to update, version is already %1.	calendar	de	Nichts aktualisiert, Version ist bereits %1.
@@ -715,8 +717,10 @@ what should links to the calendar events display in other applications.	calendar
 when changing the month	calendar	de	Bei Monats- und Jahreswechsel.\nWenn Ja, wird der Haken zum Übernehmen entfernt.
 when selected, birthdays and/or holidays will be displayed as events in your calendar. please note that this option only changes the appereance inside of egroupware, but does not change the information being sent via ical or other calendar interfaces.	calendar	de	Wenn ausgewählt werden Geburts- und/oder Feiertage als Ereignisse in Ihrem Kalender angezeigt. Bitte beachten Sie, dass diese Option nur die Erscheinung innerhalb von EGroupware verändert, nicht aber die Informationen, die via iCal oder über andere Kalender-Schnittstellen gesendet werden.
 which view to show on home page	calendar	de	Welche Ansicht soll auf der Startseite angezeigt werden
+which whole day events the day, week and month views show as a line above the day, instead of as a block over the whole day. events you participate in count as your own.	calendar	de	Welche ganztägigen Termine die Tages-, Wochen- und Monatsansicht als Zeile über dem Tag anzeigen, statt als Block über den ganzen Tag. Termine, an denen Sie teilnehmen, zählen als Ihre eigenen.
 while selecting up to x users day- and weekview is not consolidated (5 is used when not set)	admin	de	Ab der hier eingestellten Anzahl von Benutzern wird die nach Benutzern aufgeteilte Tages- und Wochenansicht in einer Ansicht zusammengefasst. Standard = 5
 whole day	calendar	de	Ganztägig
+whole day events shown above the day	calendar	de	Ganztägige Termine über dem Tag anzeigen
 with credentials included	calendar	de	Mit Zugangsdaten im URL
 wk	calendar	de	KW
 work day ends on	calendar	de	Arbeitstag endet um

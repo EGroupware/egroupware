@@ -16,12 +16,17 @@ import {etemplate2} from "../../api/js/etemplate/etemplate2";
 import type {Et2Template} from "../../api/js/etemplate/Et2Template/Et2Template";
 import type {et2_date} from "../../api/js/etemplate/legacy-shims/et2_widget_date";
 import {day, day4, listview, month, planner, week, weekN} from "./View";
-import {et2_calendar_view} from "./et2_widget_view";
-import {et2_calendar_timegrid} from "./et2_widget_timegrid";
-import {et2_calendar_daycol} from "./et2_widget_daycol";
-import {et2_calendar_planner} from "./et2_widget_planner";
-import {et2_calendar_planner_row} from "./et2_widget_planner_row";
-import {et2_calendar_event} from "./et2_widget_event";
+import {CalendarStack} from "./CalendarStack/CalendarStack";
+import type {CalendarChangeDetail} from "./CalendarView/CalendarView";
+import type {CalendarStackRow} from "./CalendarStack/CalendarStack";
+import {CalendarEvent} from "./CalendarEvent/CalendarEvent";
+import {CategoryStylesheetController} from "./CalendarEvent/CategoryStylesheetController";
+import type {WholeDayOnTop} from "./layout/dayLanes";
+import {EventRecord} from "./eventInfo";
+import {consolidateFrom, daywiseCacheId, ownerCheck} from "./layout/dayLists";
+import {recurPrompt, seriesSplitPrompt} from "./eventPrompts";
+import {MONTH_NAMES, ymd} from "./layout/dates";
+import {CalendarPlanner} from "./CalendarPlanner/CalendarPlanner";
 import {Et2Dialog} from "../../api/js/etemplate/Et2Dialog/Et2Dialog";
 import {et2_valueWidget} from "../../api/js/etemplate/et2_core_valueWidget";
 import type {et2_button} from "../../api/js/etemplate/legacy-shims/et2_widget_button";
@@ -41,7 +46,6 @@ import {formatDate, formatTime, parseDate} from "../../api/js/etemplate/Et2Date/
 import type {Et2Date} from "../../api/js/etemplate/Et2Date/Et2Date";
 import {EGW_KEY_PAGE_DOWN, EGW_KEY_PAGE_UP} from "../../api/js/egw_action/egw_action_constants";
 import flatpickr from "flatpickr";
-import Sortable from 'sortablejs/modular/sortable.complete.esm.js';
 import {tapAndSwipe} from "../../api/js/tapandswipe";
 import {CalendarOwner} from "./CalendarOwner";
 import {et2_IInput} from "../../api/js/etemplate/et2_core_interfaces";
@@ -186,14 +190,24 @@ export class CalendarApp extends EgwApp
 
 	//
 	private _grants : any;
-	private _sortablejs : any;
+
+	/**
+	 * Values of the "whole_day_display" preference: which whole-day events the views show as one
+	 * line above the day instead of as a block over the whole day
+	 */
+	static readonly WHOLE_DAY_DISPLAYS : WholeDayOnTop[] = ['non-blocking', 'all', 'all-but-own', 'none'];
+
+	/**
+	 * The owner options the views check events against (see _viewOwnerOptions()).  One list for
+	 * all views, updated in place: the views read it when they check an event, not when they draw.
+	 */
+	private _ownerOptions : any[];
 
 	// Only bind the framework "show" listener (see _handleAppShow()) once
 	private _appShowBound : boolean = false;
 
 	// Tracks the currently pending one-time "show" handler registered via _bindShowOnce(),
-	// so a later call replaces it instead of stacking up duplicate listeners - mirrors the
-	// old jQuery `.off('show.calendar').one('show.calendar', ...)` dedup behaviour.
+	// so a later call replaces it instead of stacking up duplicate listeners
 	private _pending_show_handler : EventListener = null;
 
 	/**
@@ -229,7 +243,7 @@ export class CalendarApp extends EgwApp
 		// call parent
 		super('calendar');
 
-		// Scroll - native equivalent of jQuery(fn), which is shorthand for $(document).ready(fn)
+		// Scroll once the document is loaded
 		if(document.readyState !== 'loading')
 		{
 			this._scroll();
@@ -247,14 +261,18 @@ export class CalendarApp extends EgwApp
 			this.egw.dataRegisterFetch(this.appname, this._viewsFetchCallback, this);
 		}
 
-		// Set custom color for events without category
+		// Set custom color for events without category.  The events are inside the views' shadow
+		// roots, which a page rule does not reach; the custom property is inherited from the view.
 		if(this.egw.preference('no_category_custom_color', 'calendar'))
 		{
 			this.egw.css(
-				'.calendar_calEvent:not([class*="cat_"])',
-				'background-color: '+this.egw.preference('no_category_custom_color','calendar')+' !important'
+				'calendar-stack, calendar-timegrid, calendar-planner',
+				'--event-background-color: '+this.egw.preference('no_category_custom_color','calendar')
 			);
 		}
+
+		// Load the category colours now, so the first events are shown in their colours
+		CategoryStylesheetController.load().catch(() => null);
 	}
 
 	/**
@@ -332,8 +350,6 @@ export class CalendarApp extends EgwApp
 		{
 			// Force rollup to load owner widget, it leaves it out otherwise
 			new CalendarOwner();
-			// Force rollup to load planner widget, it leaves it out otherwise
-			new et2_calendar_planner(_et2.widgetContainer, {});
 		}
 
 		const content = this.et2.getArrayMgr('content');
@@ -488,7 +504,8 @@ export class CalendarApp extends EgwApp
 				// but we can tell if it's turned off entirely
 				if(egw.preference('calendar_integration','infolog') !== '0')
 				{
-					if (document.querySelectorAll('div [data-app="infolog"][data-app_id="'+_id+'"]').length > 0) do_refresh = true;
+					// Shown (or at least loaded) as an event of the views
+					if(egw.dataHasUID('calendar::infolog' + _id)) do_refresh = true;
 					switch (_type)
 					{
 						case 'add':
@@ -649,8 +666,7 @@ export class CalendarApp extends EgwApp
 				const match = a.href.split(/&info_id=/);
 				if(match && typeof match[1] != "undefined" && match[1] == pushData.id)
 				{
-					// Native equivalent of jQuery's parentsUntil("tbody").remove(): removing the
-					// topmost ancestor below the tbody removes the whole chain down to `a` too.
+					// Remove the row: the topmost ancestor of the link below the tbody
 					let row = a.parentElement;
 					while(row?.parentElement && row.parentElement.tagName !== 'TBODY')
 					{
@@ -717,15 +733,30 @@ export class CalendarApp extends EgwApp
 		// Non-calendar IDs are allowed unconditionally here since they're not in grants
 		const filtered = this.state.owner.filter(o => !Number.isInteger(o) || Number.isInteger(o) && typeof this._grants[o] !== "undefined");
 
+		// A group taking part counts through its members: get the ones the owner options lack first
+		const members = this._viewPrepareEvent()(cal_event);
+		if(members)
+		{
+			members.then(() => this._push_calendar_event(pushData, cal_event, filtered));
+			return;
+		}
+		this._push_calendar_event(pushData, cal_event, filtered);
+	}
+
+	/**
+	 * Show a pushed calendar event, if it belongs to one of the shown owners and into the shown time
+	 *
+	 * @param pushData
+	 * @param cal_event the short record of the push: id, owner, participants, start, end
+	 * @param owners the shown owners the user may see
+	 */
+	private _push_calendar_event(pushData, cal_event, owners : any[])
+	{
 		// Check if we're interested in displaying by owner / participant
-		let owner_check = et2_calendar_event.owner_check(
-			cal_event,
-			// Fake the required widget since we don't actually have it right now
-			Object.assign({},
-				{options: {owner: filtered}},
-				this.et2
-			)
-		);
+		let owner_check = ownerCheck(cal_event, owners, {
+			ownerOptions: this._viewOwnerOptions(),
+			statusFilter: this.state.status_filter
+		});
 		if(!owner_check)
 		{
 			// The owner is not in the list of what we're allowed / care about
@@ -1077,6 +1108,24 @@ export class CalendarApp extends EgwApp
 	}
 
 	/**
+	 * Show the state's date in the label above the views of the mobile template: day (in day view
+	 * only), month and year, eg. "17-Dec-2026".  Does nothing where there is no such label.
+	 */
+	private _setMobileDateIndicator()
+	{
+		const label = etemplate2.getById('calendar-view')?.widgetContainer?.getWidgetById('header_dateIndicator');
+		const date = new Date(this.state?.date);
+		if(!label || isNaN(date.getTime()))
+		{
+			return;
+		}
+		// The state's date is the day in UTC, whatever the browser's timezone
+		const day = this.state.view == 'day' ? String(date.getUTCDate()).padStart(2, '0') + '-' : '';
+		const month = this.egw.lang(MONTH_NAMES[date.getUTCMonth()].substring(0, 3));
+		label.set_value(day + month + '-' + date.getUTCFullYear());
+	}
+
+	/**
 	 * Set the app header
 	 *
 	 * Because the toolbar takes some vertical space and has some horizontal space,
@@ -1100,105 +1149,274 @@ export class CalendarApp extends EgwApp
 	}
 
 	/**
-	 * Setup and handle sortable calendars.
+	 * The user put the calendars of several owners into another order, by dragging a row (week
+	 * view) or a day column (day view)
 	 *
-	 * You can only sort calendars if there is more than one owner, and the calendars
-	 * are not combined (many owners, multi-week or month views)
-	 * @returns {undefined}
+	 * The order is taken over directly, without a state change: nothing else changes, and the rows
+	 * keep their elements and scroll positions.  Calendars can only be sorted while there is more
+	 * than one owner and they are not combined (fewer owners than the "day_consolidate" /
+	 * "week_consolidate" preferences).
+	 *
+	 * @param {string[]} owners the owner ids in the new order
 	 */
-	_sortable( )
+	owner_sort(owners : (string | number)[])
 	{
-		// Calender current state
-		let state = this.getState();
-		// Day / month sortables
-		let daily = document.querySelector('#calendar-view_view .calendar_calGridHeader > div');
-		let weekly = document.querySelector('#calendar-view_view tbody');
-		let sortable = state.view == 'day' ? daily : weekly;
-		this._sortablejs?.destroy();
+		if(!Array.isArray(owners) || typeof this.state?.owner === 'undefined')
+		{
+			return;
+		}
+		// No duplicates, no empties
+		const sorted = owners.map(owner => '' + owner)
+			.filter((value, index, self) => value !== '' && self.indexOf(value) === index);
+		if(!sorted.length)
+		{
+			return;
+		}
+		this.state.owner = sorted;
 
-		this._sortablejs = Sortable.create(sortable, {
-			ghostClass: 'srotable_cal_wk_ph',
-			draggable: state.view == 'day' ? '.calendar_calDayColHeader' : '.view_row',
-			handle: state.view == 'day' ? '.blue_title' : '.calendar_calGridHeader',
-			animation: 100,
-			filter: state.view == 'day' ? '.calendar_calTimeGridScroll' : '.calendar_calDayColHeader',
-			preventOnFilter: false, // Required for dnd fullday nonblocking
-			dataIdAttr: 'data-owner',
-			direction: state.view == 'day' ? 'horizontal' : 'vertical',
-			sort: state.owner.length > 1 && (
-				state.view == 'day' && state.owner.length < parseInt('' + egw.preference('day_consolidate', 'calendar')) ||
-				(state.view == 'week' || state.view == 'day4') && state.owner.length < parseInt('' + egw.preference('week_consolidate', 'calendar'))), // enable/disable sort
-			onStart: (event) =>
-			{
-				// Put owners into row IDs
-				(<etemplate2>CalendarApp.views[this.state.view].etemplates[0]).widgetContainer.iterateOver(widget =>
-				{
-					if(widget.options.owner && !widget.disabled)
-					{
-						widget.div[0]?.closest('tr')?.setAttribute('data-owner', widget.options.owner);
-					}
-					else
-					{
-						widget.div[0]?.closest('tr')?.removeAttribute('data-owner');
-					}
-				}, this, et2_calendar_timegrid);
-			},
-			onSort: (event) =>
-			{
-				const state = this.getState();
-				if (state && typeof state.owner !== 'undefined')
-				{
-					let sortedArr = [];
-					Object.values(event.to.children).forEach((c : HTMLElement) =>
-					{
-						if(c.dataset.owner)
-						{
-							sortedArr.push(c.dataset.owner);
-						}
-					});
-					// No duplicates, no empties
-					sortedArr = sortedArr.filter((value, index, self) => {
-						return value !== '' && self.indexOf(value) === index;
-					});
+		const stack = this._viewStack(CalendarApp.views[this.state.view]);
+		if(!stack)
+		{
+			return;
+		}
+		const order = (owner) => sorted.indexOf('' + owner);
+		if(this.state.view == 'day')
+		{
+			// One row, one day column per owner
+			stack.owner = sorted;
+			stack.value = stack.value.map(row => Object.assign({}, row, {owner: sorted}));
+		}
+		else
+		{
+			// One row per owner
+			stack.owner = sorted;
+			stack.value = [...stack.value].sort((a, b) => order(a.owner) - order(b.owner));
+		}
+	}
 
-					let parent = null;
-					const children = [];
-					if(state.view == 'day')
-					{
-						// If in day view, the days need to be re-ordered, avoiding
-						// the current sort order
-						(<etemplate2>CalendarApp.views.day.etemplates[0]).widgetContainer.iterateOver(widget => {
-							const idx = sortedArr.indexOf(widget.options.owner.toString());
-							// Move the event holding div
-							widget.set_left((parseInt(widget.options.width) * idx) + 'px');
-							// Re-order the children, or it won't stay
-							parent = widget._parent;
-							children.splice(idx,0,widget);
-						},this,et2_calendar_daycol);
-						parent.day_widgets.sort((a,b) => {
-							return children.indexOf(a) - children.indexOf(b);
-						});
-					}
-					else
-					{
-						// Re-order the children, or it won't stay
-						(<etemplate2>CalendarApp.views.day.etemplates[0]).widgetContainer.iterateOver(widget => {
-							parent = widget._parent;
-							const idx = sortedArr.indexOf(widget.options.owner);
-							children.splice(idx,0,widget);
-							widget.resize();
-						},this,et2_calendar_timegrid);
-					}
-					parent._children.sort((a,b) => {
-						return children.indexOf(a) - children.indexOf(b);
-					});
-					// Directly update, since there is no other changes needed,
-					// and we don't want the current sort order applied
-					this.state.owner = sortedArr;
-					parent.options.owner = sortedArr;
-				}
+	/**
+	 * The user clicked a header of a view: a week number (to show that week), an owner's name (to
+	 * show that owner alone) or a day's title (to show that day); in the planner a header cell (the
+	 * range around its date: plannerView, or the yearly planner: sortby "month"), or a row's title
+	 * (that owner, that category, or the planner by user for that month)
+	 *
+	 * Template handler of the views' `onchange`.  The planner's plannerView becomes the state's
+	 * planner_view, its category the state's cat_id.
+	 *
+	 * @param {CustomEvent} event et2-change, detail {view?, plannerView?, sortby?, category?, date?, owner?}
+	 * @param {CalendarView} [widget] the view the click came from
+	 */
+	view_change(event : CustomEvent<CalendarChangeDetail>, widget?)
+	{
+		const detail : CalendarChangeDetail = event?.detail ?? {};
+		const state : any = {};
+		if(detail.view)
+		{
+			state.view = detail.view;
+		}
+		if(detail.date instanceof Date && !isNaN(detail.date.getTime()))
+		{
+			state.date = detail.date.toJSON();
+		}
+		if(Array.isArray(detail.owner) && detail.owner.length)
+		{
+			state.owner = detail.owner;
+		}
+		if(detail.plannerView)
+		{
+			state.planner_view = detail.plannerView;
+		}
+		if(detail.sortby)
+		{
+			state.sortby = detail.sortby;
+		}
+		if(Array.isArray(detail.category) && detail.category.length)
+		{
+			state.cat_id = detail.category;
+		}
+		if(Object.keys(state).length)
+		{
+			this.update_state(state);
+		}
+	}
+
+	/**
+	 * The stack of time grids of a view (day, week, month, ...), if the view has one and is loaded
+	 *
+	 * @param view one of CalendarApp.views
+	 */
+	protected _viewStack(view) : CalendarStack | null
+	{
+		const et2 = view?.etemplates?.[0];
+		if(!et2 || typeof et2 === 'string' || !et2.widgetContainer)
+		{
+			return null;
+		}
+		const widget = et2.widgetContainer.getWidgetById('view');
+		return widget instanceof CalendarStack ? widget : null;
+	}
+
+	/** Listener for the view's et2-reorder, see _updateViewStack() */
+	protected _viewReorder : (event : CustomEvent<{ owner : string[] }>) => void;
+
+	/**
+	 * Show a state in a view's stack: its settings and its rows
+	 *
+	 * @param {CalendarStack} stack
+	 * @param view one of CalendarApp.views, for the settings that depend on the view
+	 * @param {Object} state the state to show, with first & last date
+	 * @param {CalendarStackRow[]} rows one row per time grid
+	 * @param {boolean} loading events still have to be fetched; cleared when they arrived
+	 */
+	protected _updateViewStack(stack : CalendarStack, view, state, rows : CalendarStackRow[], loading : boolean)
+	{
+		// Several owners in a week: the rows show the same days, the titles only once
+		stack.hideDayTitles = state.view == 'week' || state.view == 'day4';
+		stack.granularity = view.granularity(state);
+		stack.showWeekend = !!view.show_weekend(state);
+		stack.owner = state.owner;
+		stack.startDate = state.first;
+		stack.endDate = state.last;
+		stack.statusFilter = state.status_filter || '';
+		stack.ownerOptions = this._viewOwnerOptions();
+		stack.prepareEvent = this._viewPrepareEvent();
+		stack.wholeDay = this._wholeDayDisplay();
+		stack.loading = !!loading;
+		stack.value = rows;
+		// The user dragged the day columns (day view) or rows (week views) into another order: take
+		// the new order of the owners over.  The same function is added only once, however often
+		// the view is updated.
+		this._viewReorder ??= (event : CustomEvent<{ owner : string[] }>) => this.owner_sort(event.detail?.owner);
+		stack.addEventListener('et2-reorder', this._viewReorder);
+	}
+
+	/**
+	 * The planner of a view, if the view has one and is loaded
+	 *
+	 * @param view one of CalendarApp.views
+	 */
+	protected _viewPlanner(view) : CalendarPlanner | null
+	{
+		const et2 = view?.etemplates?.[0];
+		if(!et2 || typeof et2 === 'string' || !et2.widgetContainer)
+		{
+			return null;
+		}
+		const widget = et2.widgetContainer.getWidgetById('planner');
+		return widget instanceof CalendarPlanner ? widget : null;
+	}
+
+	/**
+	 * Show a state in the planner: its range, owners, grouping and filters
+	 *
+	 * The planner registers for the day lists of its owners itself, so it shows what _need_data()
+	 * and _fetch_data() put into the cache.
+	 *
+	 * @param {CalendarPlanner} planner
+	 * @param view CalendarApp.views.planner, for the settings that depend on the state
+	 * @param {Object} state the state to show, with first & last date
+	 * @param {boolean} loading events still have to be fetched; cleared when they arrived
+	 */
+	protected _updateViewPlanner(planner : CalendarPlanner, view, state, loading : boolean)
+	{
+		planner.startDate = state.first;
+		planner.endDate = state.last;
+		planner.owner = view.owner(state);
+		planner.groupBy = view.group_by(state);
+		planner.showWeekend = !!view.show_weekend(state);
+		planner.hideEmpty = !!view.hide_empty(state);
+		planner.statusFilter = state.status_filter || '';
+		// No category filter: empty, 0, or a list of those
+		const categories = [].concat(state.cat_id ?? []).flatMap(cat => String(cat).split(','))
+			.filter(cat => cat !== '' && cat !== '0');
+		planner.category = categories.length ? categories : null;
+		planner.ownerOptions = this._viewOwnerOptions();
+		planner.prepareEvent = this._viewPrepareEvent();
+		planner.loading = !!loading;
+	}
+
+	/**
+	 * Show or hide the views' loading indicator
+	 *
+	 * @param {boolean} loading
+	 */
+	protected _setViewsLoading(loading : boolean)
+	{
+		for(const name in CalendarApp.views)
+		{
+			const view = this._viewStack(CalendarApp.views[name]) ?? this._viewPlanner(CalendarApp.views[name]);
+			if(view)
+			{
+				view.loading = loading;
 			}
-		});
+		}
+	}
+
+	/**
+	 * The owner options the views check events against: the sidebox owner widget's options,
+	 * including the members of groups and resource lists that _fetch_group_members() added
+	 *
+	 * The list is the same array every time and its content is replaced, on purpose: nothing is
+	 * drawn from it, a day column reads it only when it checks whether an event belongs to its
+	 * owner, and an event with group participants is checked after its prepareEvent() promise
+	 * (which calls this method once the members are known) has resolved.  So that check sees the
+	 * members without the views being set again, while a new array would reach the day columns only
+	 * with their next update, possibly after the check.  Without the sidebox (eg. in a home
+	 * portlet) there is none: the views use their template's owner options.
+	 *
+	 * @return {Array|null}
+	 */
+	protected _viewOwnerOptions() : any[] | null
+	{
+		const owner = this.sidebox_et2?.getWidgetById?.('owner');
+		if(!owner)
+		{
+			return null;
+		}
+		// Search results shown in the widget come as option groups, they are no owners
+		const options = (owner.select_options || []).filter(o => o && !Array.isArray(o.value) && !Array.isArray(o.children));
+		this._ownerOptions = this._ownerOptions || [];
+		this._ownerOptions.splice(0, this._ownerOptions.length, ...options);
+		return this._ownerOptions;
+	}
+
+	/**
+	 * The views' prepareEvent: an event with group participants whose members are not known yet
+	 * waits until they are fetched, then the owner options are updated with them
+	 *
+	 * Always the same function, so setting it again changes nothing.
+	 */
+	protected _viewPrepareEvent() : (event : any) => Promise<unknown> | undefined
+	{
+		if(!this._prepareViewEvent)
+		{
+			this._prepareViewEvent = (event) =>
+			{
+				if(!event?.participants || !this.sidebox_et2?.getWidgetById?.('owner') ||
+					!Object.keys(event.participants).some(id => parseInt(id) < 0))
+				{
+					return undefined;
+				}
+				return this._fetch_group_members(event)
+					.catch(() => null)
+					.then(() => { this._viewOwnerOptions(); });
+			};
+		}
+		return this._prepareViewEvent;
+	}
+
+	private _prepareViewEvent : (event : any) => Promise<unknown> | undefined;
+
+	/**
+	 * Which whole-day events the views show as one line above the day, from the
+	 * "whole_day_display" preference
+	 *
+	 * @return {WholeDayOnTop} 'non-blocking' (default), 'all', 'all-but-own' or 'none'
+	 */
+	protected _wholeDayDisplay() : WholeDayOnTop
+	{
+		const pref = <WholeDayOnTop>this.egw.preference('whole_day_display', 'calendar');
+		return CalendarApp.WHOLE_DAY_DISPLAYS.includes(pref) ? pref : 'non-blocking';
 	}
 
 	/**
@@ -1343,7 +1561,7 @@ export class CalendarApp extends EgwApp
 					const delta = direction == "down" || direction == "right" ? -1 : 1;
 					// But we animate in the opposite direction to the swipe
 					const opposite = {"down": "up", "up": "down", "left": "right", "right": "left"};
-					const grid = path.find(node => node.matches('.calendar_calTimeGrid, .calendar_plannerWidget'));
+					const grid = path.find(node => node.matches('calendar-stack, calendar-planner'));
 					this._scroll_animate.call(grid ?? this, opposite[direction], delta);
 				},
 				minSwipeThreshold: 100,
@@ -1403,7 +1621,7 @@ export class CalendarApp extends EgwApp
 			return false;
 		}
 		// An event (or anything else draggable) may be dragged by touch, that is no swipe
-		if(path.some(node => node.matches('.calendar_calEvent, [draggable="true"]')))
+		if(path.some(node => node.matches('calendar-event, .calendar_calEvent, [draggable="true"]')))
 		{
 			return false;
 		}
@@ -1422,64 +1640,6 @@ export class CalendarApp extends EgwApp
 			}
 		}
 		return true;
-	}
-
-	/**
-	 * Handler for changes generated by internal user interactions, like
-	 * drag & drop inside calendar and resize.
-	 *
-	 * @param {Event} event
-	 * @param {et2_calendar_event} widget Widget for the event
-	 * @param {string} dialog_button - 'single', 'series', or 'exception', based on the user's answer
-	 *	in the popup
-	 * @returns {undefined}
-	 */
-	event_change(event, widget, dialog_button)
-	{
-		// Add loading spinner - not visible if the body / gradient is there though
-		widget.div[0]?.classList.add('loading');
-
-		// Integrated infolog event
-		//Get infologID if in case if it's an integrated infolog event
-		if (widget.options.value.app == 'infolog')
-		{
-			// If it is an integrated infolog event we need to edit infolog entry
-			egw().request(
-				'stylite_infolog_calendar_integration::ajax_moveInfologEvent',
-				[widget.options.value.app_id, widget.options.value.start, widget.options.value.duration]
-			).then(() => {if(widget.div) widget.div[0]?.classList.remove('loading');});
-		}
-		else
-		{
-			const _send = () => {
-				egw().request(
-					'calendar.calendar_uiforms.ajax_moveEvent',
-					[
-						dialog_button == 'exception' ? widget.options.value.app_id : widget.options.value.id,
-						widget.options.value.owner,
-						widget.options.value.start,
-						widget.options.value.owner,
-						widget.options.value.duration,
-						dialog_button == 'series' ? widget.options.value.start : null
-					]
-				).then(() => {if(widget && widget.div) widget.div[0]?.classList.remove('loading');});
-			};
-			if(dialog_button == 'series' && widget.options.value.recur_type)
-			{
-				widget.series_split_prompt((_button_id) =>
-					{
-						if(_button_id == Et2Dialog.OK_BUTTON)
-						{
-							_send();
-						}
-					}
-				);
-			}
-			else
-			{
-				_send();
-			}
-		}
 	}
 
 	/**
@@ -1998,44 +2158,13 @@ export class CalendarApp extends EgwApp
 					context = egw.dataGetUIDdata(_events[0].id).data;
 					extra = {};
 				}
-				else if (_events[0].iface.getWidget() && _events[0].iface.getWidget()._get_time_from_position &&
-						_action.menu_context && _action.menu_context.event
-				)
+				else if (typeof _events[0].iface.getWidget()?.slotAt === 'function' && _action.menu_context?.event)
 				{
-					// Non-row space in planner
-					// Context menu has position information, but target is not what we expact
-					const target = (<Element>_action.menu_context.event.currentTarget).querySelector('.calendar_plannerGrid');
-					const rect = target.getBoundingClientRect();
-					const y = _action.menu_context.event.pageY - (rect.top + window.scrollY);
-					const x = _action.menu_context.event.pageX - (rect.left + window.scrollX);
-					const date = _events[0].iface.getWidget()._get_time_from_position(x, y);
-					if(date)
-					{
-						context.start = date.toJSON();
-					}
+					// Empty space of a time grid: the day, time and owners of the slot under the
+					// pointer where the menu was opened
+					extra = this._slotContext(_events[0].iface.getWidget(), _action.menu_context);
 				}
-				else if (_events[0].iface.getWidget() && _events[0].iface.getWidget().instanceOf(et2_calendar_planner_row))
-				{
-					// Empty space on a planner row
-					const widget = _events[0].iface.getWidget();
-					const parent = widget.getParent();
-					let date;
-					if(parent.options.group_by == 'month')
-					{
-						date = parent._get_time_from_position(_action.menu_context.event.clientX, _action.menu_context.event.clientY);
-					}
-					else
-					{
-						date = parent._get_time_from_position(_action.menu_context.event.offsetX, _action.menu_context.event.offsetY);
-					}
-					if(date)
-					{
-						context.start = date.toJSON();
-					}
-					Object.assign(context, widget.getDOMNode().dataset);
-
-				}
-				else if (_events[0].iface.getWidget() && _events[0].iface.getWidget().instanceOf(et2_valueWidget))
+				else if (typeof _events[0].iface.getWidget()?.instanceOf === 'function' && _events[0].iface.getWidget().instanceOf(et2_valueWidget))
 				{
 					// Able to extract something from the widget
 					context = _events[0].iface.getWidget().getValue ?
@@ -2044,9 +2173,11 @@ export class CalendarApp extends EgwApp
 					extra = {};
 				}
 				// Try to pull whatever we can from the event
-				else if (Object.keys(context ?? {}).length === 0 && _action.menu_context && (_action.menu_context.event.target))
+				else if (Object.keys(context ?? {}).length === 0 && _action.menu_context && (_action.menu_context.target || _action.menu_context.event?.target))
 				{
-					let target = _action.menu_context.event.target;
+					// The element the menu was opened for; the DOM event's target is only the view
+					// when that element is inside the view's shadow DOM
+					let target = _action.menu_context.target || _action.menu_context.event.target;
 					while(target != null && target.parentNode && Object.keys(target.dataset ?? {}).length === 0)
 					{
 						target = target.parentNode;
@@ -2074,6 +2205,46 @@ export class CalendarApp extends EgwApp
 			         .replace(/(\$|%24)id/,id);
 			this.egw.open_link(url, _action.data.target, _action.data.popup);
 		}
+	}
+
+	/**
+	 * Parameters of a new event at the place of a time grid or planner a context menu was opened
+	 * for: the day (Ymd), hour and minute of the time slot (none in the all-day area and in list
+	 * mode), the owners of the day column or planner row when they are not the shown owners, and
+	 * the category of a planner row by category
+	 *
+	 * @param grid the time grid (CalendarTimegrid) or planner (CalendarPlanner)
+	 * @param menu_context the context menu's context: the DOM event and the menu position
+	 * @return the parameters, empty when the menu was not opened over a day
+	 */
+	protected _slotContext(grid : { slotAt(x : number, y : number) : any }, menu_context : { event? : MouseEvent, posx? : number, posy? : number }) : { [name : string] : any }
+	{
+		const event = menu_context.event;
+		const x = event?.clientX || event?.clientY ? event.clientX : (menu_context.posx ?? 0) - window.scrollX;
+		const y = event?.clientX || event?.clientY ? event.clientY : (menu_context.posy ?? 0) - window.scrollY;
+		const slot = grid.slotAt(x, y);
+		if(!slot)
+		{
+			return {};
+		}
+		// The start is the day plus the time; a planner row's minute counts from the row's first day
+		const start : Date = slot.start ?? new Date(slot.date.getTime() + (slot.minute ?? 0) * 60000);
+		const context : { [name : string] : any } = {date: ymd(start)};
+		if(slot.minute !== null && !slot.wholeDay)
+		{
+			context.hour = start.getUTCHours();
+			context.minute = start.getUTCMinutes();
+		}
+		if(slot.category)
+		{
+			context.cat_id = slot.category;
+		}
+		const shown = [].concat(this.state?.owner ?? []).map(owner => '' + owner).join(',');
+		if(slot.owner?.length && slot.owner.join(',') !== shown)
+		{
+			context.owner = slot.owner;
+		}
+		return context;
 	}
 
 	/**
@@ -2116,6 +2287,29 @@ export class CalendarApp extends EgwApp
 	}
 
 	/**
+	 * Ask whether to act on an occurrence or the whole series, for an action object of an event
+	 *
+	 * The event shown in a view asks itself; otherwise the record is taken from the data cache.
+	 *
+	 * @param {egwActionObject} _event action object of the event
+	 * @param {Function} callback called with the answer and the record
+	 */
+	private _eventRecurPrompt(_event : egwActionObject, callback : (button_id : string | number, event_data : any) => any)
+	{
+		const widget = (<any>_event?.iface)?.getWidget?.();
+		if(widget instanceof CalendarEvent)
+		{
+			return widget.recurPrompt(callback);
+		}
+		const data = egw.dataGetUIDdata(_event?.id)?.data;
+		if(data)
+		{
+			// The data cache holds the event records as the server sent them
+			recurPrompt(<EventRecord>data, callback);
+		}
+	}
+
+	/**
 	 * Change status (via AJAX)
 	 *
 	 * @param {egwAction} _action
@@ -2126,10 +2320,7 @@ export class CalendarApp extends EgwApp
 		// Should be a single event, but we'll do it for all
 		for(let i = 0; i < _events.length; i++)
 		{
-			const event_widget = _events[i].iface.getWidget() || false;
-			if(!event_widget) continue;
-
-			event_widget.recur_prompt((button_id,event_data) => {
+			this._eventRecurPrompt(_events[i], (button_id,event_data) => {
 				switch(button_id)
 				{
 					case 'exception':
@@ -2199,18 +2390,31 @@ export class CalendarApp extends EgwApp
 	 * of default values, but this could probably also be done more cleanly by getting the values via AJAX and passing
 	 * them into the dialog
 	 *
-	 * @param {Object} options Array of values for new
-	 * @param {et2_calendar_event} event Placeholder showing where new event goes
+	 * The "new_event_dialog" preference decides between the small dialog and the full edit popup.
+	 *
+	 * @param {Object} options parameters of the new event: date (Ymd), hour and minute, or start
+	 *	and end (ISO strings), non_blocking, owner (comma-separated), and the entries to link as
+	 *	lists of apps and ids (link_app, link_id)
+	 * @param {Element|{destroy: Function}} event Placeholder showing where new event goes, removed
+	 *	once the new event is saved or cancelled
 	 */
-	add(options, event)
+	add(options, event?)
 	{
-		if(this.egw.preference('new_event_dialog', 'calendar') === 'edit')
+		const removePlaceholder = () =>
 		{
-			// We lose control after this, so remove the placeholder now
-			if(event && event.destroy)
+			if(typeof event?.destroy === 'function')
 			{
 				event.destroy();
 			}
+			else if(event instanceof Element)
+			{
+				event.remove();
+			}
+		};
+		if(this.egw.preference('new_event_dialog', 'calendar') === 'edit')
+		{
+			// We lose control after this, so remove the placeholder now
+			removePlaceholder();
 			// Set this to open the add template in a popup
 			//options.template = 'calendar.add';
 			return this.egw.open(null, 'calendar', 'edit', options, '_blank', 'calendar');
@@ -2218,18 +2422,16 @@ export class CalendarApp extends EgwApp
 		let menuaction = 'calendar.calendar_uiforms.edit&template=calendar.add';
 		for(const name in options)
 		{
-			menuaction += '&'+name+'='+encodeURIComponent(options[name]);
+			// Lists (the entries to link) as name[]=value, so the server gets an array
+			for(const value of Array.isArray(options[name]) ? options[name] : [options[name]])
+			{
+				menuaction += '&' + name + (Array.isArray(options[name]) ? '[]' : '') + '=' + encodeURIComponent(value);
+			}
 		}
 		return this.egw.openDialog(menuaction).then(dialog =>
 		{
 			// When the dialog is closed, clean up the placeholder
-			dialog.getComplete().then(() =>
-			{
-				if(event)
-				{
-					event.destroy();
-				}
-			});
+			dialog.getComplete().then(removePlaceholder);
 		});
 	}
 
@@ -2244,11 +2446,11 @@ export class CalendarApp extends EgwApp
 	 */
 	cal_open(_action, _senders)
 	{
-		// Try for easy way - find a widget
-		if(_senders[0].iface.getWidget)
+		// Try for easy way - the event shown in a view
+		const widget = _senders[0].iface?.getWidget?.();
+		if(widget instanceof CalendarEvent)
 		{
-			const widget = _senders[0].iface.getWidget();
-			return widget.recur_prompt();
+			return widget.recurPrompt();
 		}
 
 		// Nextmatch in list view does not have a widget, but we can pull
@@ -2258,15 +2460,15 @@ export class CalendarApp extends EgwApp
 		const data = egw.dataGetUIDdata(id);
 		if (data && data.data)
 		{
-			et2_calendar_event.recur_prompt(data.data);
+			// The data cache holds the event records as the server sent them
+			recurPrompt(<EventRecord>data.data);
 			return;
 		}
 		let matches = id.match(/^(?:calendar::)?([0-9]+):([0-9]+)$/);
 
 		// Check for other app integration data sent from server
 		const backup = _action.data;
-		// Declared here (not inside the if below) since it's read again afterwards - var used to
-		// hoist this across the block, let/const need the declaration to already be in scope.
+		// Declared here (not inside the if below) since it's read again afterwards
 		let js_integration_data;
 		if(_action.parent.data && _action.parent.data.nextmatch)
 		{
@@ -2323,10 +2525,7 @@ export class CalendarApp extends EgwApp
 		// Should be a single event, but we'll do it for all
 		for(let i = 0; i < _events.length; i++)
 		{
-			const event_widget = _events[i].iface.getWidget() || false;
-			if(!event_widget) continue;
-
-			event_widget.recur_prompt((button_id,event_data) => {
+			this._eventRecurPrompt(_events[i], (button_id,event_data) => {
 				switch(button_id)
 				{
 					case 'exception':
@@ -2386,7 +2585,7 @@ export class CalendarApp extends EgwApp
 		// with "select all" the server expands the selection itself: tell it how many entries
 		// we mean, so it can refuse when its expansion comes out different
 		all = all && selectAllFlag(_action.parent.data.nextmatch, ids, _action);
-		et2_calendar_event.recur_prompt(cal_event.data,(button_id,event_data) => {
+		recurPrompt(cal_event.data,(button_id,event_data) => {
 			switch(button_id)
 			{
 				case 'single':
@@ -2438,7 +2637,7 @@ export class CalendarApp extends EgwApp
 				// End date might ignore seconds, and be 59 seconds off for all day events
 				!duration && Math.abs(new Date(end_date).valueOf() - new Date(content.end).valueOf()) > 60000))
 			{
-				et2_calendar_event.series_split_prompt(
+				seriesSplitPrompt(
 					content, instance_date, (_button_id) =>
 					{
 						if(_button_id == Et2Dialog.OK_BUTTON)
@@ -2712,8 +2911,7 @@ export class CalendarApp extends EgwApp
 			// cause infinite loops.
 			this.state_update_in_progress = true;
 
-			// Declared here (not inside the if(grid)/else if below) since both branches use it,
-			// same as the old var-hoisting relied on.
+			// Events still have to be fetched for the view, set by the stack and planner branches below
 			let loading = false;
 
 			// Sanitize owner so it's always an array
@@ -2762,7 +2960,7 @@ export class CalendarApp extends EgwApp
 					break;
 				case 'day4':
 				case 'week':
-					grid_count = state.state.owner.length >= parseInt(''+this.egw.preference('week_consolidate','calendar')) ? 1 : state.state.owner.length;
+					grid_count = state.state.owner.length >= consolidateFrom(this.egw, 'week') ? 1 : state.state.owner.length;
 					break;
 				case 'weekN':
 					grid_count = parseInt(''+this.egw.preference('multiple_weeks','calendar')) || 3;
@@ -2770,7 +2968,7 @@ export class CalendarApp extends EgwApp
 				// Month is calculated individually for the month
 			}
 
-			const grid = view.etemplates[0].widgetContainer.getWidgetById('view');
+			const stack = this._viewStack(view);
 
 			// Show the templates for the current view
 			// Needs to be visible while updating so sizing works
@@ -2780,29 +2978,16 @@ export class CalendarApp extends EgwApp
 			}
 
 			/*
-			If the count is different, we need to have the correct number
-			If the count is > 1, it's either because there are multiple date spans (weekN, month) and we need the correct span
-			per row, or there are multiple owners and we need the correct owner per row.
+			One row per time grid: several rows either because there are multiple date spans (weekN,
+			month), each row with its span, or because there are multiple owners, each row with its owner.
+			The stack keeps the rows that stay (by id), so they are not drawn again.
 			*/
-			if(grid)
+			if(stack)
 			{
-				// Show loading div to hide redrawing
-				this.egw.loading_prompt(
-					this.appname,true,egw.lang('please wait...'),
-					typeof framework.querySelector !== 'undefined' ? view.etemplates[0].DOMContainer : framework.applications?.calendar?.tab?.contentDiv ?? false,
-					egwIsMobile()?'horizontal':'spinner'
-				);
-
-				const value = [];
+				const value : CalendarStackRow[] = [];
 				state.state.first = view.start_date(state.state).toJSON();
 				// We'll modify this one, so it needs to be a new object
 				const date = new Date(state.state.first);
-
-				// Hide all but the first day header
-				grid.getDOMNode().classList.toggle(
-					'hideDayColHeader',
-					state.state.view == 'week' || state.state.view == 'day4'
-				);
 
 				// Determine the different end date & varying values
 				switch(state.state.view)
@@ -2815,21 +3000,20 @@ export class CalendarApp extends EgwApp
 					}
 					case 'weekN':
 					{
-						// Declared outside the loop (not const-per-iteration) since state.state.last
-						// below needs the last iteration's value, same as the old var-hoisting relied on.
-						let val : {id: string, start_date: string, end_date: Date|string, owner: any};
+						// Declared outside the loop since state.state.last below needs the last row's end
+						let val : CalendarStackRow;
 						for(let week = 0; week < grid_count; week++)
 						{
+							const week_end = new Date(date.toJSON());
+							week_end.setUTCHours(24*7-1);
+							week_end.setUTCMinutes(59);
+							week_end.setUTCSeconds(59);
 							val = {
 								id: CalendarApp._daywise_cache_id(date,state.state.owner),
 								start_date: date.toJSON(),
-								end_date: new Date(date.toJSON()),
+								end_date: week_end.toJSON(),
 								owner: state.state.owner
 							};
-							(<Date>val.end_date).setUTCHours(24*7-1);
-							(<Date>val.end_date).setUTCMinutes(59);
-							(<Date>val.end_date).setUTCSeconds(59);
-							val.end_date = (<Date>val.end_date).toJSON();
 							value.push(val);
 							date.setUTCHours(24*7);
 						}
@@ -2838,12 +3022,12 @@ export class CalendarApp extends EgwApp
 					}
 					case 'day':
 						state.state.last = view.end_date(state.state).toJSON();
-							value.push({
+						value.push({
 							id: CalendarApp._daywise_cache_id(date,state.state.owner),
-								start_date: state.state.first,
-								end_date: state.state.last,
-								owner: view.owner(state.state)
-							});
+							start_date: state.state.first,
+							end_date: state.state.last,
+							owner: view.owner(state.state)
+						});
 						break;
 					default:
 					{
@@ -2853,7 +3037,7 @@ export class CalendarApp extends EgwApp
 							const _owner = grid_count > 1 ? state.state.owner[owner] || 0 : state.state.owner;
 							value.push({
 								id: CalendarApp._daywise_cache_id(date,_owner),
-								start_date: date,
+								start_date: state.state.first,
 								end_date: end,
 								owner: _owner
 							});
@@ -2864,7 +3048,7 @@ export class CalendarApp extends EgwApp
 				// If we have cached data for the timespan, pass it along
 				// Single day with multiple owners still needs owners split to satisfy
 				// caching keys, otherwise they'll fetch & cache consolidated
-				if(state.state.view == 'day' && state.state.owner.length < parseInt(''+this.egw.preference('day_consolidate','calendar')))
+				if(state.state.view == 'day' && state.state.owner.length < consolidateFrom(this.egw, 'day'))
 				{
 					const day_value = [];
 					for(let i = 0; i < state.state.owner.length; i++)
@@ -2882,169 +3066,26 @@ export class CalendarApp extends EgwApp
 					loading = this._need_data(value,state.state);
 				}
 
-				let row_index = 0;
-
-				// Find any matching, existing rows - they can be kept
-				grid.iterateOver(widget => {
-					for(let i = 0; i < value.length; i++)
-					{
-						if(widget.id == value[i].id)
-						{
-							// Keep it, but move it
-							if(i > row_index)
-							{
-								for(let j = i-row_index; j > 0; j--)
-								{
-									// Move from the end to the start
-									grid._children.unshift(grid._children.pop());
-
-									// Swap DOM nodes
-									const a = grid._children[0].getDOMNode().parentNode.parentNode;
-									const a_scroll = a.querySelector('.calendar_calTimeGridScroll')?.scrollTop;
-									const b = grid._children[1].getDOMNode().parentNode.parentNode;
-									a.parentNode.insertBefore(a,b);
-
-									// Moving nodes changes scrolling, so set it back
-									const a_scrollEl = a.querySelector('.calendar_calTimeGridScroll');
-									if(a_scrollEl) a_scrollEl.scrollTop = a_scroll;
-								}
-							}
-							else if (row_index > i)
-							{
-								// Swap DOM nodes
-								const a = grid._children[row_index].getDOMNode().parentNode.parentNode;
-								const a_scroll = a.querySelector('.calendar_calTimeGridScroll')?.scrollTop;
-								const b = grid._children[i].getDOMNode().parentNode.parentNode;
-
-								// Simple scroll forward, put top on the bottom
-								// This makes it faster if they scroll back next
-								if(i==0 && row_index == 1)
-								{
-									b.parentNode.appendChild(b);
-									grid._children.push(grid._children.shift());
-								}
-								else
-								{
-									grid._children.splice(i,0,widget);
-									grid._children.splice(row_index+1,1);
-									a.parentNode.insertBefore(a,b);
-								}
-
-								// Moving nodes changes scrolling, so set it back
-								const a_scrollEl2 = a.querySelector('.calendar_calTimeGridScroll');
-								if(a_scrollEl2) a_scrollEl2.scrollTop = a_scroll;
-							}
-							break;
-						}
-					}
-					row_index++;
-				},this,et2_calendar_view);
-				row_index = 0;
-
-				// Set rows that need it
-				const was_disabled = [];
-				grid.iterateOver(widget => {
-					was_disabled[row_index] = false;
-					if(row_index < value.length)
-					{
-						was_disabled[row_index] = widget.options.disabled;
-						widget.set_disabled(false);
-					}
-					else
-					{
-						widget.set_disabled(true);
-					}
-					row_index++;
-				},this, et2_calendar_view);
-				row_index = 0;
-				grid.iterateOver(widget => {
-					if(row_index >= value.length) return;
-
-					// Clear height to make sure there's correct calculations
-					widget.div[0].style.height = "";
-
-					if(widget.set_show_weekend)
-					{
-						widget.set_show_weekend(view.show_weekend(state.state));
-					}
-					if(widget.set_granularity)
-					{
-						if(widget.loader) widget.loader[0].style.display = '';
-						widget.set_granularity(view.granularity(state.state));
-					}
-					if(widget.id == value[row_index].id &&
-						widget.get_end_date().getUTCFullYear() == value[row_index].end_date.substring(0,4) &&
-						widget.get_end_date().getUTCMonth()+1 == value[row_index].end_date.substring(5,7) &&
-						widget.get_end_date().getUTCDate() == value[row_index].end_date.substring(8,10)
-					)
-					{
-						// Do not need to re-set this row, but we do need to re-do
-						// the times, as they may have changed
-						widget.resizeTimes();
-						window.setTimeout(widget.set_header_classes.bind(widget),0);
-
-						// If disabled while the daycols were loaded, they won't load their events
-						for(let day = 0; was_disabled[row_index] && day < widget.day_widgets.length; day++)
-						{
-							egw.dataStoreUID(
-									widget.day_widgets[day].registeredUID,
-								egw.dataGetUIDdata(widget.day_widgets[day].registeredUID).data
-							);
-						}
-						widget.set_owner(value[row_index].owner);
-
-						// Hide loader
-						widget.loader[0].style.display = 'none';
-						row_index++;
-						return;
-					}
-					if(widget.set_value)
-					{
-						widget.set_value(value[row_index++]);
-					}
-				},this, et2_calendar_view);
+				this._updateViewStack(stack, view, state.state, value, loading);
 			}
-			else if(state.state.view !== 'listview')
+			else if(state.state.view === 'planner')
 			{
-				// Simple, easy case - just one widget for the selected time span. (planner)
-				// Update existing view's special attribute filters, defined in the view list
-				for(let updater of view.getAllFuncs(view))
+				state.state.first = this.date.toString(view.start_date(state.state));
+				state.state.last = this.date.toString(view.end_date(state.state));
+				// The planner reads one list per day for all its owners together
+				loading = this._need_data([{start_date: state.state.first, end_date: state.state.last}], state.state);
+				const planner = this._viewPlanner(view);
+				if(planner)
 				{
-					if(typeof view[updater] === 'function')
-					{
-						let value = view[updater].call(this, state.state);
-						if(updater === 'start_date')
-						{
-							state.state.first = this.date.toString(value);
-						}
-						if(updater === 'end_date')
-						{
-							state.state.last = this.date.toString(value);
-						}
-
-						// Set value
-						for(let i = 0; i < view.etemplates.length; i++)
-						{
-							view.etemplates[i].widgetContainer.iterateOver(widget =>
-							{
-								if(typeof widget['set_' + updater] === 'function')
-								{
-									widget['set_' + updater](value);
-								}
-							}, this, et2_calendar_view);
-						}
-					}
+					this._updateViewPlanner(planner, view, state.state, loading);
 				}
-				let value = [{start_date: state.state.first, end_date: state.state.last}];
-				loading = this._need_data(value,state.state);
 			}
 			// Include first & last dates in state, mostly for server side processing
 			if(state.state.first && state.state.first.toJSON) state.state.first = state.state.first.toJSON();
 			if(state.state.last && state.state.last.toJSON) state.state.last = state.state.last.toJSON();
 
 			// Toggle todos
-			let frameworkApp = framework.querySelector ? framework.querySelector("egw-app#calendar") :
-				framework.getApplicationByName('calendar');
+			const frameworkApp = framework.querySelector("egw-app#calendar");
 			if((state.state.view == 'day' || this.state.view == 'day') && view.etemplates[0].DOMContainer.checkVisibility())
 			{
 				if(state.state.view == 'day' && state.state.owner.length === 1 && !isNaN(state.state.owner) && state.state.owner[0] >= 0 && !egwIsMobile()
@@ -3061,12 +3102,6 @@ export class CalendarApp extends EgwApp
 							view.etemplates[1]?.resize();
 						});
 					}
-					else
-					{
-						// Set width to 70%, otherwise if a scrollbar is needed for the view, it will conflict with the todo list
-						(<etemplate2>CalendarApp.views.day.etemplates[0]).DOMContainer.style.width = "70%";
-						view.etemplates[1].DOMContainer.style.left = "70%";
-					}
 
 					// TODO: Maybe some caching here
 					this.egw.jsonq('calendar_uiviews::ajax_get_todos', [state.state.date, state.state.owner[0]], function(data) {
@@ -3081,15 +3116,6 @@ export class CalendarApp extends EgwApp
 					{
 						frameworkApp.hideRight();
 					}
-					else
-					{
-						(<etemplate2>CalendarApp.views.day.etemplates[1]).DOMContainer.style.left = "100%";
-						(<etemplate2>CalendarApp.views.day.etemplates[1]).DOMContainer.style.display = 'none';
-						(<etemplate2>CalendarApp.views.day.etemplates[0]).DOMContainer.style.width = "100%";
-					}
-					view.etemplates[0].widgetContainer.iterateOver(w => {
-						w.set_width('100%');
-					},this,et2_calendar_timegrid);
 				}
 			}
 			else
@@ -3101,14 +3127,6 @@ export class CalendarApp extends EgwApp
 						await frameworkApp.hideRight();
 						view.etemplates[0].resize();
 					});
-				}
-				if(view.etemplates[0].DOMContainer.checkVisibility())
-				{
-					view.etemplates[0].DOMContainer.style.width = "";
-					view.etemplates[0].widgetContainer.iterateOver(w =>
-					{
-						w.set_width('100%');
-					}, this, et2_calendar_timegrid);
 				}
 			}
 
@@ -3215,9 +3233,6 @@ export class CalendarApp extends EgwApp
 			}
 			this.state = Object.assign({},state.state);
 
-			/* Update re-orderable calendars */
-			this._sortable();
-
 			/* Update sidebox widgets to show current value*/
 			this._updateWidgets(state);
 
@@ -3226,6 +3241,7 @@ export class CalendarApp extends EgwApp
 
 			// Update app header
 			this.set_app_header(view.header(state.state));
+			this._setMobileDateIndicator();
 
 			// Reset auto-refresh timer
 			this._set_autorefresh();
@@ -3460,10 +3476,13 @@ export class CalendarApp extends EgwApp
 	 */
 	is_event(_action, _selected)
 	{
+		// One class or a list of them
+		const hasClass = (node : HTMLElement, classes : string | string[]) =>
+			[].concat(classes).some(name => node.classList.contains(name));
 		let is_widget = false;
 		for(let i = 0; i < _selected.length; i++)
 		{
-			if(_selected[i].iface.getWidget() && _selected[i].iface.getWidget().instanceOf(et2_calendar_event))
+			if(_selected[i].iface.getWidget() instanceof CalendarEvent)
 			{
 				is_widget = true;
 			}
@@ -3471,11 +3490,11 @@ export class CalendarApp extends EgwApp
 			// Also check classes, usually indicating permission
 			if(_action.data && _action.data.enableClass)
 			{
-				is_widget = is_widget && (_selected[i].iface.getDOMNode().classList.contains(_action.data.enableClass));
+				is_widget = is_widget && hasClass(_selected[i].iface.getDOMNode(), _action.data.enableClass);
 			}
 			if(_action.data && _action.data.disableClass)
 			{
-				is_widget = is_widget && !(_selected[i].iface.getDOMNode().classList.contains(_action.data.disableClass));
+				is_widget = is_widget && !hasClass(_selected[i].iface.getDOMNode(), _action.data.disableClass);
 			}
 
 		}
@@ -3619,6 +3638,8 @@ export class CalendarApp extends EgwApp
 	_need_data(value, state)
 	{
 		let need_data = false;
+		// A request was sent for an owner shown separately
+		let requested = false;
 
 		// Determine if we're showing multiple owners seperate or consolidated
 		let seperate_owners = false;
@@ -3682,6 +3703,7 @@ export class CalendarApp extends EgwApp
 					this.sidebox_et2 ? null : this.et2.getInstanceManager()
 				);
 				need_data = false;
+				requested = true;
 			}
 		}
 
@@ -3694,7 +3716,7 @@ export class CalendarApp extends EgwApp
 			);
 		}
 
-		return need_data;
+		return need_data || requested;
 	}
 
 	/**
@@ -3800,6 +3822,8 @@ export class CalendarApp extends EgwApp
 			return;
 		}
 		this._queries_in_progress.push(query_string);
+		// One view may need several requests (one per owner): the views load until all are answered
+		this._fetchesInFlight++;
 
 		this.egw.dataFetch(
 			instance ? instance.etemplate_exec_id :
@@ -3813,6 +3837,7 @@ export class CalendarApp extends EgwApp
 				{
 					this._queries_in_progress.splice(idx,1);
 				}
+				this._fetchesInFlight = Math.max(0, this._fetchesInFlight - 1);
 				//console.log(data);
 
 				// Look for any updated select options
@@ -3870,21 +3895,33 @@ export class CalendarApp extends EgwApp
 				// More rows?
 				if(data.order.length + start < data.total)
 				{
-					// Wait a bit, let UI do something.
+					// Wait a bit, let UI do something; the next page counts as in flight meanwhile
+					this._fetchesInFlight++;
 					window.setTimeout( () => {
+						this._fetchesInFlight--;
 						this._fetch_data(state, instance, start + data.order.length);
 					}, 100);
 				}
-				// Hide AJAX loader
-				else if(typeof framework !== 'undefined')
+				// Hide AJAX loader, once every request is answered
+				else if(this._fetchesInFlight === 0)
 				{
-					framework.applications?.calendar?.sidemenuEntry.hideAjaxLoader();
-					this.egw.loading_prompt('calendar', false)
-
+					this._setViewsLoading(false);
+					if(typeof framework !== 'undefined')
+					{
+						framework.applications?.calendar?.sidemenuEntry.hideAjaxLoader();
+						this.egw.loading_prompt('calendar', false)
+					}
 				}
-			}, this, null
+			},
+			// A context of its own for every request: the data layer keeps the ids to refresh on
+			// it, and with one shared by all requests every later answer without those ids would
+			// delete their events
+			{prefix: this.prefix}, null
 		);
 	}
+
+	/** Requests of _fetch_data() sent and not answered yet, including the next pages of one */
+	private _fetchesInFlight = 0;
 
 	private _group_query_cache = {};
 
@@ -3921,9 +3958,8 @@ export class CalendarApp extends EgwApp
 				continue;
 			}
 			let resource = options.find((o) => o.value === id);
-			// `resources` is a widely-used dynamic extra field on select options (see
-			// et2_widget_event.ts/et2_widget_planner.ts/CalendarOwner.ts), not declared on the
-			// shared SelectOption interface - out of scope to add there for this app.ts-only pass.
+			// `resources` (the members of a resource list) is an extra field of the owner
+			// options (see CalendarOwner.ts), not declared on the shared SelectOption interface
 			if(!resource || resource && !(<any>resource).resources)
 			{
 				groups.push(parseInt(id));
@@ -3994,8 +4030,8 @@ export class CalendarApp extends EgwApp
 		// Seperate owners, or consolidated?
 		const multiple_owner = typeof state.owner != 'string' &&
 			state.owner.length > 1 &&
-			(state.view == 'day' && state.owner.length < parseInt(''+this.egw.preference('day_consolidate','calendar')) ||
-			['week','day4'].indexOf(state.view) !== -1 && state.owner.length < parseInt(''+this.egw.preference('week_consolidate','calendar')));
+			(state.view == 'day' && state.owner.length < consolidateFrom(this.egw, 'day') ||
+			['week','day4'].indexOf(state.view) !== -1 && state.owner.length < consolidateFrom(this.egw, 'week'));
 
 		for(let i = 0; i < data.length; i++)
 		{
@@ -4097,209 +4133,9 @@ export class CalendarApp extends EgwApp
 	}
 
 	/**
-	 * Some handy date calculations
-	 * All take either a Date object or full date with timestamp (Z)
+	 * Some handy date calculations, see calendarDate
 	 */
-	// Method-shorthand (not arrow functions) throughout this object - end_of_week() below calls
-	// this.start_of_week(), relying on `this` being the object itself when called as
-	// this.date.method(...), which arrow functions (bound to the CalendarApp instance) would break.
-	date = {
-		toString(date) : string
-		{
-			// Ensure consistent formatting using UTC, avoids problems with comparison
-			// and timezones
-			if(typeof date === 'string') date = new Date(date);
-			return date.getUTCFullYear() +'-'+
-				sprintf("%02d",date.getUTCMonth()+1) + '-'+
-				sprintf("%02d",date.getUTCDate()) + 'T'+
-				sprintf("%02d",date.getUTCHours()) + ':'+
-				sprintf("%02d",date.getUTCMinutes()) + ':'+
-				sprintf("%02d",date.getUTCSeconds()) + 'Z';
-		},
-
-		/**
-		* Formats one or two dates (range) as long date (full monthname), optionaly with a time
-		*
-		* Take care of any timezone issues before you pass the dates in.
-		*
-		* @param {Date} first first date
-		* @param {Date} last =0 last date for range, or false for a single date
-		* @param {boolean} display_time =false should a time be displayed too
-		* @param {boolean} display_day =false should a day-name prefix the date, eg. monday June 20, 2006
-		* @return string with formatted date
-		*/
-		long_date(first, last, display_time, display_day) : string
-		{
-			if(!first) return '';
-			if(typeof first === 'string')
-			{
-				first = new Date(first);
-			}
-			const first_format = new Date(first.valueOf() + first.getTimezoneOffset() * 60 * 1000);
-
-			if(typeof last == 'string' && last)
-			{
-				last = new Date(last);
-			}
-			if(!last || typeof last !== 'object')
-			{
-				 last = false;
-			}
-			// Declared here (not inside the if(last) below) since it's read again in the switch
-			// and after the loop, same as the old var-hoisting relied on.
-			let last_format;
-			if(last)
-			{
-				last_format = new Date(last.valueOf() + last.getTimezoneOffset() * 60 * 1000);
-			}
-
-			if(!display_time)
-			{
-				display_time = false;
-			}
-			if(!display_day)
-			{
-				display_day = false;
-			}
-
-			let range = '';
-
-			const datefmt = egw.preference('dateformat') || 'Y/m/d';
-
-			const month_before_day = datefmt[0].toLowerCase() == 'm' ||
-				datefmt[2].toLowerCase() == 'm' && datefmt[4] == 'd';
-
-			if (display_day)
-			{
-				range = flatpickr.formatDate(first_format, 'l') + (datefmt[0] != 'd' ? ' ' : ', ');
-			}
-			for (let i = 0; i < 5; i += 2)
-			{
-				switch(datefmt[i])
-				{
-					case 'd':
-						range += first.getUTCDate()+ (datefmt[1] == '.' ? '.' : '');
-						if (last && (first.getUTCMonth() != last.getUTCMonth() || first.getUTCFullYear() != last.getUTCFullYear()))
-						{
-							if (!month_before_day)
-							{
-								range += " " + egw.lang(flatpickr.formatDate(first_format, "F"));
-							}
-							if (first.getFullYear() != last.getFullYear() && datefmt[0] != 'Y')
-							{
-								range += (datefmt[0] != 'd' ? ', ' : ' ') + first.getFullYear();
-							}
-							if (display_time)
-							{
-								range += ' ' + formatTime(first_format);
-							}
-							if (!last)
-							{
-								return range;
-							}
-							range += ' - ';
-
-							if (first.getFullYear() != last.getFullYear() && datefmt[0] == 'Y')
-							{
-								range += last.getUTCFullYear() + ', ';
-							}
-
-							if (month_before_day)
-							{
-								range += egw.lang(flatpickr.formatDate(last_format, 'l'));
-							}
-						}
-						else if (last)
-						{
-							if (display_time)
-							{
-								range += ' ' + formatTime(last_format);
-							}
-							if(last)
-							{
-								range += ' - ';
-							}
-						}
-						if(last)
-						{
-							range += ' ' + last.getUTCDate() + (datefmt[1] == '.' ? '.' : '');
-						}
-						break;
-					case 'm':
-					case 'M':
-						range += ' ' + egw.lang(flatpickr.formatDate(month_before_day || !last ? first_format : last_format, "F")) + ' ';
-						break;
-					case 'Y':
-						if (datefmt[0] != 'm')
-						{
-							range += ' ' + (datefmt[0] == 'Y' ? first.getUTCFullYear()+(datefmt[2] == 'd' ? ', ' : ' ') : last.getUTCFullYear()+' ');
-						}
-						break;
-				}
-			}
-			if (display_time && last)
-			{
-				range += ' ' + formatTime(last_format);
-			}
-			if (datefmt[4] == 'Y' && datefmt[0] == 'm')
-			{
-				 range += ', ' + last.getUTCFullYear();
-			}
-			return range;
-		},
-		/**
-		* Calculate iso8601 week-number, which is defined for Monday as first day of week only
-		*
-		* We adjust the day, if user prefs want a different week-start-day
-		*
-		* @param {string|Date} _date
-		* @return string
-		*/
-		week_number(_date)
-		{
-			const d = new Date(_date);
-			const day = d.getUTCDay();
-
-			// if week does not start Monday and date is Sunday --> add one day
-			if (egw.preference('weekdaystarts','calendar') != 'Monday' && !day)
-			{
-				d.setUTCDate(d.getUTCDate() + 1);
-			}
-			// if week does start Saturday and $time is Saturday --> add two days
-			else if (egw.preference('weekdaystarts','calendar') == 'Saturday' && day == 6)
-			{
-				d.setUTCDate(d.getUTCDate() + 2);
-			}
-
-			return flatpickr.formatDate(new Date(d.valueOf() + d.getTimezoneOffset() * 60 * 1000), "W");
-		},
-		start_of_week(date)
-		{
-			const d = new Date(date);
-			const day = d.getUTCDay();
-			let diff = 0;
-			switch(egw.preference('weekdaystarts','calendar'))
-			{
-				case 'Saturday':
-					diff = day === 6 ? 0 : day === 0 ? -1 : -(day + 1);
-					break;
-				case 'Monday':
-					diff = day === 0 ? -6 : 1-day;
-					break;
-				case 'Sunday':
-				default:
-					diff = -day;
-			}
-			d.setUTCDate(d.getUTCDate() + diff);
-			return d;
-		},
-		end_of_week(date)
-		{
-			const d = this.start_of_week(date);
-			d.setUTCDate(d.getUTCDate() + 6);
-			return d;
-		}
-	};
+	date = calendarDate;
 
 	/**
 	 * The sidebox filters use some non-standard and not-exposed options.  They
@@ -4490,9 +4326,7 @@ export class CalendarApp extends EgwApp
 			{
 				view_et2 = true;
 				CalendarApp.views[view].etemplates[index] = _et2;
-				// If a template disappears, we want to release it. `view`/`index` are
-				// per-iteration const bindings, so the closure captures this iteration's
-				// values directly - no need for jQuery.proxy's old capture-struct workaround.
+				// If a template disappears, we want to release it
 				_et2.DOMContainer.addEventListener('clear', () => {
 					CalendarApp.views[view].etemplates[index] = _name;
 				}, {once: true});
@@ -4799,18 +4633,8 @@ export class CalendarApp extends EgwApp
 	 */
 	public static _daywise_cache_id(date, owner)
 	{
-		if(typeof date === 'object')
-		{
-			date =  date.getUTCFullYear() + sprintf('%02d',date.getUTCMonth()+1) + sprintf('%02d',date.getUTCDate());
-		}
-
-		// If the owner is not set, 0, or the current user, don't bother adding it
-		let _owner = (owner && owner.toString() != '0') ? owner.toString() : '';
-		if(_owner == egw.user('account_id'))
-		{
-			_owner = '';
-		}
-		return CalendarApp.DAYWISE_CACHE_ID+'::'+date+(_owner ? '-' + _owner : '');
+		// The same id the views' day columns register for
+		return daywiseCacheId(date, owner, egw.user('account_id'));
 	}
 
 	/**
@@ -4842,7 +4666,7 @@ export class CalendarApp extends EgwApp
 			}
 			et2.getWidgetById('new_alarm[options]').value = '300';
 			et2.getWidgetById('new_alarm[owner]').value = '0';	// all participants
-			(<et2_button>et2.getWidgetById('button[add_alarm]')).click(event);
+			(<et2_button>et2.getWidgetById('button[add_alarm]')).click();
 		}
 	}
 
@@ -4907,6 +4731,212 @@ export class CalendarApp extends EgwApp
 		});
 	}
 }
+
+
+/**
+ * Some handy date calculations, CalendarApp.date
+ * All take either a Date object or full date with timestamp (Z)
+ *
+ * Method-shorthand (not arrow functions) throughout: end_of_week() calls this.start_of_week(),
+ * relying on `this` being this object.
+ */
+export const calendarDate = {
+	toString(date) : string
+	{
+		// Ensure consistent formatting using UTC, avoids problems with comparison
+		// and timezones
+		if(typeof date === 'string') date = new Date(date);
+		return date.getUTCFullYear() +'-'+
+			sprintf("%02d",date.getUTCMonth()+1) + '-'+
+			sprintf("%02d",date.getUTCDate()) + 'T'+
+			sprintf("%02d",date.getUTCHours()) + ':'+
+			sprintf("%02d",date.getUTCMinutes()) + ':'+
+			sprintf("%02d",date.getUTCSeconds()) + 'Z';
+	},
+
+	/**
+	* Formats one or two dates (range) as long date (full monthname), optionaly with a time
+	*
+	* Take care of any timezone issues before you pass the dates in.
+	*
+	* @param {Date} first first date
+	* @param {Date} last =0 last date for range, or false for a single date
+	* @param {boolean} display_time =false should a time be displayed too
+	* @param {boolean} display_day =false should a day-name prefix the date, eg. monday June 20, 2006
+	* @return string with formatted date
+	*/
+	long_date(first, last, display_time, display_day) : string
+	{
+		if(!first) return '';
+		if(typeof first === 'string')
+		{
+			first = new Date(first);
+		}
+		const first_format = new Date(first.valueOf() + first.getTimezoneOffset() * 60 * 1000);
+
+		if(typeof last == 'string' && last)
+		{
+			last = new Date(last);
+		}
+		if(!last || typeof last !== 'object')
+		{
+			 last = false;
+		}
+		// Declared here (not inside the if(last) below) since it's read again in the switch
+		// and after the loop
+		let last_format;
+		if(last)
+		{
+			last_format = new Date(last.valueOf() + last.getTimezoneOffset() * 60 * 1000);
+		}
+
+		if(!display_time)
+		{
+			display_time = false;
+		}
+		if(!display_day)
+		{
+			display_day = false;
+		}
+
+		let range = '';
+
+		const datefmt = egw.preference('dateformat') || 'Y/m/d';
+
+		const month_before_day = datefmt[0].toLowerCase() == 'm' ||
+			datefmt[2].toLowerCase() == 'm' && datefmt[4] == 'd';
+
+		if (display_day)
+		{
+			range = flatpickr.formatDate(first_format, 'l') + (datefmt[0] != 'd' ? ' ' : ', ');
+		}
+		for (let i = 0; i < 5; i += 2)
+		{
+			switch(datefmt[i])
+			{
+				case 'd':
+					range += first.getUTCDate()+ (datefmt[1] == '.' ? '.' : '');
+					if (last && (first.getUTCMonth() != last.getUTCMonth() || first.getUTCFullYear() != last.getUTCFullYear()))
+					{
+						if (!month_before_day)
+						{
+							range += " " + egw.lang(flatpickr.formatDate(first_format, "F"));
+						}
+						if (first.getFullYear() != last.getFullYear() && datefmt[0] != 'Y')
+						{
+							range += (datefmt[0] != 'd' ? ', ' : ' ') + first.getFullYear();
+						}
+						if (display_time)
+						{
+							range += ' ' + formatTime(first_format);
+						}
+						if (!last)
+						{
+							return range;
+						}
+						range += ' - ';
+
+						if (first.getFullYear() != last.getFullYear() && datefmt[0] == 'Y')
+						{
+							range += last.getUTCFullYear() + ', ';
+						}
+
+						if (month_before_day)
+						{
+							range += egw.lang(flatpickr.formatDate(last_format, 'l'));
+						}
+					}
+					else if (last)
+					{
+						if (display_time)
+						{
+							range += ' ' + formatTime(last_format);
+						}
+						if(last)
+						{
+							range += ' - ';
+						}
+					}
+					if(last)
+					{
+						range += ' ' + last.getUTCDate() + (datefmt[1] == '.' ? '.' : '');
+					}
+					break;
+				case 'm':
+				case 'M':
+					range += ' ' + egw.lang(flatpickr.formatDate(month_before_day || !last ? first_format : last_format, "F")) + ' ';
+					break;
+				case 'Y':
+					if (datefmt[0] != 'm')
+					{
+						range += ' ' + (datefmt[0] == 'Y' ? first.getUTCFullYear()+(datefmt[2] == 'd' ? ', ' : ' ') : last.getUTCFullYear()+' ');
+					}
+					break;
+			}
+		}
+		if (display_time && last)
+		{
+			range += ' ' + formatTime(last_format);
+		}
+		if (datefmt[4] == 'Y' && datefmt[0] == 'm')
+		{
+			 range += ', ' + last.getUTCFullYear();
+		}
+		return range;
+	},
+	/**
+	* Calculate iso8601 week-number, which is defined for Monday as first day of week only
+	*
+	* We adjust the day, if user prefs want a different week-start-day
+	*
+	* @param {string|Date} _date
+	* @return string
+	*/
+	week_number(_date)
+	{
+		const d = new Date(_date);
+		const day = d.getUTCDay();
+
+		// if week does not start Monday and date is Sunday --> add one day
+		if (egw.preference('weekdaystarts','calendar') != 'Monday' && !day)
+		{
+			d.setUTCDate(d.getUTCDate() + 1);
+		}
+		// if week does start Saturday and $time is Saturday --> add two days
+		else if (egw.preference('weekdaystarts','calendar') == 'Saturday' && day == 6)
+		{
+			d.setUTCDate(d.getUTCDate() + 2);
+		}
+
+		return flatpickr.formatDate(new Date(d.valueOf() + d.getTimezoneOffset() * 60 * 1000), "W");
+	},
+	start_of_week(date)
+	{
+		const d = new Date(date);
+		const day = d.getUTCDay();
+		let diff = 0;
+		switch(egw.preference('weekdaystarts','calendar'))
+		{
+			case 'Saturday':
+				diff = day === 6 ? 0 : day === 0 ? -1 : -(day + 1);
+				break;
+			case 'Monday':
+				diff = day === 0 ? -6 : 1-day;
+				break;
+			case 'Sunday':
+			default:
+				diff = -day;
+		}
+		d.setUTCDate(d.getUTCDate() + diff);
+		return d;
+	},
+	end_of_week(date)
+	{
+		const d = this.start_of_week(date);
+		d.setUTCDate(d.getUTCDate() + 6);
+		return d;
+	}
+};
 
 if(typeof app.classes.calendar == "undefined")
 {

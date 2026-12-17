@@ -51,6 +51,7 @@ alarm management	calendar	en	Alarm management
 alarms	calendar	en	Alarms
 all day	calendar	en	All day
 all events	calendar	en	All events
+all except my own	calendar	en	All except my own
 all exceptions are converted into single events.	calendar	en	All exceptions are converted into single events.
 all future	calendar	en	All future
 all incl. rejected	calendar	en	All incl. rejected
@@ -423,6 +424,7 @@ no response	calendar	en	No response
 no rights to export more than %1 entries!	calendar	en	No rights to export more than %1 entries!
 no, users will need to contact users with direct booking permission	calendar	en	No, users will need to contact users with direct booking permission
 non blocking	calendar	en	Non blocking
+non-blocking only	calendar	en	Non-blocking only
 not	calendar	en	Not
 not rejected	calendar	en	Not rejected
 nothing to update, version is already %1.	calendar	en	Nothing to update, version is already %1.
@@ -717,8 +719,10 @@ what should links to the calendar events display in other applications.	calendar
 when changing the month	calendar	en	When changing the month and year.\nIf Yes, the check mark to adopt is removed.
 when selected, birthdays and/or holidays will be displayed as events in your calendar. please note that this option only changes the appereance inside of egroupware, but does not change the information being sent via ical or other calendar interfaces.	calendar	en	When selected, birthdays and/or holidays will be displayed as events in your calendar. Please note that this option only changes the appearance inside of EGroupware, but does not change the information being sent via iCal or other calendar interfaces.
 which view to show on home page	calendar	en	Which view to show on home page
+which whole day events the day, week and month views show as a line above the day, instead of as a block over the whole day. events you participate in count as your own.	calendar	en	Which whole day events the day, week and month views show as a line above the day, instead of as a block over the whole day. Events you participate in count as your own.
 while selecting up to x users day- and weekview is not consolidated (5 is used when not set)	admin	en	Minimum number of users for showing day and week views as consolidated. Default = 5
 whole day	calendar	en	Whole day
+whole day events shown above the day	calendar	en	Whole day events shown above the day
 with credentials included	calendar	en	With credentials included
 wk	calendar	en	Wk
 work day ends on	calendar	en	Work day ends on

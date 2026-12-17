@@ -2082,10 +2082,9 @@ describe("Et2Nextmatch action setup", () =>
 	 *   unregisterAction() could never remove it. Any widget that re-registers
 	 *   on the same node/AOI (Et2NextmatchActionController.
 	 *   syncDragDropRegistration(), called on every render; Et2Tree's
-	 *   _link_actions(); calendar's et2_widget_timegrid on window resize; any
-	 *   Et2Widget re-running set_actions()) would accumulate one more listener
-	 *   per re-registration on mobile, firing the default action once per
-	 *   accumulated listener.
+	 *   _link_actions(); any Et2Widget re-running set_actions()) would
+	 *   accumulate one more listener per re-registration on mobile, firing
+	 *   the default action once per accumulated listener.
 	 *
 	 * Pass criteria:
 	 * - After register -> unregister -> register, exactly one real 'click'

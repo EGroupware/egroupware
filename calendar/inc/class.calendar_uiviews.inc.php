@@ -1030,6 +1030,8 @@ class calendar_uiviews extends calendar_ui
 		$tmpl->setElementAttribute('planner','end_date', Api\DateTime::to($this->last, Api\DateTime::ET2));
 		$tmpl->setElementAttribute('planner','owner', $search_params['users']);
 		$tmpl->setElementAttribute('planner','group_by', $this->sortby);
+		// The weekend as the week view shows it (the calendar app sets it from its state, a home page favourite does not)
+		$tmpl->setElementAttribute('planner','show_weekend', $this->cal_prefs['days_in_weekview'] != 5);
 		// Get the actions
 		$tmpl->setElementAttribute('planner','actions',$this->get_actions());
 
@@ -1110,11 +1112,12 @@ class calendar_uiviews extends calendar_ui
 			array(
 				'id' => $week_start->format('Ymd')
 			);
-			$home->setElementAttribute("view[$week]",'onchange',false);
-			$home->setElementAttribute("view[$week]",'granularity',$granularity);
-			$home->setElementAttribute("view[$week]",'show_weekend', $this->search_params['weekend']);
 			$week++;
 		}
+		// Don't notify the calendar app of date changes
+		$home->setElementAttribute('view','onchange','return false;');
+		$home->setElementAttribute('view','granularity',$granularity);
+		$home->setElementAttribute('view','show_weekend', $this->showWeekend());
 
 		// Get the actions
 		$home->setElementAttribute('view','actions',$this->get_actions());
@@ -1219,22 +1222,10 @@ class calendar_uiviews extends calendar_ui
 		$users = $this->search_params['users'];
 		if (!is_array($users)) $users = array($users);
 
+		// The calendar app sets the rows of its views, only a home portlet gets them from here
 		$content = array('view' => array());
 
-		if(!$home)
-		{
-			// Fill with the minimum needed 'weeks'
-			$min = max(
-				6, // Some months need 6 weeks for full display
-				$this->cal_prefs['multiple_weeks'],  // WeekN view
-				$this->cal_prefs['week_consolidate'] // We collapse after this many users
-			);
-			for($i = 0; $i < $min; $i++)
-			{
-				$content['view'][] = array();
-			}
-		}
-		else
+		if($home)
 		{
 			// Always do 7 days for a week so scrolling works properly
 			if($days != 4)
@@ -1248,25 +1239,22 @@ class calendar_uiviews extends calendar_ui
 				$days == 1 // Showing just 1 day
 			)
 			{
-				$content['view'][] = $this->tagWholeDayOnTop($this->bo->search($search_params)) +
-					array('owner' => $users);
+				$content['view'][] = (array)$this->tagWholeDayOnTop($this->bo->search($search_params)) +
+					array('id' => $this->first->format('Ymd'), 'owner' => $users);
 			}
 			else
 			{
 				foreach($users as $uid)
 				{
 					$search_params['users'] = $uid;
-					$content['view'][] = $this->tagWholeDayOnTop($this->bo->search($search_params))
-						 + array('owner' => $uid);
+					$content['view'][] = (array)$this->tagWholeDayOnTop($this->bo->search($search_params))
+						 + array('id' => $this->first->format('Ymd').'-'.$uid, 'owner' => $uid);
 				}
 			}
 		}
 		$tmpl = $home ? $home :new Etemplate('calendar.view');
-		foreach(array_keys($content['view']) as $index)
-		{
-			$tmpl->setElementAttribute("view[$index]",'granularity',$granularity);
-			$tmpl->setElementAttribute("view[$index]",'show_weekend',$this->search_params['weekend']);
-		}
+		$tmpl->setElementAttribute('view','granularity',$granularity);
+		$tmpl->setElementAttribute('view','show_weekend', $this->showWeekend());
 
 		// Get the actions
 		$tmpl->setElementAttribute('view','actions',$this->get_actions());
@@ -1517,6 +1505,23 @@ class calendar_uiviews extends calendar_ui
 		}
 
 		return $actions;
+	}
+
+	/**
+	 * Whether the views show Saturdays and Sundays
+	 *
+	 * The value of the favourite shown (search parameter "weekend"), else the one the user last
+	 * chose in the calendar (saved state "weekend"); with neither the weekend is shown, as the
+	 * calendar app does for a state without it.  The view widgets do not show it by themselves.
+	 *
+	 * @return bool
+	 */
+	protected function showWeekend() : bool
+	{
+		$saved = is_array($this->cal_prefs['saved_states'] ?? null) ? $this->cal_prefs['saved_states'] : [];
+		$weekend = $this->search_params['weekend'] ?? $saved['weekend'] ?? true;
+
+		return !in_array($weekend, [false, 0, '0', 'false', ''], true);
 	}
 
 	/**

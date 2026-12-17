@@ -350,6 +350,21 @@ class calendar_hooks
 				'admin'  => False,
 				'default' => ['weekN', 'month'],
 			),
+			'whole_day_display' => array(
+				'type'   => 'select',
+				'label'  => 'Whole day events shown above the day',
+				'name'   => 'whole_day_display',
+				'values' => array(
+					'non-blocking' => lang('Non-blocking only'),
+					'all'          => lang('All'),
+					'all-but-own'  => lang('All except my own'),
+					'none'         => lang('None'),
+				),
+				'help'   => 'Which whole day events the day, week and month views show as a line above the day, instead of as a block over the whole day. Events you participate in count as your own.',
+				'xmlrpc' => True,
+				'admin'  => False,
+				'default'=> 'non-blocking',
+			),
 			'2.section' => array(
 				'type'  => 'section',
 				'title' => lang('appointment settings'),

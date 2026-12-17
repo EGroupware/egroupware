@@ -29,42 +29,23 @@
 		float: none;
 		display: initial;
 	}
-	div.calDescRow {
-		height: 30px;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		overflow: hidden;
-	}
 
 	#calendar-list  {
 		margin-right: 0px;
-		button.plus_button {bottom: 85px ;}
 	}
 	#calendar-edit_category {max-width: 100%;}
 	#calendar-edit #calendar-edit_whole_day {margin:0;}
 	.quantity{margin-left:5px;}
-	#popupMainDiv .et2_date.calendar_alarm_date_display {padding-left: 3px;}
-	#calendar-view {
-		button.plus_button {
-			bottom: 15px;
-		}
+	#calendar-view .plus_button {
+		align-self: flex-end;
 	}
 
-	#calendar-edit button#calendar-edit_freetime {
-		margin-left: 0;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		overflow: hidden;
-		padding-right: 0;
-		height: 45px;
-		vertical-align: top;
-		width: 100%;
-	}
 	#calendar-view_header_dateIndicator {
 		display: block;
+		flex: none;
 		text-align: center;
-		padding: 4px;
-		font-size: 10pt;
+		padding: var(--sl-spacing-2x-small);
+		font-size: var(--sl-font-size-small);
 		color: #707070;
 	}
 }

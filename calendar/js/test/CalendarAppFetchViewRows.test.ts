@@ -72,3 +72,59 @@ describe('CalendarApp._fetchViewRows()', () =>
 		assert.deepEqual(await app._fetchViewRows('exec_id', {start: 0}, {}, 'calendar'), empty);
 	});
 });
+
+/**
+ * Contract: CalendarApp._fetch_data() hides the views' loading indicator only when every request
+ * it sent is answered (a view with one row per owner sends one request per owner), not when the
+ * first answer arrives.
+ *
+ * Setup: a bare Object.create(CalendarApp.prototype) with a stubbed egw.dataFetch() that keeps the
+ * callbacks, answered by the test in turn.
+ */
+describe('CalendarApp._fetch_data() and the loading indicator', () =>
+{
+	let CalendarAppClass : typeof CalendarApp;
+	let app : any;
+	let callbacks : Function[];
+	let loading : sinon.SinonSpy;
+
+	before(async function()
+	{
+		this.timeout(10000);
+		CalendarAppClass = (await import(APP_SOURCE)).CalendarApp;
+	});
+
+	beforeEach(() =>
+	{
+		callbacks = [];
+		loading = sinon.spy();
+		app = Object.create(CalendarAppClass.prototype);
+		Object.assign(app, {
+			appname: 'calendar',
+			_queries_in_progress: [],
+			_fetchesInFlight: 0,
+			_setViewsLoading: loading,
+			sidebox_et2: {getInstanceManager: () => ({etemplate_exec_id: 'exec'})},
+			egw: {
+				dataFetch: (exec, range, query, app, callback, context) => callbacks.push(callback.bind(context)),
+				loading_prompt: () => {}
+			}
+		});
+	});
+
+	const state = (owner : string) => ({view: 'week', first: '2026-12-14T00:00:00Z', last: '2026-12-20T23:59:59Z', owner: [owner]});
+	const answer = {order: [], total: 0, rows: {}};
+
+	it('keeps the views loading until the last of several requests is answered', () =>
+	{
+		app._fetch_data(state('5'), null);
+		app._fetch_data(state('6'), null);
+		assert.lengthOf(callbacks, 2);
+
+		callbacks[0](answer);
+		assert.isFalse(loading.calledWith(false), 'one owner still loading');
+
+		callbacks[1](answer);
+		assert.isTrue(loading.calledOnceWithExactly(false));
+	});
+});

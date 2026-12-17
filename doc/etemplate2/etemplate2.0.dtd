@@ -46,7 +46,7 @@
                     |et2-tree-dropdown|et2-url|et2-url-email|et2-url-fax|et2-url-phone|et2-vbox|et2-vfs-gid|et2-vfs-mime
                     |et2-vfs-mode|et2-vfs-name|et2-vfs-path|et2-vfs-select|et2-vfs-select-dialog|et2-vfs-select-row
                     |et2-vfs-size|et2-vfs-uid|et2-vfs-upload|et2-visually-hidden|old-box|et2-template|calendar-date
-                    |calendar-planner|calendar-timegrid|calendar-daycol|calendar-planner_row|et2-calendar-owner
+                    |calendar-planner|calendar-stack|et2-calendar-owner
                     |contact-fields|infolog-fields|kanban-board|kanban-card|projectmanager-gantt
                     |projectmanager-pricelist|projectmanager-select|projectmanager-select-erole|smallpart-cats-select
                     |smallpart-cl-measurement-L|smallpart-comment-timespan|smallpart-comment|smallpart-flag-time
@@ -6386,7 +6386,6 @@
 <!ATTLIST calendar-planner
     id CDATA #IMPLIED
     onchange CDATA #IMPLIED
-    onevent_change CDATA #IMPLIED
     width CDATA #IMPLIED
     height CDATA #IMPLIED
     slot CDATA #IMPLIED
@@ -6395,36 +6394,11 @@
     grow CDATA #IMPLIED
     span CDATA #IMPLIED>
 
-<!ELEMENT calendar-timegrid EMPTY>
+<!ELEMENT calendar-stack EMPTY>
 
-<!ATTLIST calendar-timegrid
+<!ATTLIST calendar-stack
     id CDATA #IMPLIED
     onchange CDATA #IMPLIED
-    onevent_change CDATA #IMPLIED
-    width CDATA #IMPLIED
-    height CDATA #IMPLIED
-    slot CDATA #IMPLIED
-    style CDATA #IMPLIED
-    full CDATA #IMPLIED
-    grow CDATA #IMPLIED
-    span CDATA #IMPLIED>
-
-<!ELEMENT calendar-daycol EMPTY>
-
-<!ATTLIST calendar-daycol
-    id CDATA #IMPLIED
-    width CDATA #IMPLIED
-    height CDATA #IMPLIED
-    slot CDATA #IMPLIED
-    style CDATA #IMPLIED
-    full CDATA #IMPLIED
-    grow CDATA #IMPLIED
-    span CDATA #IMPLIED>
-
-<!ELEMENT calendar-planner_row EMPTY>
-
-<!ATTLIST calendar-planner_row
-    id CDATA #IMPLIED
     width CDATA #IMPLIED
     height CDATA #IMPLIED
     slot CDATA #IMPLIED

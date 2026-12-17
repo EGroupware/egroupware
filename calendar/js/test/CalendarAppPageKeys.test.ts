@@ -207,11 +207,11 @@ describe('CalendarApp PageUp / PageDown shortcuts and swipe', () =>
 		{
 			appElement = document.createElement('div');
 			viewContainer = document.createElement('div');
-			viewContainer.innerHTML = '<div class="calendar_calTimeGrid"><span>day</span></div>';
+			viewContainer.innerHTML = '<calendar-stack><span>day</span></calendar-stack>';
 			appElement.append(viewContainer);
 			document.body.append(appElement);
 			savedEtemplates = CalendarAppClass.views.week.etemplates;
-			CalendarAppClass.views.week.etemplates = [{DOMContainer: viewContainer}];
+			CalendarAppClass.views.week.etemplates = [<any>{DOMContainer: viewContainer}];
 		});
 
 		afterEach(() =>
@@ -244,7 +244,7 @@ describe('CalendarApp PageUp / PageDown shortcuts and swipe', () =>
 		{
 			main._bindViewNavigation(appElement);
 			const day = viewContainer.querySelector('span');
-			const grid = viewContainer.querySelector('.calendar_calTimeGrid');
+			const grid = viewContainer.querySelector('calendar-stack');
 			swipe(main, day, 'left');
 			swipe(main, day, 'right');
 			assert.equal(main._scroll_animate.callCount, 2);
@@ -278,8 +278,7 @@ describe('CalendarApp PageUp / PageDown shortcuts and swipe', () =>
 			viewContainer.append(dialog);
 			swipe(main, inDialog, 'left');
 
-			const calEvent = document.createElement('div');
-			calEvent.className = 'calendar_calEvent';
+			const calEvent = document.createElement('calendar-event');
 			const eventText = document.createElement('span');
 			calEvent.append(eventText);
 			viewContainer.append(calEvent);
