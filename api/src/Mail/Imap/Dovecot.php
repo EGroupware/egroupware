@@ -89,6 +89,46 @@ class Dovecot extends Mail\Imap
 	}
 
 	/**
+	 * Dovecot supports groups in ACLs as "$<groupname>"
+	 *
+	 * @return boolean
+	 */
+	function supportsGroupAcl()
+	{
+		return true;
+	}
+
+	/**
+	 * Reimplemented to return "$<groupname>" for a group
+	 *
+	 * @param string|int $_username account_id or account_lid
+	 * @return ?string null for an unknown group
+	 */
+	function getMailBoxUserName($_username)
+	{
+		if (is_numeric($_username) && $_username < 0)
+		{
+			return ($account_lid = Api\Accounts::id2name((int)$_username)) ? self::ACL_GROUP_PREFIX.$account_lid : null;
+		}
+		return parent::getMailBoxUserName($_username);
+	}
+
+	/**
+	 * Reimplemented to return the (negative) account_id of a "$<groupname>" identifier
+	 *
+	 * @param string $_username
+	 * @return int|boolean
+	 */
+	function getMailBoxAccountId($_username)
+	{
+		if (str_starts_with((string)$_username, self::ACL_GROUP_PREFIX))
+		{
+			return $GLOBALS['egw']->accounts->name2id(substr($_username, strlen(self::ACL_GROUP_PREFIX)), 'account_lid', 'g');
+		}
+		return parent::getMailBoxAccountId($_username);
+	}
+
+	/**
 	 * Create mailbox string from given mailbox-name and user-name
 	 *
 	 * Admin connection in Dovecot is always for a given user, we can simply use INBOX here.

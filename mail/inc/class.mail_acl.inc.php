@@ -76,6 +76,8 @@ class mail_acl
 		'edit'	=> True,
 		'ajax_setACL' => True,
 		'ajax_deleteACL' => True,
+		'ajax_groupAclUsable' => True,
+		'ajax_setGroupAclMode' => True,
 	);
 
 	/**
@@ -387,6 +389,8 @@ class mail_acl
 		// which operates outside the grid's own array-manager scope (unlike the CSS-class
 		// strings above, which are template attribute bindings resolved server-side already)
 		$content['acl_sw_tied'] = $seenWriteTied;
+		// on Stalwart only groups with a principal can be used, app.ts aclAccountChanged() checks a picked group
+		$content['acl_group_check'] = $this->imap instanceof Mail\Imap\Stalwart && $this->imap->supportsGroupAcl();
 
 		// set a custom autocomplete method for mailbox taglist
 		if ($account_id)
@@ -474,7 +478,7 @@ class mail_acl
      */
 	function update_acl ($content, &$msg, &$all_ok=null)
 	{
-		$validator = array();
+		$validator = $unusable = array();
 		$all_ok = true;
 
 		foreach ($content['grid'] as $keys => $value)
@@ -495,12 +499,13 @@ class mail_acl
 					$options['rights'] .=  $right[1];
 				}
 			}
-			$username = self::_extract_acc_id($content['grid'][$keys]['acc_id']);
-
-			//error_log(__METHOD__."(".__LINE__.") setACL($content[mailbox], $username, ".array2string($options).", $recursive)");
-			if (is_numeric($username) && ($u = $this->imap->getMailBoxUserName($username)))
-			{
-				$username = $u;
+			try {
+				$username = $this->aclIdentifier($content['grid'][$keys]['acc_id']);
+			}
+			catch (Api\Exception\WrongUserinput $e) {
+				$unusable[] = $e->getMessage();
+				$all_ok = false;
+				continue;
 			}
 			if (!empty($username))
 			{
@@ -524,6 +529,11 @@ class mail_acl
 					$msg = lang("Could not save the ACL because some names are empty");
 				}
 			}
+		}
+		// the message of a following row would hide it otherwise
+		if ($unusable)
+		{
+			$msg = implode("\n", array_filter(array_merge($unusable, [$msg])));
 		}
 		if (is_array($validator))
 		{
@@ -568,11 +578,13 @@ class mail_acl
 		$row_num = array_keys($content['grid']['delete'],"pressed");
 		if ($row_num) $row_num = $row_num[0];
 		$recursive = $content['grid'][$row_num]['acl_recursive'];
-		$identifier = self::_extract_acc_id($content['grid'][$row_num]['acc_id']);
 		$content['mailbox'] = is_array($content['mailbox'])? $content['mailbox'][0] : $content['mailbox'];
-		if (is_numeric($identifier) && ($u = $this->imap->getMailBoxUserName($identifier)))
-		{
-			$identifier = $u;
+		try {
+			$identifier = $this->aclIdentifier($content['grid'][$row_num]['acc_id']);
+		}
+		catch (Api\Exception\WrongUserinput $e) {
+			$msg = $e->getMessage();
+			return false;
 		}
 		//error_log(__METHOD__.__LINE__."(".$content['mailbox'].", ".$identifier.", ".$recursive.")");
 		if(($res = $this->deleteACL($content['mailbox'], $identifier,$recursive,$msg)))
@@ -663,9 +675,14 @@ class mail_acl
 
 		$msg = null;
 		// identifier comes from the account-picker widget, which (like acc_id in
-		// update_acl()) may submit an array-wrapped value - unwrap it the same way
-		// remove_acl() already does for the synchronous single-folder delete
-		$identifier = self::_extract_acc_id($content['identifier']);
+		// update_acl()) may submit an array-wrapped value and an account_id, which needs mapping
+		try {
+			$identifier = $this->aclIdentifier($content['identifier']);
+		}
+		catch (Api\Exception\WrongUserinput $e) {
+			Api\Json\Response::get()->error($e->getMessage());
+			return;
+		}
 		if (($ok = $this->deleteACL($content['mailbox'], $identifier, false, $msg)))
 		{
 			Api\Json\Response::get()->data($content['mailbox']);
@@ -674,6 +691,138 @@ class mail_acl
 		{
 			Api\Json\Response::get()->error($msg);
 		}
+	}
+
+	/**
+	 * Ajax callback checking if a group picked in the account select can be used in an ACL
+	 *
+	 * Used by mail/js/app.ts aclAccountChanged() for Stalwart, where only groups with a principal can.
+	 *
+	 * @param int $acc_id
+	 * @param int $group_id
+	 */
+	public function ajax_groupAclUsable($acc_id, $group_id)
+	{
+		Api\Json\Response::get()->data($this->groupAclUsable(self::stalwartSmtp($acc_id), (int)$group_id));
+	}
+
+	/**
+	 * Can a group be used in an ACL, answered for non-admins only for groups their account select offers
+	 *
+	 * Non-admins get only what aclAccountChanged() needs for them, email and sync mode are for the admin-only dialog.
+	 *
+	 * @param ?Mail\Smtp\Stalwart $smtp of the mail account, null for other mail servers
+	 * @param int $group_id
+	 * @return array see groupAclState(), only "usable" and "name" for non-admins
+	 * @throws Api\Exception\WrongParameter if $group_id is no group, or one the user can not see
+	 */
+	protected function groupAclUsable(?Mail\Smtp\Stalwart $smtp, int $group_id) : array
+	{
+		if (!empty($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			return $this->groupAclState($smtp, $group_id);
+		}
+		// same rules as the account select: read-only for account_selection "none", otherwise the groups link_query() offers
+		$options = ['account_type' => 'groups'];
+		if (($GLOBALS['egw_info']['user']['preferences']['common']['account_selection'] ?? null) === 'none' ||
+			!array_key_exists($group_id, Api\Accounts::link_query('', $options)))
+		{
+			throw new Api\Exception\WrongParameter("Invalid group #$group_id!");
+		}
+		return array_intersect_key($this->groupAclState($smtp, $group_id), array_flip(['usable', 'name']));
+	}
+
+	/**
+	 * Ajax callback changing a group without email to an ACL group, so it can be used in an ACL (admin only)
+	 *
+	 * Runs the same admin command as the group edit dialog, so the change is logged and synced by its hook.
+	 *
+	 * @param int $acc_id
+	 * @param int $group_id
+	 * @throws Api\Exception\NoPermission\Admin
+	 * @throws Api\Exception\WrongParameter
+	 */
+	public function ajax_setGroupAclMode($acc_id, $group_id)
+	{
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			throw new Api\Exception\NoPermission\Admin;
+		}
+		$group_id = (int)$group_id;
+		if (!($smtp = self::stalwartSmtp($acc_id)))
+		{
+			throw new Api\Exception\WrongParameter("Account #$acc_id does not use Stalwart!");
+		}
+		$state = $this->groupAclState($smtp, $group_id);
+		// a group with email is a distribution list or shared mailbox, changing it would break that
+		if ($state['has_email'])
+		{
+			Api\Json\Response::get()->error(lang('Group %1 can not be used in an ACL, only ACL groups and shared mailboxes can.',
+				Api\Accounts::id2name($group_id)));
+			return;
+		}
+		if ($state['mode'] !== Mail\Smtp\Stalwart::GROUP_SYNC_ACL)
+		{
+			$cmd = new admin_cmd_edit_group([
+				'account' => $group_id,
+				'set' => ['stalwart_sync' => Mail\Smtp\Stalwart::GROUP_SYNC_ACL],
+				'old' => ['stalwart_sync' => $state['mode']],
+			]);
+			// drop what earlier hooks of this request collected, so only failures of this command get reported
+			Mail\Hooks::errors();
+			$cmd->run();
+			// the hook does not abort the command, it only collects what the mail server refused
+			$errors = Mail\Hooks::errors();
+			$state = $this->groupAclState($smtp, $group_id);
+		}
+		if (!$state['usable'])
+		{
+			Api\Json\Response::get()->error(implode("\n", array_merge(
+				[lang('Could not change group %1 to an ACL group!', Api\Accounts::id2name($group_id))], $errors ?? [])));
+			return;
+		}
+		Api\Json\Response::get()->data($state);
+	}
+
+	/**
+	 * Smtp\Stalwart knowing how groups are synced, for a Stalwart mail account
+	 *
+	 * @param int $acc_id
+	 * @return ?Mail\Smtp\Stalwart null for other mail servers
+	 */
+	protected static function stalwartSmtp($acc_id) : ?Mail\Smtp\Stalwart
+	{
+		$imap = Mail\Account::read((int)$acc_id)->imapServer();
+		return $imap instanceof Mail\Imap\Stalwart ? $imap->stalwartSmtp() : null;
+	}
+
+	/**
+	 * Can a group be used in an ACL
+	 *
+	 * @param ?Mail\Smtp\Stalwart $smtp of the mail account, null for other mail servers
+	 * @param int $group_id
+	 * @return array values for keys "usable", "mode" (Stalwart sync mode or null), "has_email" and "name"
+	 * @throws Api\Exception\WrongParameter if $group_id is no group
+	 */
+	protected function groupAclState(?Mail\Smtp\Stalwart $smtp, int $group_id) : array
+	{
+		if ($group_id >= 0 || !Api\Accounts::id2name($group_id))
+		{
+			throw new Api\Exception\WrongParameter("Invalid group #$group_id!");
+		}
+		$state = [
+			'usable' => true,
+			'mode' => null,
+			'has_email' => (bool)Api\Accounts::id2name($group_id, 'account_email'),
+			'name' => Api\Accounts::id2name($group_id),
+		];
+		// other servers (eg. Dovecot) can use all groups
+		if ($smtp)
+		{
+			$state['usable'] = $smtp->groupAclIdentifier($group_id) !== null;
+			$state['mode'] = $smtp->groupSyncMode($group_id, null, false);
+		}
+		return $state;
 	}
 
 	/**
@@ -858,6 +1007,32 @@ class mail_acl
 	private static function _extract_acc_id ($acc_id)
 	{
 		return is_array($acc_id)?$acc_id[0]:$acc_id;
+	}
+
+	/**
+	 * ACL identifier of a value from the account select: account_ids get mapped, a free entry is used as is
+	 *
+	 * @param int|string|array $acc_id
+	 * @return ?string
+	 * @throws Api\Exception\WrongUserinput for a group the mail server can not use in an ACL
+	 */
+	protected function aclIdentifier($acc_id)
+	{
+		$acc_id = self::_extract_acc_id($acc_id);
+		if (is_numeric($acc_id))
+		{
+			if (($identifier = $this->imap->getMailBoxUserName($acc_id)))
+			{
+				return $identifier;
+			}
+			// eg. a Stalwart group synced as distribution list has no principal, it would fail with "No JMAP principal found"
+			if ($acc_id < 0)
+			{
+				throw new Api\Exception\WrongUserinput(lang('Group %1 can not be used in an ACL, only ACL groups and shared mailboxes can.',
+					Api\Accounts::id2name($acc_id)));
+			}
+		}
+		return $acc_id;
 	}
 
     /**

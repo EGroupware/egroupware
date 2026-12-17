@@ -198,6 +198,86 @@ class Stalwart extends Jmap
 	}
 
 	/**
+	 * Groups can be used in ACLs, if they have a Group principal (sync mode acl or mailbox)
+	 *
+	 * Plain Jmap does not, as only Smtp\Stalwart knows how a group is synced.
+	 *
+	 * @return boolean
+	 */
+	function supportsGroupAcl()
+	{
+		return (bool)$this->stalwartSmtp();
+	}
+
+	/**
+	 * Reimplemented to return the email of a group's principal, see Smtp\Stalwart::groupAclIdentifier()
+	 *
+	 * @param string|int $_username account_id or account_lid
+	 * @return ?string null for a group without a principal (sync mode none or list)
+	 */
+	function getMailBoxUserName($_username)
+	{
+		if (is_numeric($_username) && $_username < 0 && ($smtp = $this->stalwartSmtp()))
+		{
+			return $smtp->groupAclIdentifier((int)$_username);
+		}
+		return parent::getMailBoxUserName($_username);
+	}
+
+	/**
+	 * Reimplemented to also find groups by the email of their principal
+	 *
+	 * @param string $_username
+	 * @return int|boolean
+	 */
+	function getMailBoxAccountId($_username)
+	{
+		if (!($account_id = parent::getMailBoxAccountId($_username)) && ($smtp = $this->stalwartSmtp()))
+		{
+			$account_id = $smtp->groupByAclIdentifier($_username) ?? false;
+		}
+		return $account_id;
+	}
+
+	/**
+	 * Smtp\Stalwart of this account, which knows how groups are synced
+	 *
+	 * A personal account usually uses plain Smtp, then the managed account for all users on the same host is used.
+	 *
+	 * @return ?Api\Mail\Smtp\Stalwart null if there is none
+	 */
+	public function stalwartSmtp() : ?Api\Mail\Smtp\Stalwart
+	{
+		if (!isset($this->stalwartSmtp))
+		{
+			$this->stalwartSmtp = false;
+			if (is_a($this->params['acc_smtp_type'] ?? '', Api\Mail\Smtp\Stalwart::class, true))
+			{
+				$this->stalwartSmtp = (new Api\Mail\Account($this->params))->smtpServer();
+			}
+			else
+			{
+				foreach (Api\Mail\Account::search(true, 'params') as $params)
+				{
+					if (is_a($params['acc_smtp_type'] ?? '', Api\Mail\Smtp\Stalwart::class, true) &&
+						Api\Mail\Account::is_multiple($params) &&
+						strcasecmp($params['acc_imap_host'] ?? '', $this->params['acc_imap_host'] ?? '') === 0)
+					{
+						$this->stalwartSmtp = (new Api\Mail\Account($params))->smtpServer();
+						break;
+					}
+				}
+			}
+		}
+		return $this->stalwartSmtp ?: null;
+	}
+
+	/**
+	 * @var Api\Mail\Smtp\Stalwart|false|null false: account uses another SMTP class, null: not yet checked
+	 */
+	protected $stalwartSmtp;
+
+	/**
 	 * Bootstrap payload for browser clients that want to talk to Stalwart's JMAP API directly
 	 *
 	 * Never sends the refresh-token or password to the client: only a short-lived access-token

@@ -113,6 +113,7 @@ certificate in text	mail	en	Certificate in text
 certificate info for email %1	mail	en	Certificate info for email %1
 certificate issued by	mail	en	Certificate issued by
 change editor type	mail	en	Switch editor to HTML mode
+change group %1 to an acl group?	mail	en	Change group %1 to an ACL group?
 changed profile	mail	en	changed profile
 changing subject failed because of %1	mail	en	Changing subject failed because of %1
 changing subject failed folder %1 does not exist	mail	en	Changing subject failed, folder %1 does not exist
@@ -148,6 +149,7 @@ copy selected to	mail	en	Copy selected to
 copy to	mail	en	Copy to
 could not append message:	mail	en	Could not append Message:
 could not attach '%1': the original message is no longer available (deleted or moved).	mail	en	Could not attach '%1': the original message is no longer available (deleted or moved).
+could not change group %1 to an acl group!	mail	en	Could not change group %1 to an ACL group!
 could not decrypt stored private key, wrong passphrase?	mail	en	Could not decrypt stored private key, wrong passphrase?
 could not download %1	mail	en	Could not download %1.
 could not generate certificate!	mail	en	Could not generate certificate!
@@ -335,6 +337,7 @@ general settings	mail	en	General settings
 get acl rights failed from imap server!	mail	en	Get ACL rights failed from IMAP server!
 greater than	mail	en	Greater than
 green	mail	en	Green
+group %1 can not be used in an acl, only acl groups and shared mailboxes can.	mail	en	Group %1 can not be used in an ACL, only ACL groups and shared mailboxes can.
 group messages by thread	mail	en	Group messages by thread
 ham folder	mail	en	Ham folder
 handling of external http images / mixed content in mails	mail	en	Handling of external images / mixed content in emails

@@ -8546,6 +8546,85 @@ export class MailApp extends EgwApp
 	}
 
 	/**
+	 * Rights widgets of an ACL row, which aclAccountChanged() disabled (and were not readonly before)
+	 */
+	aclDisabledRows: {[rowId: string]: any[]} = {};
+
+	/**
+	 * Check a group picked in the ACL dialog can be used (Stalwart only)
+	 *
+	 * On Stalwart only groups with a principal (ACL group or shared mailbox) can be used.
+	 * For other groups the row's rights get disabled and the account select shows a warning,
+	 * an admin can change a group without email to an ACL group.
+	 *
+	 * @param {Event} _event
+	 * @param {Et2SelectAccount} _widget account select of the row
+	 */
+	aclAccountChanged(_event: Event, _widget: any)
+	{
+		if (this.et2.getArrayMgr('content').getEntry('acl_group_check') !== true) return;
+
+		const rowId = _widget.id.replace(/[^0-9.]+/g, '');
+		const groupId = parseInt(Array.isArray(_widget.value) ? _widget.value[0] : _widget.value);
+		// a user or free entry is always usable, a group gets checked below
+		this.aclDisableRow(rowId, _widget, false);
+		if (!(groupId < 0)) return;
+
+		const searchOptions: any = this.et2.getWidgetById('mailbox')?.searchOptions || {};
+		const acc_id = searchOptions.acc_id ?? searchOptions.mailaccount;
+		this.egw.request('mail.mail_acl.ajax_groupAclUsable', [acc_id, groupId]).then((state: any) =>
+		{
+			// the selection changed meanwhile
+			if (!state || state.usable || parseInt(Array.isArray(_widget.value) ? _widget.value[0] : _widget.value) !== groupId) return;
+
+			this.aclDisableRow(rowId, _widget, this.egw.lang('Group %1 can not be used in an ACL, only ACL groups and shared mailboxes can.', state.name));
+
+			if (!this.egw.user('apps')?.admin || state.has_email) return;
+
+			Et2Dialog.show_dialog((button_id) =>
+			{
+				if (button_id !== Et2Dialog.YES_BUTTON) return;
+
+				this.egw.request('mail.mail_acl.ajax_setGroupAclMode', [acc_id, groupId]).then((newState: any) =>
+				{
+					if (newState?.usable)
+					{
+						this.aclDisableRow(rowId, _widget, false);
+					}
+				});
+			}, this.egw.lang('Change group %1 to an ACL group?', state.name), this.egw.lang('Mail ACL'), {},
+				Et2Dialog.BUTTONS_YES_NO, Et2Dialog.WARNING_MESSAGE, undefined, this.egw);
+		});
+	}
+
+	/**
+	 * Disable the rights of an ACL row and show a warning on its account select, or enable them again
+	 *
+	 * @param {string} rowId
+	 * @param {Et2SelectAccount} accountWidget
+	 * @param {string|false} warning message to disable, false to enable again
+	 */
+	aclDisableRow(rowId: string, accountWidget: any, warning: string|false)
+	{
+		if (warning === false)
+		{
+			if (!this.aclDisabledRows[rowId]) return;
+			this.aclDisabledRows[rowId].forEach(widget => widget.set_readonly(false));
+			delete this.aclDisabledRows[rowId];
+			accountWidget.set_validation_error(false);
+			accountWidget.validate();
+			return;
+		}
+		// the mobile template has no widgets for some rights
+		const widgets = ['acl', ...this.aclRights.map(right => 'acl_'+right), 'acl_recursive']
+			.map(name => this.et2.getWidgetById(rowId+'['+name+']'))
+			.filter(widget => widget && !widget.readonly);
+		widgets.forEach(widget => widget.set_readonly(true));
+		this.aclDisabledRows[rowId] = [...(this.aclDisabledRows[rowId] || []), ...widgets];
+		accountWidget.set_validation_error(warning);
+	}
+
+	/**
 	 *
 	 * Choose the right common right option for common ACL selecBox
 	 *

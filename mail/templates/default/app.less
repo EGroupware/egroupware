@@ -1466,6 +1466,12 @@ et2-description.mailAclRotatedHeader .description--content {
 #mail-acl_grid tr > td:nth-child(2) {
 	padding-right: 1em;
 }
+/* the warning of the account select (app.mail.aclAccountChanged()) is one line by default (white-space: nowrap),
+ * which a longer text or narrow window cuts off: wrap it within the width of the select */
+#mail-acl_grid egw-validation-feedback[type] {
+	white-space: normal;
+	max-width: 100%;
+}
 /* JMAP-nonexistent rights (Lookup, obsolete virtual Create/Delete, Expunge - see
  * mail_acl::edit()'s $isJmap comment) - a CSS-only hide (not <column disabled="@...">, which
  * removes the cell and breaks the shared <colgroup> alignment for every column after it) keeps
