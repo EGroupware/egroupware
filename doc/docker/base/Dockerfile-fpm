@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ################################################################################
 ##
 ## EGroupware base-fpm image: extends base-php with the heavier extensions
@@ -15,10 +16,13 @@
 ################################################################################
 ARG BASE_IMAGE=quay.io/egroupware/php:base-latest
 
+# pie only publishes amd64/arm64 binaries, no arm/v7 - see ../base/Dockerfile
+FROM --platform=$BUILDPLATFORM ghcr.io/php/pie:1.5.5-bin AS pie
+
 FROM ${BASE_IMAGE}
 
 # PIE (PHP Installer for Extensions) replaces pecl, which the official php images no longer contain from PHP 8.6 on
-COPY --from=ghcr.io/php/pie:1.5.5-bin /pie /usr/bin/pie
+COPY --from=pie /pie /usr/bin/pie
 LABEL maintainer="rb@egroupware.org"
 
 ARG PHP_VERSION=8.5

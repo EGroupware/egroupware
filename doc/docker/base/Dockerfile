@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ################################################################################
 ##
 ## EGroupware base-php image: official PHP Alpine FPM image + the light,
@@ -11,6 +12,11 @@
 ##
 ################################################################################
 ARG PHP_VERSION=8.5
+
+# pie only publishes amd64/arm64 binaries, no arm/v7 - built as its own
+# --platform=$BUILDPLATFORM stage so it still resolves (and runs fine under buildx's qemu
+# emulation) when the image itself is being built for arm/v7
+FROM --platform=$BUILDPLATFORM ghcr.io/php/pie:1.5.5-bin AS pie
 
 FROM php:${PHP_VERSION}-fpm-alpine
 LABEL maintainer="rb@egroupware.org"
@@ -30,7 +36,7 @@ RUN sed -i 's/^www-data:x:82:82:/www-data:x:33:33:/' /etc/passwd \
 
 # PIE (PHP Installer for Extensions, https://github.com/php/pie) replaces pecl: the official php images no
 # longer contain pecl/pear from PHP 8.6 on. It is only used while building this image and removed again.
-COPY --from=ghcr.io/php/pie:1.5.5-bin /pie /usr/bin/pie
+COPY --from=pie /pie /usr/bin/pie
 
 RUN set -e \
 	# apk upgrade: security fixes of the Alpine packages since the official php image was built (build.sh checks for upgradable packages, so a rebuild actually removes them)

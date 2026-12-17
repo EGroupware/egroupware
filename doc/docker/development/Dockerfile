@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ################################################################################
 ##
 ## EGroupware development container, extending the shared egroupware/php
@@ -8,9 +9,12 @@
 ################################################################################
 ARG BASE_IMAGE=quay.io/egroupware/php:build-latest
 
+# pie only publishes amd64/arm64 binaries, no arm/v7 - see ../base/Dockerfile
+FROM --platform=$BUILDPLATFORM ghcr.io/php/pie:1.5.5-bin AS pie
+
 FROM ${BASE_IMAGE}
 
-COPY --from=ghcr.io/php/pie:1.5.5-bin /pie /usr/bin/pie
+COPY --from=pie /pie /usr/bin/pie
 LABEL maintainer="rb@egroupware.org"
 
 ARG VERSION=dev-master
