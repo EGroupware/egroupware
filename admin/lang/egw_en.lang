@@ -107,6 +107,7 @@ all accounts	admin	en	All accounts
 all acls	admin	en	All ACLs
 all applications	admin	en	All applications
 all applications of the user	admin	en	All applications of the user
+all egroupware apps, no direct stalwart access	admin	en	All EGroupware Apps, no direct Stalwart access
 all groups	admin	en	All groups
 all records and account information will be lost!	admin	en	All records and account information will be lost!
 all users	admin	en	All users
@@ -1060,6 +1061,13 @@ your last submission was less then %1 days ago!	admin	en	Your last submission wa
 your name	admin	en	Your name
 your session could not be verified.	admin	en	Your session could not be verified.
 stalwart sync	admin	en	Stalwart sync
+stalwart direct access (imap/pop3/smtp/jmap)	admin	en	Stalwart direct access (IMAP/POP3/SMTP/JMAP)
+instead of an egroupware app-password, create a stalwart-native app-password for direct imap/pop3/smtp/jmap access, bypassing egroupware entirely. only offered when creating a new token.	admin	en	Instead of an EGroupware app-password, create a Stalwart-native app-password for direct IMAP/POP3/SMTP/JMAP access, bypassing EGroupware entirely. Only offered when creating a new token.
+a stalwart app-password cannot be reactivated once revoked	admin	en	A Stalwart app-password cannot be reactivated once revoked
+token revoked locally, but stalwart could not be reached to revoke it there too - please check manually	admin	en	Token revoked locally, but Stalwart could not be reached to revoke it there too - please check manually
+no stalwart-backed mail account is configured for this installation	admin	en	No Stalwart-backed mail account is configured for this installation
+the stalwart mail account is not configured with a matching stalwart smtp server	admin	en	The Stalwart mail account is not configured with a matching Stalwart SMTP server
+egroupware app-password	admin	en	EGroupware app-password
 no sync to stalwart	admin	en	No sync to Stalwart
 acl group (no mailbox)	admin	en	ACL group (no mailbox)
 distribution list	admin	en	Distribution list

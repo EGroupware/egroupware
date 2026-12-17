@@ -27,6 +27,16 @@ class Token extends APi\Storage\Base
 	const TOKEN_REGEXP = '/^'.self::PREFIX.'(\d+)_(.*)$/';
 
 	/**
+	 * Sentinel prefix stored in token_hash for a row representing a Stalwart-native app-password
+	 * (Admin/Preferences > Application passwords > "Stalwart direct access") instead of a real
+	 * password_hash() output - no schema change: token_hash is never read back as anything other
+	 * than a password_verify() input (see isStalwartHash()/stalwartId(), and authenticate()'s own
+	 * TOKEN_REGEXP, which structurally can never match Stalwart's own "app_..." secret format, so
+	 * this sentinel can never accidentally authenticate as an EGroupware token either).
+	 */
+	const STALWART_PREFIX = 'stalwart:';
+
+	/**
 	 * Constructor
 	 * @throws Api\Exception\WrongParameter
 	 */
@@ -187,10 +197,94 @@ class Token extends APi\Storage\Base
 	{
 		$inst = self::getInstance();
 		$inst->read($token_id);
-		return $inst->save([
+		$stalwartError = null;
+		if (self::isStalwartHash($inst->data['token_hash']))
+		{
+			if (!$revoke)
+			{
+				// Stalwart's AppPassword/set destroy is permanent - there is no "reactivate" on
+				// its side, so the local "activate" action must never be offered for this row
+				throw new Api\Exception(lang('A Stalwart app-password cannot be reactivated once revoked'));
+			}
+			try {
+				[$stalwart, $email] = self::stalwartAccount((int)$inst->data['account_id']);
+				$stalwart->revokeAppPassword($email, self::stalwartId($inst->data['token_hash']));
+			}
+			catch (\Throwable $e) {
+				// never let a Stalwart-side failure block the local revoke - but don't swallow it
+				// either, see the rethrow below (after the local revoke has happened regardless)
+				_egw_log_exception($e);
+				$stalwartError = $e;
+			}
+		}
+		$ret = $inst->save([
 			'token_revoked_by' => $GLOBALS['egw_info']['user']['account_id'],
 			'token_revoked' => $revoke ? $inst->now : null,
 		]);
+		if ($stalwartError)
+		{
+			throw new Api\Exception(lang('Token revoked locally, but Stalwart could not be reached to revoke it there too - please check manually').': '.$stalwartError->getMessage());
+		}
+		return $ret;
+	}
+
+	/**
+	 * Is $token_hash a Stalwart-app-password sentinel (see STALWART_PREFIX), rather than a real
+	 * password_hash() output?
+	 *
+	 * @param ?string $token_hash
+	 * @return bool
+	 */
+	public static function isStalwartHash(?string $token_hash) : bool
+	{
+		return $token_hash && str_starts_with($token_hash, self::STALWART_PREFIX);
+	}
+
+	/**
+	 * Extract the Stalwart AppPassword id from a token_hash sentinel
+	 *
+	 * @param ?string $token_hash
+	 * @return ?string null if $token_hash isn't a Stalwart sentinel (see isStalwartHash())
+	 */
+	public static function stalwartId(?string $token_hash) : ?string
+	{
+		return self::isStalwartHash($token_hash) ? substr($token_hash, strlen(self::STALWART_PREFIX)) : null;
+	}
+
+	/**
+	 * Resolve the Stalwart admin-connected SMTP server plus $account_id's own mail identity on
+	 * the shared Stalwart account - shared by save()'s new_stalwart_token branch and revoke()'s
+	 * Stalwart-destroy call.
+	 *
+	 * @param int $account_id target EGroupware user
+	 * @return array [Api\Mail\Smtp\Stalwart, string $email]
+	 * @throws Api\Exception if no Stalwart-backed shared account is configured, or that account's
+	 *  own SMTP server isn't actually a Mail\Smtp\Stalwart (acc_imap_type/acc_smtp_type are set
+	 *  together by the Stalwart wizard in practice, but not strictly guaranteed)
+	 */
+	private static function stalwartAccount(int $account_id) : array
+	{
+		if (!($accId = Api\Mail\Account::globalStalwartAccountId()))
+		{
+			throw new Api\Exception(lang('No Stalwart-backed mail account is configured for this installation'));
+		}
+		$account = Api\Mail\Account::read($accId, $account_id);
+		$smtp = $account->smtpServer();
+		if (!($smtp instanceof Api\Mail\Smtp\Stalwart))
+		{
+			throw new Api\Exception(lang('The Stalwart mail account is not configured with a matching Stalwart SMTP server'));
+		}
+		// NOT $account->ident_email: a shared/"multiple" account like this one has no fixed
+		// identity of its own (it's deliberately empty in the identities table, only ever filled
+		// in per-viewer by Mailer::setAccount()'s own read_identity() call) - the user's own
+		// account_email is what identifies them as a Stalwart principal on this shared account,
+		// the same value other Stalwart call sites already pass (see eg. syncGroupMailingList())
+		$email = Api\Accounts::id2name($account_id, 'account_email');
+		if (!$email)
+		{
+			throw new Api\Exception\NotFound(lang('No Stalwart account for').' '.Api\Accounts::id2name($account_id));
+		}
+		return [$smtp, $email];
 	}
 
 	/**
@@ -227,6 +321,23 @@ class Token extends APi\Storage\Base
 			$this->data['token_hash'] = password_hash($token, PASSWORD_DEFAULT);
 			$this->data['token_revoked'] = null;
 		}
+		// sibling of new_token above, for "Stalwart direct access" instead of an EGroupware token -
+		// Stalwart itself generates/hashes the real secret, we only ever learn it once, right here
+		elseif (!empty($keys['new_stalwart_token']))
+		{
+			[$stalwart, $email] = self::stalwartAccount((int)$this->data['account_id']);
+			// call Stalwart FIRST, only write our own row if it actually succeeds - never leave a
+			// local record with no real backing credential
+			// Stalwart rejects an empty description ("Invalid value for property", properties:
+			// ["description"]) - the remark is optional on our side, so fall back to something
+			// non-empty rather than making it required just for this
+			$stalwartResult = $stalwart->createAppPassword($email,
+				(string)($this->data['token_remark'] ?? '') !== '' ? $this->data['token_remark'] : lang('EGroupware app-password'),
+				$this->data['token_valid_until'] ?? null);
+			$this->data['token_hash'] = self::STALWART_PREFIX.$stalwartResult['id'];
+			$this->data['token_limits'] = null;	// EGroupware app-scoping doesn't apply to this credential at all
+			$this->data['token_revoked'] = null;
+		}
 		// a token revoked by someone else (an admin) can only be re-activated by an admin
 		if (empty($GLOBALS['egw_info']['user']['apps']['admin']) && !empty($this->data['token_id']) &&
 			empty($this->data['token_revoked']) &&
@@ -242,6 +353,11 @@ class Token extends APi\Storage\Base
 		if (isset($token))
 		{
 			$this->data['token'] = self::PREFIX.$this->data['token_id'].'_'.$token;
+		}
+		elseif (isset($stalwartResult))
+		{
+			$this->data['token'] = $stalwartResult['secret'];       // shown once, as-is - Stalwart's own secret
+			$this->data['token_user'] = $stalwartResult['username']; // shown alongside it - the Stalwart login name
 		}
 		return $ret;
 	}

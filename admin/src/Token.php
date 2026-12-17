@@ -127,29 +127,54 @@ class Token
 				{
 					case 'save':
 					case 'apply':
-						$content['token_limits'] = Api\Auth\Token::apps2limits($content['token_apps']);
-						if (empty($content['token_id']) && static::APP !== 'admin' || $content['new_token'])
+						// "Stalwart direct access" is only ever offered/honoured for a genuinely
+						// NEW token - re-checked server-side (not just trusting the template's own
+						// hidden="!@stalwart_available" guard) and mutually exclusive with the
+						// EGroupware-app scoping below, never both for the same row
+						if (!empty($content['token_stalwart']) && empty($content['token_id']) &&
+							Api\Mail\Account::globalStalwartAccountId())
 						{
-							$content['new_token'] = true;
-							$button = 'apply';  // must not close window to show token
+							$content['new_stalwart_token'] = true;
+							$content['token_limits'] = null;
+							// 'new_token' still defaults to true from the initial add-token render
+							// (see the GET branch above) and the "Generate new token" checkbox, though
+							// disabled by the template's own onchange once "Stalwart direct access" is
+							// checked, still submits that stale true value - without clearing it here,
+							// Api\Auth\Token::save()'s own "if new_token ... elseif new_stalwart_token"
+							// picks the EGroupware-token branch first, silently ignoring this one
+							$content['new_token'] = false;
+							$button = 'apply';  // must not close window to show the secret
 							if (empty($GLOBALS['egw_info']['user']['apps']['admin']) || static::APP !== 'admin')
 							{
 								$content['account_id'] = $GLOBALS['egw_info']['user']['account_id'];
 							}
 						}
+						else
+						{
+							$content['token_limits'] = Api\Auth\Token::apps2limits($content['token_apps']);
+							if (empty($content['token_id']) && static::APP !== 'admin' || $content['new_token'])
+							{
+								$content['new_token'] = true;
+								$button = 'apply';  // must not close window to show token
+								if (empty($GLOBALS['egw_info']['user']['apps']['admin']) || static::APP !== 'admin')
+								{
+									$content['account_id'] = $GLOBALS['egw_info']['user']['account_id'];
+								}
+							}
+						}
 						$this->token->save($content);
 						if (static::APP === 'admin')
 						{
-							Api\Framework::refresh_opener(empty($content['new_token']) ? lang('Token saved.') : lang('Token created.'),
+							Api\Framework::refresh_opener(empty($content['new_token']) && empty($content['new_stalwart_token']) ? lang('Token saved.') : lang('Token created.'),
 								self::APP, $this->token->data['token_id'],'edit');
 						}
 						else
 						{
 							// we need to refresh the token-NM not just one from the many in the security popup!
 							Api\Json\Response::get()->call('app.preferences.refreshToken',
-								empty($content['new_token']) ? lang('Token saved.') : lang('Token created.'), 'success');
+								empty($content['new_token']) && empty($content['new_stalwart_token']) ? lang('Token saved.') : lang('Token created.'), 'success');
 						}
-						unset($content['new_token']);
+						unset($content['new_token'], $content['new_stalwart_token']);
 						$content = array_merge($content, $this->token->data);
 						if ($button === 'save')
 						{
@@ -184,9 +209,14 @@ class Token
 		$content['token_apps'] = Api\Auth\Token::limits2apps($content['token_limits']);
 		$content['admin'] = !empty($GLOBALS['egw_info']['user']['apps']['admin']) && static::APP === 'admin';
 		if (empty($content['account_id'])) $content['account_id'] = '';
+		// only ever offered for a NEW token (see the save-branch's own comment); once a row exists,
+		// whether it's a Stalwart row is a fixed, readonly fact, never retroactively toggled
+		$content['stalwart_available'] = (bool)Api\Mail\Account::globalStalwartAccountId();
+		$content['token_stalwart'] = Api\Auth\Token::isStalwartHash($content['token_hash'] ?? null);
 		$readonlys += [
 			'button[delete]' => !$content['token_id'],
 			'account_id' => empty($GLOBALS['egw_info']['user']['apps']['admin']) || static::APP !== 'admin',
+			'token_stalwart' => !empty($content['token_id']),
 		];
 		$GLOBALS['egw_info']['flags']['app_header'] = empty($content['token_id']) ? lang('Add token') : lang('Edit token');
 		$tmpl = new Api\Etemplate(self::APP.'.token.edit');
@@ -229,10 +259,22 @@ class Token
 			$query['col_filter'],$join,$need_full_no_count) ?: [];
 		foreach($rows as &$row)
 		{
-			$row['token_apps'] = Api\Auth\Token::limits2apps($row['token_limits']);
+			// "stalwart" isn't a real EGroupware app - tokens.xet's token_apps et2-select-app has a
+			// matching static <option value="stalwart"> so readonly rendering still shows a label
+			if (($row['token_stalwart'] = Api\Auth\Token::isStalwartHash($row['token_hash'])))
+			{
+				$row['token_apps'] = ['stalwart'];
+			}
+			else
+			{
+				$row['token_apps'] = Api\Auth\Token::limits2apps($row['token_limits']);
+			}
 			if ($row['token_revoked'])
 			{
-				$row['class'] = 'revoked rowInactive';
+				// 'stalwart' class additionally disables the 'activate' action for these rows
+				// (see get_actions()) - Stalwart's own AppPassword destroy is permanent, there is
+				// no "reactivate" to offer once revoked
+				$row['class'] = 'revoked rowInactive'.($row['token_stalwart'] ? ' stalwart' : '');
 			}
 			elseif (!$row['account_id'] && empty($row['token_hash']))
 			{
@@ -325,7 +367,9 @@ class Token
 			'activate' => [
 				'caption' => 'Activate',
 				'confirm' => 'Active this token again',
-				'disableClass' => 'rowNoActivate',
+				// 'stalwart': a revoked Stalwart app-password can never be reactivated - Stalwart's
+				// own AppPassword destroy is permanent (see Api\Auth\Token::revoke()'s own guard)
+				'disableClass' => ['rowNoActivate', 'stalwart'],
 				'group' => $group=5,
 				'onExecute' => 'javaScript:app.'.$app.'.ajax_action',
 				// the list is shown from two apps, so the endpoint has to be named per app: a

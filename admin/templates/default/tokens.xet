@@ -37,7 +37,9 @@
 				<row class="$row_cont[class]">
 					<et2-description  id="${row}[token_id]" noLang="1"></et2-description>
 					<et2-select-account  id="${row}[account_id]" readonly="true"></et2-select-account>
-					<et2-select-app  id="${row}[token_apps]" readonly="true" multiple="true"></et2-select-app>
+					<et2-select-app  id="${row}[token_apps]" readonly="true" multiple="true">
+						<option value="stalwart">Stalwart</option>
+					</et2-select-app>
 					<et2-date  id="${row}[token_valid_until]" readonly="true"></et2-date>
 					<et2-vbox>
 						<et2-date-time  id="${row}[token_revoked]" readonly="true"></et2-date-time>
