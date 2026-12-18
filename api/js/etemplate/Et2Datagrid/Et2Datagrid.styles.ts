@@ -44,7 +44,7 @@ export default css`
 		contain: none !important;
 	}
 
-	:host(.print) .dg-body tbody {
+	:host(.print) .dg-body > table > tbody {
 		display: grid;
 		grid-auto-rows: max-content;
 		height: auto;
@@ -52,17 +52,17 @@ export default css`
 		contain: none !important;
 	}
 
-	:host(.print) .dg-body table {
+	:host(.print) .dg-body > table {
 		display: table;
 		height: auto;
 		overflow: visible;
 	}
 
-	:host(.print) .dg-body thead {
+	:host(.print) .dg-body > table > thead {
 		display: table-header-group;
 	}
 
-	:host(.print) .dg-body tbody > tr {
+	:host(.print) .dg-body > table > tbody > tr {
 		display: grid;
 		grid-template-columns: var(--meta-column-width, 0px) var(--column-sizes, repeat(var(--column-count), 1fr));
 		width: 100%;
@@ -73,18 +73,18 @@ export default css`
 		page-break-after: auto;
 	}
 
-	:host(.print) .dg-body tbody > tr > td,
-	:host(.print) .dg-body tbody > tr > th {
+	:host(.print) .dg-body > table > tbody > tr > td,
+	:host(.print) .dg-body > table > tbody > tr > th {
 		max-height: none;
 		overflow: visible;
 	}
 
-	:host(.print) .dg-body tbody > tr > td et2-vbox {
+	:host(.print) .dg-body > table > tbody > tr > td et2-vbox {
 		height: auto;
 		min-height: max-content;
 	}
 
-	:host(.print) .dg-body tbody > tr > td et2-vbox > * {
+	:host(.print) .dg-body > table > tbody > tr > td et2-vbox > * {
 		flex: 0 0 auto !important;
 	}
 
@@ -229,13 +229,15 @@ export default css`
 		 * isn't hijacked into a page navigation - vertical panning stays native. */
 		touch-action: pan-y;
 
-		table {
+		/* The rules for the grid's own table use child combinators: a cell's content is in this
+		   shadow root too, and a table in it (eg. a markdown description) must keep table layout. */
+		> table {
 			width: 100%;
 			box-sizing: border-box;
 			display: grid;
 			grid-template-columns: var(--meta-column-width, 0px) var(--column-sizes, repeat(var(--column-count), 1fr));
 
-			tbody {
+			> tbody {
 				display: grid;
 				grid-template-columns: var(--meta-column-width, 0px) var(--column-sizes, repeat(var(--column-count), 1fr));
 				grid-column: 1 / -1;
@@ -243,7 +245,7 @@ export default css`
 			}
 		}
 
-		thead {
+		> table > thead {
 			position: absolute;
 			clip-path: inset(50%);
 			height: 1px;
@@ -255,7 +257,7 @@ export default css`
 			white-space: nowrap;
 		}
 
-		tbody > tr {
+		> table > tbody > tr {
 			display: grid;
 			grid-template-columns: var(--meta-column-width, 0px) var(--column-sizes, repeat(var(--column-count), 1fr));
 			grid-column: 1 / -1;
@@ -291,8 +293,8 @@ export default css`
 			box-shadow: var(--sl-shadow-large);
 		}
 
-		tbody td,
-		tbody th {
+		> table > tbody > tr > td,
+		> table > tbody > tr > th {
 			box-sizing: border-box;
 			padding: 0px var(--sl-spacing-x-small);
 			min-width: 0;
@@ -304,14 +306,14 @@ export default css`
 		}
 
 		/* A customfields list can be long, so let it scroll instead of hiding fields */
-		tbody td:has(> et2-customfields-list) {
+		> table > tbody > tr > td:has(> et2-customfields-list) {
 			overflow-y: auto;
 		}
 
 		/* A cell holding just an avatar gets no padding:
 		   it would squeeze the avatar narrower than its own size and clip it. */
-		tbody td:has(> :is(et2-avatar, et2-lavatar):only-child),
-		tbody td:has(> :only-child > :is(et2-avatar, et2-lavatar):only-child) {
+		> table > tbody > tr > td:has(> :is(et2-avatar, et2-lavatar):only-child),
+		> table > tbody > tr > td:has(> :only-child > :is(et2-avatar, et2-lavatar):only-child) {
 			padding: 0;
 		}
 
@@ -321,8 +323,8 @@ export default css`
 		   unset property is the 20-line default, so it fades too. */
 		@supports (animation-timeline: scroll(self)) {
 			@container not style(--row-cell-max-height: none) {
-				tbody td:not([data-dg-meta-cell="1"], :has(> et2-customfields-list)),
-				tbody th {
+				> table > tbody > tr > td:not([data-dg-meta-cell="1"], :has(> et2-customfields-list)),
+				> table > tbody > tr > th {
 					animation: dg-cell-clip-fade linear both;
 					animation-timeline: scroll(self block);
 				}
