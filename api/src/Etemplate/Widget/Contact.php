@@ -81,7 +81,7 @@ class Contact extends Entry
 					'owner'       => array('type' => 'select-account'),
 					'modifier'    => array('type' => 'select-account'),
 					'creator'     => array('type' => 'select-account'),
-					'modifed'     => array('type' => 'date-time'),
+					'modified'    => array('type' => 'date-time'),
 					'created'     => array('type' => 'date-time'),
 					'cat_id'      => array('type' => 'select-cat'),
 					'__default__' => array('type' => 'label'),
