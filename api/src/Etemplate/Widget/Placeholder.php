@@ -170,9 +170,16 @@ class Placeholder extends Etemplate\Widget
 	{
 		$response = Api\Json\Response::get();
 
-		if(empty($entry['app']) || empty($entry['id']) && $entry['app'] !== 'user')
+		if(empty($entry['app']) || !is_string($entry['app']) || empty($entry['id']) && $entry['app'] !== 'user')
 		{
-			// Nothing to merge with - the client asked before the user picked an entry
+			// Nothing to merge with - the client asked before the user picked an entry, or sent no application name
+			$response->data('');
+			return;
+		}
+		// Only entries of an application the user may run, the user's own contact needs no rights
+		if($entry['app'] !== 'user' && empty($GLOBALS['egw_info']['user']['apps'][$entry['app']]))
+		{
+			$response->message(lang('Permission denied!'), 'error');
 			$response->data('');
 			return;
 		}
