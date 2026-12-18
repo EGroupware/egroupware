@@ -45,6 +45,7 @@
 1 week	common	de	1 Woche
 13 (ntp)	admin	de	13 (ntp)
 15 minutes	common	de	15 Minuten
+2 decimal places	common	de	2 Nachkommastellen
 2-factor authentication code required	common	de	2-Faktor-Authentifizierungs Code benötigt
 2-factor-authentication	common	de	2-Faktor-Authentifizierung
 2-factor-authentication required	common	de	2-Faktor-Authentifizierung verpflichtend
@@ -82,6 +83,7 @@ active directory requires ssl or tls to change passwords!	common	de	Active Direc
 add	common	de	Hinzufügen
 add %1	common	de	%1 hinzufügen
 add %1 category for	common	de	%1 Kategorie hinzufügen für
+add a format	common	de	Format hinzufügen
 add a new column (after the existing ones)	common	de	Neue Spalte hinzufügen (hinter den bestehenden)
 add a new contact	common	de	Neuen Kontakt erstellen
 add a new entry of the selected application	common	de	Einen neuen Eintrag der ausgewählten Anwendung hinzufügen
@@ -279,7 +281,9 @@ choose a background color	common	de	Wählen Sie eine Hintergrundfarbe
 choose a background color for the icons	common	de	Wählen Sie eine Hintergrundfarbe für die Symbole
 choose a background image.	common	de	Wählen Sie ein Hintergrundbild.
 choose a background style.	common	de	Wählen Sie einen Hintergrundstil.
+choose a contact to see the address	common	de	Wählen Sie einen Kontakt, um die Adresse zu sehen
 choose a text color for the icons	common	de	Wählen Sie eine Textfarbe für die Symbole
+choose an entry to see the merged text	common	de	Wählen Sie einen Eintrag, um den zusammengeführten Text zu sehen
 choose file...	common	de	Dateien wählen ...
 choose the category	common	de	Kategorie auswählen
 choose the default filename for merged documents.	preferences	de	Wählen Sie den Standard-Dateinamen für zusammengeführte Platzhalter-Dokumente.
@@ -320,6 +324,8 @@ columnname	common	de	Spaltenname
 columns and filters	common	de	Spalten und Filter
 columns to print	common	de	Spalten zum Drucken
 command ⌘	common	de	Cmd ⌘
+commands	common	de	Befehle
+commands and formats	common	de	Befehle und Formate
 comment	common	de	Kommentar
 common preferences	common	de	Allgemeine Einstellungen
 comoros	common	de	KOMOREN
@@ -384,6 +390,7 @@ database error!	common	de	Datenbank Fehler!
 date	common	de	Datum
 date + time	common	de	Datum + Zeit
 date due	common	de	Fällig am
+date only	common	de	Nur Datum
 date range	common	de	Datumsbereich
 date+time	common	de	Datum+Zeit
 datetime port.<br>if using port 13, please set firewall rules appropriately before submitting this page.<br>(port: 13 / host: 129.6.15.28)	admin	de	Datum-Zeit Port.\nWenn Sie Port 13 benutzen, passen Sie bitte die Regeln der Firewall an bevor Sie die Seite speichern.\n(Port: 13 / Host: 129.6.15.28)
@@ -402,6 +409,7 @@ default visible actions	common	de	Standardmäßig sichtbare Aktionen
 default width for the windows	common	de	Vorgabewert für Breite des Fensters
 del	common	de	Entf
 delete	common	de	Löschen
+delete %1?	common	de	%1 löschen?
 delete a single entry by passing the id.	common	de	Löscht einen einzelnen Eintrag über seine ID
 delete all selected etemplates, without further inquiry	common	de	Löscht ALLE ausgewählten eTemplates OHNE weitere Rückfrage
 delete and cut save the template!	common	de	Löschen und Ausschneiden speichern das Template!
@@ -410,6 +418,7 @@ delete backup key	common	de	Backup-Schlüssel löschen
 delete category	common	de	Kategorie entfernen
 delete column	common	de	Spalte löschen
 delete file	common	de	Datei löschen
+delete format	common	de	Format löschen
 delete index	common	de	Index löschen
 delete link	common	de	Verknüpfung löschen
 delete link?	common	de	Verknüpfung löschen?
@@ -484,6 +493,7 @@ edit categories	common	de	Kategorien editieren
 edit category	common	de	Kategorie editieren
 edit embeded css styles or of the applications app.css file	common	de	Bearbeitet die eingebetteten CSS Stile oder die app.css Datei der Anwendung
 edit favorite	common	de	Favorit bearbeiten
+edit format	common	de	Format bearbeiten
 edit the etemplate spez. above	common	de	Das oben spezifizierte eTemplate bearbeiten
 edit...	common	de	Bearbeiten ...
 editable templates - db-tools	common	de	eTemplates - DB-Tools
@@ -509,6 +519,7 @@ email templates can not be downloaded	common	de	E-Mail-Vorlagen können nicht he
 email-address of the user, eg. "%1"	common	de	E-Mail-Adresse des Benutzers, z.B. "%1"
 emails	common	de	E-Mails
 embeded css styles, eg. '.red { background: red; }' (note the '.' before the class-name) or '@import url(...)' (class names are global for the whole page!)	common	de	Eingebettete CSS Stile, zb. '.red { background: red; }' (man beachte den '.' vor der CSS class) oder '@import url(...)' (Angaben gelten für die gesamte Seite!)
+empty	common	de	Leer
 empty file	common	de	Datei leeren
 enable javascript onchange submit	common	de	JavaScript absenden bei Änderung (onChange) aktivieren
 enable logging	common	de	Logging einschalten
@@ -624,6 +635,7 @@ force selectbox	common	de	Auswahlfeld erzwingen
 forecolor	common	de	Textfarbe
 foreign key	common	de	Foreign Key
 forever	common	de	Für immer
+format	common	de	Format
 formatselect	common	de	Format
 formatted business address	common	de	Formatierte Geschäftsadresse
 formatted private address	common	de	Formatierte Privatadresse
@@ -723,6 +735,7 @@ hungary	common	de	UNGARN
 iceland	common	de	ISLAND
 id	common	de	ID
 if field is disabled an empty table-cell is displayed, for (temporal) removement of a field/cell	common	de	Wenn das Feld deaktiviert ist, wird eine leere Tabellenzelle angezeigt, zum (zeitweisen) Entfernen eines Feldes
+if it contains … write … else …	common	de	Wenn es … enthält, schreibe …, sonst …
 if the error persists, contact your administrator for help and ask to check the error-log of the webserver.	common	de	Wenn der Fehler weiterhin auftritt, bitten Sie Ihren Administrator um Hilfe und das Fehler-Protokoll (error-log) des Webservers anzuschauen.
 if there are some images in the background folder you can choose the one you would like to see.	common	de	Wenn mehrere Bilder im Hintergrund Ordner sind können Sie wählen, welches Sie sehen möchten.
 if you specify a directory (full vfs path) here, %1 displays an action for each document. that action allows to download the specified document with the data inserted.	preferences	de	Wenn Sie hier ein Ordner (kompletter VFS Pfad) angeben, zeigt das %1 einen Befehl für jedes Dokument darin. Diese Befehle erlauben das angegebene Dokument mit Kontaktdaten eingefügt herunterzuladen.
@@ -748,17 +761,20 @@ indonesia	common	de	INDONESIEN
 infolog types to sync	common	de	InfoLog-Typen zum synchronisieren
 initial	common	de	Anfangsbuchstabe
 input required	common	de	Eingabe erforderlich
+insert	common	de	Einfügen
 insert a column before	common	de	Eine Spalte davor einfügen
 insert a column behind	common	de	Eine Spalte dahinter einfügen
 insert a row above	common	de	Eine Zeile darüber einfügen
 insert a row below	common	de	Eine Zeile darunter einfügen
 insert a widget before	common	de	Ein Widget davor einfügen
 insert a widget behind	common	de	Ein Widget dahinter einfügen
+insert address	common	de	Adresse einfügen
 insert all %1 addresses of the %2 contacts in %3	common	de	Alle %1 Adressen der %2 Kontakte in %3 einfügen
 insert column after	common	de	Spalte danach einfügen
 insert column before	common	de	Spalte davor einfügen
 insert in %1	common	de	In %1 einfügen
 insert in document	common	de	In ein Dokument einfügen
+insert merged text	common	de	Zusammengeführten Text einfügen
 insert new column behind this one	common	de	Neue Spalte hinter dieser einfügen
 insert new column in front of all	common	de	Neue Spalte vor dieser einfügen
 insert new row after this one	common	de	Neue Zeile nach dieser einfügen
@@ -909,6 +925,7 @@ merge & send	common	de	Zusammenführen & Versenden
 merge individually	common	de	Einzeln zusammenführen
 merge options	common	de	Optionen für das Zusammenführen
 merged document filename	preferences	de	Dateiname des zusammengeführten Dokuments
+merged text	common	de	Zusammengeführter Text
 message	common	de	Nachricht
 message ...	common	de	Nachricht ...
 message prepared for sending.	common	de	Nachricht zum Versand vorbereitet
@@ -932,6 +949,7 @@ montenegro	common	de	MONTENEGRO
 month	common	de	Monat
 montserrat	common	de	MONTSERRA
 more	common	de	Weitere
+more about placeholders	common	de	Mehr über Platzhalter
 more than 1 match for '%1'	common	de	Mehr als 1 trifft für '%1' zu
 more then one active file %1 found, inactivating %2 older revisions!	admin	de	Mehr als eine Datei %1 verfügbar, %2 ältere Revisionen werden deaktiviert!
 more...	common	de	Mehr...
@@ -964,6 +982,7 @@ new egroupware release %1 available	common	de	Neues EGroupware-Release %1 verfü
 new entry added sucessfully	common	de	Neuer Eintrag wurde erfolgreich hinzugefügt.
 new favorite	common	de	Neuer Favorit
 new folder	common	de	Neuer Ordner
+new line only if not empty	common	de	Neue Zeile, nur wenn nicht leer
 new main category	common	de	Neue Hauptkategorie
 new password	common	de	Neues Passwort
 new search	common	de	Neue Suche
@@ -999,6 +1018,7 @@ no folder	common	de	Kein Ordner
 no history for this record	common	de	Keine Historie für diesen Datensatz
 no key for recipient:	common	de	Keinen Schlüssel für Empfänger:
 no matches found	common	de	Keine Treffer gefunden.
+no placeholder matches	common	de	Kein Platzhalter passt
 no placeholders found	common	de	Keine Platzhalter gefunden
 no response from server: your data is probably not saved	common	de	Keine Antwort vom Server: Ihre Daten sind vermutlich NICHT gespeichert.
 no results match	common	de	Kein Fund für
@@ -1051,6 +1071,7 @@ on mouse over	common	de	On Maus Over
 onchange	common	de	onchange
 onclick	common	de	onclick
 only an other version found !!!	common	de	Nur eine andere Version gefunden!
+only if not empty, on a new line	common	de	Nur wenn nicht leer, in einer neuen Zeile
 only private	common	de	Nur private
 only supported by a few fully conformant clients (eg. from apple). if you have to enter a url, it will most likely not be supported!	groupdav	de	Wird nur von einigen vollständigen Clients (z.B. von Apple) unterstützt. Wenn Sie eine URL eingeben müssen, wird es vermutlich nicht unterstützt!
 only yours	common	de	Nur eigene
@@ -1074,6 +1095,7 @@ outdent	common	de	Einzug verkleinern
 overflow	common	de	Überbreite
 overview	common	de	Überblick
 overwrite	common	de	Überschreiben
+own format	common	de	Eigenes Format
 owner	common	de	Besitzer
 ownership	common	de	Besitzer
 padding	common	de	Innenabstand
@@ -1114,6 +1136,7 @@ pgp encryption installation	common	de	Installation der PGP-Verschlüsselung
 philippines	common	de	PHILIPPINEN
 phone number	common	de	Telefonnummer
 pitcairn	common	de	PITCAIRN
+placeholder	common	de	Platzhalter
 placeholders	common	de	Platzhalter
 play/pause	common	de	Wiedergabe/Pause
 please %1 by hand	common	de	Bitte %1 per Hand
@@ -1144,6 +1167,7 @@ preferences	common	de	Einstellungen
 preferences for the %1 template set	preferences	de	Einstellungen für das %1 Template
 prev	common	de	Vorheriger
 preview	common	de	Vorschau
+preview with	common	de	Vorschau mit
 preview with entry	common	de	Vorschau aus Eintrag
 previous	common	de	Vorherige
 previous page	common	de	Vorherige Seite
@@ -1265,6 +1289,7 @@ search for '%1'	common	de	Suche nach '%1'
 search letter	common	de	Suche nach Buchstaben
 search or select accounts	common	de	Suchen und auswählen von Benutzern
 search or type to add...	common	de	Suchen oder zum Hinzufügen eingeben ...
+search placeholders	common	de	Platzhalter suchen
 search timed out	common	de	Zeitüberschreitung bei der Suche
 search...	common	de	Suchen ...
 searchreplace	common	de	Suchen und ersetzen
@@ -1483,6 +1508,7 @@ this will reset toolbar preferences for all users and set them to configured def
 thursday	common	de	Donnerstag
 tiled	common	de	Gekachelt
 time	common	de	Uhrzeit
+time only	common	de	Nur Uhrzeit
 time range	common	de	Zeitraum
 time zone	common	de	Zeitzone
 time zone offset	common	de	Zeitzonendifferenz
@@ -1519,6 +1545,7 @@ tuvalu	common	de	TUVALU
 type	common	de	Typ
 type of the column	common	de	Typ der Spalte
 type of the field (select label if field should be empty)	common	de	Type des Feldes (Beschriftung auswählen wenn Feld leer sein soll)
+type the format to see the chosen contact's address in it	common	de	Format eingeben, um die Adresse des gewählten Kontakts darin zu sehen
 type to add...	common	de	Zum Hinzufügen eingeben ...
 uganda	common	de	UGANDA
 ukraine	common	de	UKRAINE
@@ -1613,6 +1640,7 @@ writable	common	de	Beschreibbar
 writable filemanager directory	common	de	Beschreibbare Freigabe Dateimanager-Ordner
 writable share	common	de	Beschreibbare Freigabe
 write <app>/setup/tables_current.inc.php	common	de	Schreibt <app>/setup/tables_current.inc.php
+write a text if not empty	common	de	Einen Text schreiben, wenn nicht leer
 write langfile	common	de	Sprachdatei
 write tables	common	de	Tabelle Schreiben
 writes a 'etemplates.inc.php' file (for application in name) in the setup-dir of the app	common	de	Schreibt ein Distributionsfile 'etemplates.inc.php' (für die Anwendung in Name) in das Setup-Verzeichnis der Anwendung

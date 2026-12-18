@@ -45,6 +45,7 @@
 1 week	common	en	1 week
 13 (ntp)	admin	en	13 (ntp)
 15 minutes	common	en	15 minutes
+2 decimal places	common	en	2 decimal places
 2-factor authentication code required	common	en	2-Factor Authentication code required
 2-factor-authentication	common	en	2-Factor-Authentication
 2-factor-authentication required	common	en	Second factor required.
@@ -82,6 +83,7 @@ active directory requires ssl or tls to change passwords!	common	en	Active Direc
 add	common	en	Add
 add %1	common	en	Add %1
 add %1 category for	common	en	Add %1 category for
+add a format	common	en	Add a format
 add a new column (after the existing ones)	common	en	Add a new column
 add a new contact	common	en	Add a new contact
 add a new entry of the selected application	common	en	Add a new entry of the selected application
@@ -278,7 +280,9 @@ choose a background color	common	en	Choose a background colour
 choose a background color for the icons	common	en	Choose a background colour for the icons
 choose a background image.	common	en	Choose a background image
 choose a background style.	common	en	Choose a background style
+choose a contact to see the address	common	en	Choose a contact to see the address
 choose a text color for the icons	common	en	Choose a text colour for the icons
+choose an entry to see the merged text	common	en	Choose an entry to see the merged text
 choose file...	common	en	Choose file ...
 choose the category	common	en	Choose the category
 choose the default filename for merged documents.	preferences	en	Choose the default filename for merged documents.
@@ -319,6 +323,8 @@ columnname	common	en	Column name
 columns and filters	common	en	Columns and filters
 columns to print	common	en	Columns to print
 command ⌘	common	en	Command ⌘
+commands	common	en	Commands
+commands and formats	common	en	Commands and formats
 comment	common	en	Comment
 common preferences	common	en	Common preferences
 comoros	common	en	COMOROS
@@ -383,6 +389,7 @@ database error!	common	en	Database error!
 date	common	en	Date
 date + time	common	en	Date + time
 date due	common	en	Due date
+date only	common	en	Date only
 date range	common	en	Date range
 date+time	common	en	Date+Time
 datetime port.<br>if using port 13, please set firewall rules appropriately before submitting this page.<br>(port: 13 / host: 129.6.15.28)	admin	en	Date time port.\nIf using port 13, set firewall rules appropriately before submitting this page.\n(Port: 13 / Host: 129.6.15.28).
@@ -401,6 +408,7 @@ default visible actions	common	en	Default visible actions
 default width for the windows	common	en	Default width for the windows
 del	common	en	Del
 delete	common	en	Delete
+delete %1?	common	en	Delete %1?
 delete a single entry by passing the id.	common	en	Delete a single entry by passing the ID
 delete all selected etemplates, without further inquiry	common	en	Delete ALL selected eTemplates, WITHOUT further inquiry
 delete and cut save the template!	common	en	Delete and cut save the template!
@@ -409,6 +417,7 @@ delete backup key	common	en	Delete backup key
 delete category	common	en	Delete category
 delete column	common	en	Delete column
 delete file	common	en	Delete file
+delete format	common	en	Delete format
 delete index	common	en	Delete index
 delete link	common	en	Delete link
 delete link?	common	en	Delete link?
@@ -483,6 +492,7 @@ edit categories	common	en	Edit categories
 edit category	common	en	Edit category
 edit embeded css styles or of the applications app.css file	common	en	Edit embedded CSS styles or of the applications app.css file
 edit favorite	common	en	Edit favorite
+edit format	common	en	Edit format
 edit the etemplate spez. above	common	en	Edit eTemplate
 edit...	common	en	Edit ...
 editable templates - db-tools	common	en	Editable Templates - DB-Tools
@@ -508,6 +518,7 @@ email templates can not be downloaded	common	en	Email templates can not be downl
 email-address of the user, eg. "%1"	common	en	Email address of the user, eg. "%1"
 emails	common	en	Emails
 embeded css styles, eg. '.red { background: red; }' (note the '.' before the class-name) or '@import url(...)' (class names are global for the whole page!)	common	en	Embedded CSS styles, e.g. '.red { background: red; }' (note the '.' before the class-name) or '@import url(...)' (class names are global for the whole page!)
+empty	common	en	Empty
 empty file	common	en	Empty file
 enable javascript onchange submit	common	en	Enable JavaScript onchange submit
 enable logging	common	en	Enable logging
@@ -622,6 +633,7 @@ force selectbox	common	en	Force select box
 forecolor	common	en	Forecolour
 foreign key	common	en	Foreign key
 forever	common	en	Forever
+format	common	en	Format
 formatselect	common	en	Formatselect
 formatted business address	common	en	Formatted business address
 formatted private address	common	en	Formatted private address
@@ -721,6 +733,7 @@ hungary	common	en	HUNGARY
 iceland	common	en	ICELAND
 id	common	en	ID
 if field is disabled an empty table-cell is displayed, for (temporal) removement of a field/cell	common	en	If field is disabled an empty table cell is displayed
+if it contains … write … else …	common	en	If it contains … write … else …
 if the error persists, contact your administrator for help and ask to check the error-log of the webserver.	common	en	If the error persists, contact your administrator for help and ask to check the error-log of the webserver.
 if there are some images in the background folder you can choose the one you would like to see.	common	en	If there are some images in the background folder you can choose the one you would like to see.
 if you specify a directory (full vfs path) here, %1 displays an action for each document. that action allows to download the specified document with the data inserted.	preferences	en	If you specify a folder, full VFS path, %1 displays an action for each document. That action allows to download the specified document with the data inserted.
@@ -746,17 +759,20 @@ indonesia	common	en	INDONESIA
 infolog types to sync	common	en	InfoLog types to sync
 initial	common	en	Initial
 input required	common	en	Input required
+insert	common	en	Insert
 insert a column before	common	en	Insert a column before
 insert a column behind	common	en	Insert a column after
 insert a row above	common	en	Insert a row above
 insert a row below	common	en	Insert a row below
 insert a widget before	common	en	Insert a widget before
 insert a widget behind	common	en	Insert a widget after
+insert address	common	en	Insert address
 insert all %1 addresses of the %2 contacts in %3	common	en	Insert all %1 addresses of the %2 contacts in %3
 insert column after	common	en	Insert column after
 insert column before	common	en	Insert column before
 insert in %1	common	en	Insert in %1
 insert in document	common	en	Insert in document
+insert merged text	common	en	Insert merged text
 insert new column behind this one	common	en	Insert new column after
 insert new column in front of all	common	en	Insert new column before all
 insert new row after this one	common	en	Insert new row after
@@ -907,6 +923,7 @@ merge & send	common	en	Merge & send
 merge individually	common	en	Merge individually
 merge options	common	en	Merge options
 merged document filename	preferences	en	Merged document filename
+merged text	common	en	Merged text
 message	common	en	Message
 message ...	common	en	Message ...
 message prepared for sending.	common	en	Message prepared for sending.
@@ -930,6 +947,7 @@ montenegro	common	en	MONTENEGRO
 month	common	en	Month
 montserrat	common	en	MONTSERRAT
 more	common	en	More
+more about placeholders	common	en	More about placeholders
 more than 1 match for '%1'	common	en	More than 1 match for '%1'
 more then one active file %1 found, inactivating %2 older revisions!	admin	en	More then one active file %1 found, inactivating %2 older revisions!
 more...	common	en	More...
@@ -962,6 +980,7 @@ new egroupware release %1 available	common	en	New EGroupware release %1 availabl
 new entry added sucessfully	common	en	New entry added successfully.
 new favorite	common	en	New favorite
 new folder	common	en	New folder
+new line only if not empty	common	en	New line only if not empty
 new main category	common	en	New main category
 new password	common	en	New password
 new search	common	en	New search
@@ -997,6 +1016,7 @@ no folder	common	en	No folder
 no history for this record	common	en	No history for this record
 no key for recipient:	common	en	No key for recipient:
 no matches found	common	en	No matches found.
+no placeholder matches	common	en	No placeholder matches
 no placeholders found	common	en	No placeholders found
 no response from server: your data is probably not saved	common	en	No response from server: your data is probably NOT saved.
 no results match	common	en	No results match
@@ -1049,6 +1069,7 @@ on mouse over	common	en	On mouse over
 onchange	common	en	onchange
 onclick	common	en	onclick
 only an other version found !!!	common	en	Other version found!
+only if not empty, on a new line	common	en	Only if not empty, on a new line
 only private	common	en	Only private
 only supported by a few fully conformant clients (eg. from apple). if you have to enter a url, it will most likely not be supported!	groupdav	en	Only supported by a few fully conformant clients (eg. from Apple). If you have to enter a URL, it will most likely not be supported!
 only yours	common	en	Only yours
@@ -1072,6 +1093,7 @@ outdent	common	en	Outdent
 overflow	common	en	Overflow
 overview	common	en	Over view
 overwrite	common	en	Overwrite
+own format	common	en	Own format
 owner	common	en	Owner
 ownership	common	en	Ownership
 padding	common	en	Padding
@@ -1112,6 +1134,7 @@ pgp encryption installation	common	en	PGP Encryption Installation
 philippines	common	en	PHILIPPINES
 phone number	common	en	Phone number
 pitcairn	common	en	PITCAIRN
+placeholder	common	en	Placeholder
 placeholders	common	en	Placeholders
 play/pause	common	en	Play/Pause
 please %1 by hand	common	en	Please %1 by hand
@@ -1142,6 +1165,7 @@ preferences	common	en	Preferences
 preferences for the %1 template set	preferences	en	Preferences for the %1 template set
 prev	common	en	Prev
 preview	common	en	Preview
+preview with	common	en	Preview with
 preview with entry	common	en	Preview with entry
 previous	common	en	Previous
 previous page	common	en	Previous page
@@ -1263,6 +1287,7 @@ search for '%1'	common	en	Search for '%1'
 search letter	common	en	Search letter
 search or select accounts	common	en	Search or select accounts
 search or type to add...	common	en	Search or type to add ...
+search placeholders	common	en	Search placeholders
 search timed out	common	en	Search timed out
 search...	common	en	Search ...
 searchreplace	common	en	Searchreplace
@@ -1481,6 +1506,7 @@ this will reset toolbar preferences for all users and set them to configured def
 thursday	common	en	Thursday
 tiled	common	en	Tiled
 time	common	en	Time
+time only	common	en	Time only
 time range	common	en	Time range
 time zone	common	en	Time zone
 time zone offset	common	en	Time zone offset
@@ -1517,6 +1543,7 @@ tuvalu	common	en	TUVALU
 type	common	en	Type
 type of the column	common	en	Type of column
 type of the field (select label if field should be empty)	common	en	Type of field. Select label if field should be empty.
+type the format to see the chosen contact's address in it	common	en	Type the format to see the chosen contact's address in it
 type to add...	common	en	Type to add ...
 uganda	common	en	UGANDA
 ukraine	common	en	UKRAINE
@@ -1611,6 +1638,7 @@ writable	common	en	Writable
 writable filemanager directory	common	en	Writable File Manager folder
 writable share	common	en	Writable share
 write <app>/setup/tables_current.inc.php	common	en	Write <app>/setup/tables_current.inc.php
+write a text if not empty	common	en	Write a text if not empty
 write langfile	common	en	Write language file
 write tables	common	en	Write tables
 writes a 'etemplates.inc.php' file (for application in name) in the setup-dir of the app	common	en	Writes a 'etemplates.inc.php' file (for application in Name) in the setup-dir of the app

@@ -3799,6 +3799,42 @@ abstract class Merge
 	}
 
 	/**
+	 * Fields that take a format in their placeholder
+	 *
+	 * Date fields take a date format or /date and /time, eg. {{info_startdate:d.m.Y}}, number fields the
+	 * decimal places and separators, eg. {{total:2,.}}.  Custom fields have a leading "#".
+	 *
+	 * @return array field name => "date" or "number"
+	 */
+	public function get_field_types() : array
+	{
+		$types = [];
+		foreach((array)$this->numeric_fields as $field)
+		{
+			$types[$field] = 'number';
+		}
+		foreach((array)$this->date_fields as $field)
+		{
+			$types[$field] = 'date';
+		}
+		foreach(Api\Storage\Customfields::get($this->get_app()) as $name => $field)
+		{
+			switch($field['type'])
+			{
+				case 'int':
+				case 'float':
+					$types['#' . $name] = 'number';
+					break;
+				case 'date':
+				case 'date-time':
+					$types['#' . $name] = 'date';
+					break;
+			}
+		}
+		return $types;
+	}
+
+	/**
 	 * Format a number according to user prefs with decimal and thousands separator
 	 *
 	 * Reimplemented from etemplate to NOT use user prefs for Excel 2003, which gives an xml error

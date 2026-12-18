@@ -2,54 +2,126 @@
 <?xml-model href="../../../doc/etemplate2/etemplate2.0.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
 <!DOCTYPE overlay PUBLIC "-//EGroupware GmbH//eTemplate 2.0//EN" "https://www.egroupware.org/etemplate2.0.dtd">
 <overlay>
-    <et2-template  id="etemplate.placeholder_snippet" template="" lang="" group="0" version="21.1.001">
-        <et2-vbox  id="outer_box">
-            <et2-vbox  id="selects">
-                <et2-select  id="app"></et2-select>
-                <et2-listbox  id="placeholder_list" rows="3"/>
-            </et2-vbox>
-            <hrule/>
-            <et2-link-entry  id="entry" label="Select entry" onlyApp="addressbook"></et2-link-entry>
-            <et2-hbox  class="preview">
-                <et2-description  id="preview_content"></et2-description>
-            </et2-hbox>
+    <!-- Dialog of et2-placeholder-snippet: the element fills in one card per address format -->
+    <et2-template  id="etemplate.placeholder_snippet" template="" lang="" group="0" version="26.1.001">
+        <et2-vbox  class="placeholder-snippet">
+            <et2-link-entry  id="entry" label="Contact" onlyApp="addressbook"></et2-link-entry>
+            <et2-box  id="formats" class="placeholder-snippet__formats"></et2-box>
         </et2-vbox>
         <et2-styles>
-            /**
-             * The dialog gets a fixed size when it opens, so the preview needs its space reserved
-             * up front: it starts empty and is only filled once an entry is picked, and without a
-             * share of the height the merged address would land outside the dialog where it can't
-             * be seen.
-             */
             #placeholder_snippet {
-            min-width: 500px;
-            min-height: 25em;
-            display: flex;
+                min-width: 40em;
+                /* Every label of the dialog is as wide, so the fields line up */
+                --placeholder-snippet-label-width: 6em;
             }
-            #placeholder_snippet > et2-template {
-            flex: 1 1 auto;
-            display: flex;
-            flex-direction: column;
+            #placeholder_snippet et2-link-entry::part(form-control-label),
+            #placeholder_snippet .placeholder-snippet__editor > *::part(form-control-label) {
+                flex: 0 0 var(--placeholder-snippet-label-width);
+                width: var(--placeholder-snippet-label-width);
             }
-            #placeholder_snippet #outer_box {
-            flex: 1 1 auto;
+            /* A row of the editor that is no input, with a label like the inputs' */
+            #placeholder_snippet .placeholder-snippet__field {
+                display: grid;
+                grid-template-columns: var(--placeholder-snippet-label-width) 1fr;
+                /* The inputs keep this much room after their label */
+                column-gap: var(--sl-spacing-medium);
+                align-items: start;
             }
-            #placeholder_snippet #selects {
-            flex: 1 1 60%;
-            min-height: 8em;
+            #placeholder_snippet .placeholder-snippet {
+                gap: var(--sl-spacing-medium);
             }
-            #placeholder_snippet #placeholder_list {
-            flex: 1 1 auto;
-            min-height: 0;
+            #placeholder_snippet .placeholder-snippet__row {
+                display: flex;
+                align-items: center;
+                gap: var(--sl-spacing-small);
             }
-            #placeholder_snippet .preview {
-            flex: 1 1 40%;
-            min-height: 6em;
-            overflow: auto;
-            font-size: larger;
+            #placeholder_snippet .placeholder-snippet__cards {
+                flex: 1;
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(11em, 1fr));
+                gap: var(--sl-spacing-small);
             }
-            #placeholder_snippet #app {
-            flex-grow: 0;
+            /* A card, with the edit and delete buttons of an own format in its corner */
+            #placeholder_snippet .placeholder-snippet__slot {
+                display: grid;
+            }
+            #placeholder_snippet .placeholder-snippet__slot > * {
+                grid-area: 1 / 1;
+            }
+            #placeholder_snippet .placeholder-snippet__actions {
+                justify-self: end;
+                align-self: start;
+                display: flex;
+                visibility: hidden;
+            }
+            #placeholder_snippet .placeholder-snippet__slot:hover .placeholder-snippet__actions,
+            #placeholder_snippet .placeholder-snippet__slot:focus-within .placeholder-snippet__actions {
+                visibility: visible;
+            }
+            /* Room for the edit and delete buttons next to the name */
+            #placeholder_snippet .placeholder-snippet__slot:has(.placeholder-snippet__actions) .placeholder-snippet__label {
+                padding-inline-end: 3em;
+            }
+            #placeholder_snippet .placeholder-snippet__add {
+                font-size: var(--sl-font-size-x-large);
+            }
+            #placeholder_snippet .placeholder-snippet__card {
+                display: flex;
+                flex-direction: column;
+                gap: var(--sl-spacing-x-small);
+                padding: var(--sl-spacing-small);
+                text-align: start;
+                font: inherit;
+                color: inherit;
+                background: var(--sl-color-neutral-0);
+                border: var(--sl-input-border-width) solid var(--sl-input-border-color);
+                border-radius: var(--sl-input-border-radius-medium);
+                cursor: pointer;
+            }
+            #placeholder_snippet .placeholder-snippet__card:hover {
+                border-color: var(--sl-input-border-color-hover);
+            }
+            #placeholder_snippet .placeholder-snippet__card[aria-checked="true"] {
+                border-color: var(--sl-color-primary-600);
+                box-shadow: 0 0 0 var(--sl-focus-ring-width) var(--sl-color-primary-200);
+            }
+            #placeholder_snippet .placeholder-snippet__card:focus-visible {
+                outline: var(--sl-focus-ring);
+                outline-offset: var(--sl-focus-ring-offset);
+            }
+            /* Nothing to insert for this contact */
+            #placeholder_snippet .placeholder-snippet__card:disabled {
+                cursor: default;
+                opacity: 0.6;
+                border-style: dashed;
+            }
+            #placeholder_snippet .placeholder-snippet__card:disabled:hover {
+                border-color: var(--sl-input-border-color);
+            }
+            #placeholder_snippet .placeholder-snippet__label {
+                font-weight: var(--sl-font-weight-semibold);
+            }
+            #placeholder_snippet .placeholder-snippet__merged {
+                white-space: pre-line;
+                min-height: 4lh;
+            }
+            #placeholder_snippet .placeholder-snippet__editor {
+                display: flex;
+                flex-direction: column;
+                gap: var(--sl-spacing-small);
+            }
+            #placeholder_snippet .placeholder-snippet__editor-buttons {
+                display: flex;
+                gap: var(--sl-spacing-x-small);
+            }
+            #placeholder_snippet .placeholder-snippet__preview {
+                min-height: 4lh;
+                padding: var(--sl-spacing-small);
+                border: var(--sl-input-border-width) dashed var(--sl-input-border-color);
+                border-radius: var(--sl-input-border-radius-medium);
+            }
+            #placeholder_snippet .placeholder-snippet__merged--empty {
+                color: var(--sl-color-neutral-500);
             }
         </et2-styles>
     </et2-template>

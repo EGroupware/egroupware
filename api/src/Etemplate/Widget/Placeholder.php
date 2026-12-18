@@ -110,12 +110,50 @@ class Placeholder extends Etemplate\Widget
 
 			if($list)
 			{
-				$placeholders[$appname] = $list;
+				$placeholders[$appname] = self::add_field_types($list, $merge->get_field_types());
 			}
 		}
 
 		$response = Api\Json\Response::get();
 		$response->data($placeholders);
+	}
+
+	/**
+	 * Mark the placeholders of fields that take a format with their type
+	 *
+	 * The client offers date formats for a placeholder of type "date", decimals and separators for
+	 * one of type "number".
+	 *
+	 * @param array $list placeholders: group => (subgroup =>) list of ['value' => "{{field}}", 'label' => ...]
+	 * @param array $types field name => "date" or "number", see Merge::get_field_types()
+	 * @return array $list with 'type' added to the placeholders of those fields
+	 */
+	protected static function add_field_types(array $list, array $types) : array
+	{
+		if(!$types)
+		{
+			return $list;
+		}
+		foreach($list as $key => &$item)
+		{
+			if(!is_array($item))
+			{
+				continue;
+			}
+			if(isset($item['value']) && is_string($item['value']))
+			{
+				$field = str_replace(['{{', '}}', '$$'], '', $item['value']);
+				if(isset($types[$field]))
+				{
+					$item['type'] = $types[$field];
+				}
+			}
+			else
+			{
+				$item = self::add_field_types($item, $types);
+			}
+		}
+		return $list;
 	}
 
 	/**

@@ -2,88 +2,90 @@
 <?xml-model href="../../../doc/etemplate2/etemplate2.0.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
 <!DOCTYPE overlay PUBLIC "-//EGroupware GmbH//eTemplate 2.0//EN" "https://www.egroupware.org/etemplate2.0.dtd">
 <overlay>
-    <et2-template  id="etemplate.insert_merge_placeholder" template="" lang="" group="0" version="21.1.001">
-        <et2-vbox  class="outer_box">
-            <et2-hbox  class="selects">
-                <et2-vbox>
-                    <et2-select  id="app"></et2-select>
-                    <et2-select  id="group"></et2-select>
-
+    <!-- Dialog of et2-placeholder-select: the element fills the tree and the help menu, and binds the handlers -->
+    <et2-template  id="etemplate.insert_merge_placeholder" template="" lang="" group="0" version="26.1.001">
+        <et2-hbox  class="placeholder-select">
+            <et2-vbox  class="placeholder-select__list">
+                <et2-searchbox  id="search" placeholder="Search placeholders"></et2-searchbox>
+                <et2-tree  id="placeholder_tree" class="placeholder-select__tree"></et2-tree>
+            </et2-vbox>
+            <et2-vbox  class="placeholder-select__edit">
+                <et2-textbox  id="placeholder" label="Placeholder" class="placeholder-select__placeholder placeholder-select__field"></et2-textbox>
+                <et2-description  id="placeholder_help" class="placeholder-select__help"></et2-description>
+                <et2-link-entry  id="entry" label="Preview with" class="placeholder-select__field"></et2-link-entry>
+                <et2-description  value="Merged text" class="placeholder-select__heading"></et2-description>
+                <!-- The merged text as it will be inserted, and under it a note for the user only -->
+                <et2-vbox  class="placeholder-select__preview">
+                    <et2-description  id="preview_content" class="placeholder-select__merged"></et2-description>
+                    <et2-description  id="preview_note" class="placeholder-select__note"></et2-description>
                 </et2-vbox>
-                <et2-listbox  id="placeholder_list" rows="10"/>
-            </et2-hbox>
-            <et2-hbox  class="preview">
-                <et2-description  id="preview_placeholder"></et2-description>
-                <et2-button  id="insert_placeholder" label="Insert" statustext="Insert placeholder" align="right" image="export"></et2-button>
-            </et2-hbox>
-            <hrule/>
-            <et2-link-entry  id="entry" label="Preview with entry"></et2-link-entry>
-            <et2-hbox  class="preview">
-                <et2-description  id="preview_content"></et2-description>
-                <et2-button  id="insert_content" label="Insert" statustext="Insert merged content" align="right" image="export" noSubmit="true"></et2-button>
-            </et2-hbox>
-        </et2-vbox>
+            </et2-vbox>
+        </et2-hbox>
         <et2-styles>
-            /** Structural stuff **/
-            #insert_merge_placeholder ._outer_box > .selects {
-            flex: 1 1 80%;
+            #insert_merge_placeholder .placeholder-select {
+                align-items: flex-start;
+                gap: var(--sl-spacing-large);
+                min-width: 45em;
             }
-            #insert_merge_placeholder ._outer_box > label.et2_label {
-            flex: 0 1 auto;
+            #insert_merge_placeholder .placeholder-select__list {
+                flex: 1 1 55%;
+                min-width: 0;
             }
-            #insert_merge_placeholder ._outer_box .preview {
-            flex: 1 1 2em;
-            font-size: larger;
+            #insert_merge_placeholder .placeholder-select__tree {
+                height: 22em;
+                overflow: auto;
+                border: var(--sl-input-border-width) solid var(--sl-input-border-color);
+                border-radius: var(--sl-input-border-radius-medium);
             }
-            select#_app {
-            flex-grow: 0;
+            /* Groups can't be chosen, but they are not disabled either */
+            #insert_merge_placeholder .placeholder-select__tree::part(item-item) {
+                opacity: 1;
             }
-            .ui-dialog-content, div.et2_box_widget, div.et2_box_widget > div.et2_box_widget {
-            display: flex;
-            flex: 1 1 auto;
+            #insert_merge_placeholder .placeholder-select__edit {
+                flex: 1 1 45%;
+                min-width: 0;
             }
-            div.et2_hbox {
-            flex-direction: row;
-            flex-grow: 1;
+            /* Labels above their field, the column is too narrow for them beside it */
+            #insert_merge_placeholder .placeholder-select__field::part(form-control) {
+                flex-direction: column;
+                align-items: stretch;
             }
-            div.et2_vbox {
-            flex-direction: column;
-            gap: 5px;
+            #insert_merge_placeholder .placeholder-select__field::part(form-control-label) {
+                margin-right: 0;
+                margin-bottom: var(--sl-spacing-3x-small);
+                font-weight: var(--sl-font-weight-semibold);
             }
-            div.et2_box_widget > * {
-            flex: 1 1 auto;
-            width: 100%;
+            #insert_merge_placeholder .placeholder-select__field + .placeholder-select__field,
+            #insert_merge_placeholder .placeholder-select__heading {
+                margin-top: var(--sl-spacing-small);
+                font-weight: var(--sl-font-weight-semibold);
             }
-            div.et2_link_entry {
-            flex-grow: 0;
+            #insert_merge_placeholder .placeholder-select__placeholder::part(input) {
+                font-family: var(--sl-font-mono);
             }
-            div.et2_link_entry input.ui-autocomplete-input {
-            width: 75%
+            #insert_merge_placeholder .placeholder-select__searching {
+                font-size: var(--sl-font-size-medium);
             }
-            div.ui-dialog .ui-dialog-buttonpane .ui-dialog-buttonset button, button#cancel, .et2_button {
-            border: none;
-            border-radius: 0px;
-            background-color: transparent;
+            #insert_merge_placeholder .placeholder-select__help {
+                font-size: var(--sl-font-size-small);
+                color: var(--sl-color-neutral-600);
             }
-            div.ui-dialog .ui-dialog-buttonpane .ui-dialog-buttonset button:hover, button#cancel:hover {
-            box-shadow: none;
-            -webkit-box-shadow: none;
+            #insert_merge_placeholder .placeholder-select__preview {
+                min-height: 4lh;
+                padding: var(--sl-spacing-x-small) var(--sl-spacing-small);
+                border: var(--sl-input-border-width) solid var(--sl-input-border-color);
+                border-radius: var(--sl-input-border-radius-medium);
             }
-            .preview .et2_button {
-            flex: 0 1 24px;
-            height: 24px;
-            border: none;
-            border-radius: 0px;
-            background-color: transparent;
+            #insert_merge_placeholder .placeholder-select__merged {
+                white-space: pre-line;
             }
-
-            /** Cosmetics **/
-            #insert_merge_placeholder {
-            min-width: 500px;
-            min-height: 480px;
+            /* Merging gives nothing: show the empty text it will insert */
+            #insert_merge_placeholder .placeholder-select__merged--empty {
+                font-family: var(--sl-font-mono);
             }
-            ._outer_box option:first-letter {
-            text-transform: capitalize;
+            #insert_merge_placeholder .placeholder-select__note {
+                font-size: var(--sl-font-size-small);
+                color: var(--sl-color-neutral-500);
             }
         </et2-styles>
     </et2-template>
