@@ -27,6 +27,8 @@ use EGroupware\Api\CalDAV\RestClientTrait;
  * look first, the abstract base (`Jmap\Base`) one level down instead (ralf, 2026-08-27).
  *
  * @property-read string $accountId JMAP accountId set during bootstrap / constructor
+ * @property-read string $accountName RFC 8620 Session object's own Account.name for $accountId -
+ *  typically the account's email address, set during bootstrap alongside $accountId
  * @property-read array $capabilities JMAP capabilities
  * @property-read array $accountCapabilities JMAP accountCapabilities of $this->accountId
  * @property-read array<string,array> $sharedAccounts non-personal accounts from the Session's own
@@ -69,6 +71,7 @@ class Jmap extends Jmap\Base
 	protected array $authorization = [];
 
 	protected string $accountId;
+	protected string $accountName = '';
 	protected array $capabilities;
 	protected array $accountCapabilities;
 
@@ -265,6 +268,7 @@ class Jmap extends Jmap\Base
 			if ($account['isPersonal'])
 			{
 				$accountId = $id;
+				$this->accountName = $account['name'] ?? '';
 				$this->accountCapabilities = $account['accountCapabilities'] ?? [];
 			}
 			else
@@ -919,6 +923,8 @@ class Jmap extends Jmap\Base
 		{
 			case 'accountId':
 				return $this->accountId;
+			case 'accountName':
+				return $this->accountName;
 			case 'accountCapabilities':
 				return $this->accountCapabilities;
 			case 'sharedAccounts':
@@ -959,6 +965,7 @@ class Jmap extends Jmap\Base
 		switch ($name)
 		{
 			case 'accountId':
+			case 'accountName':
 			case 'accountCapabilities':
 			case 'sharedAccounts':
 			case 'capabilities':

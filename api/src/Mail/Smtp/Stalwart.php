@@ -1319,6 +1319,35 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Resolve $email to the JMAP accountId to use for createAppPassword()/revokeAppPassword().
+	 *
+	 * jmapClient() is not always a broad admin credential free to target an arbitrary accountId:
+	 * on hosting (managementserver_stalwart), it is a per-user impersonation token whose own JMAP
+	 * session is ALREADY bound to one specific account - and that account's own accountId is NOT
+	 * necessarily the same identifier a separate Principal/query lookup returns (confirmed live,
+	 * 2026-12-18: Principal/query returned a different id than the session's own $jmap->accountId,
+	 * and Stalwart rejected the Principal/query one with "accountId does not correspond to a valid
+	 * account" - the impersonation token simply isn't authorized to address anything else). So:
+	 * prefer the session's own accountId whenever its own Account.name (RFC 8620, the account's
+	 * email) already matches $email - only fall back to the Principal/query lookup (boulder-style
+	 * direct admin credential, not bound to any one personal account) when it doesn't.
+	 *
+	 * @param string $email
+	 * @param object $jmap same instance the caller is about to issue the JMAP call on - not
+	 *  type-hinted to JmapHttp: a test's recording stand-in only needs to support jmapCall(), not
+	 *  the full real client, and simply has no accountId/accountName (checked defensively below)
+	 * @return ?string null if not found
+	 */
+	protected function resolveAccountId(string $email, object $jmap) : ?string
+	{
+		if (!empty($jmap->accountId) && strcasecmp((string)($jmap->accountName ?? ''), $email) === 0)
+		{
+			return $jmap->accountId;
+		}
+		return $this->jmapPrincipalId($email);
+	}
+
+	/**
 	 * Explicit allow-list for createAppPassword()'s `{"@type":"Replace",...}` permissions,
 	 * scoped to exactly what "Stalwart direct access (IMAP/POP3/SMTP/JMAP)" promises - Stalwart's
 	 * own `Replace` mode "keeps only the listed permissions that the account ALSO holds" (its
@@ -1405,7 +1434,8 @@ class Stalwart extends Sql
 	 */
 	public function createAppPassword(string $email, string $description, ?\DateTimeInterface $until=null) : array
 	{
-		if (!($principalId = $this->jmapPrincipalId($email)))
+		$jmap = $this->jmapClient();
+		if (!($principalId = $this->resolveAccountId($email, $jmap)))
 		{
 			throw new Api\Exception\NotFound("No Stalwart account for $email");
 		}
@@ -1420,7 +1450,7 @@ class Stalwart extends Sql
 		{
 			$create['expiresAt'] = $until->format('Y-m-d\TH:i:s\Z');
 		}
-		$response = $this->jmapClient()->jmapCall([
+		$response = $jmap->jmapCall([
 			['x:AppPassword/set', ['accountId' => $principalId, 'create' => ['p1' => $create]], 'c'],
 		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 		$created = $response['methodResponses'][0][1]['created']['p1'] ?? null;
@@ -1442,11 +1472,12 @@ class Stalwart extends Sql
 	 */
 	public function revokeAppPassword(string $email, string $appPasswordId) : void
 	{
-		if (!($principalId = $this->jmapPrincipalId($email)))
+		$jmap = $this->jmapClient();
+		if (!($principalId = $this->resolveAccountId($email, $jmap)))
 		{
 			throw new Api\Exception\NotFound("No Stalwart account for $email");
 		}
-		$this->jmapClient()->jmapCall([
+		$jmap->jmapCall([
 			['x:AppPassword/set', ['accountId' => $principalId, 'destroy' => [$appPasswordId]], 'd'],
 		], [JmapHttp::JMAP_CORE, self::USING_STALWART]);
 	}
