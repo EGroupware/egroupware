@@ -46,6 +46,19 @@ class Stalwart extends Jmap
 	const REFRESH_TOKEN_TTL = 30*24*60*60;	// 30 days
 
 	/**
+	 * How long to remember that a password-grant failed, before trying it again
+	 *
+	 * Without this, every single request with no cached access-token (eg. an app-password,
+	 * which Stalwart's /api/auth login endpoint always rejects by design, or MFA required)
+	 * hits that endpoint again - the same bcrypt-checked login Stalwart's own brute-force
+	 * protection counts failed attempts against. Found live 2026-12-18 (Birgit,
+	 * bb-trunk.egroupware.de): an app-password that authenticated fine directly via IMAP
+	 * stopped working entirely (IMAP and JMAP both) after a few webmail reloads, each of
+	 * which re-attempted and failed this password-grant.
+	 */
+	const PASSWORD_GRANT_FAILURE_TTL = 300;	// 5 minutes
+
+	/**
 	 * Reimplemented to authenticate via a Stalwart OAuth access-token instead of the plain
 	 * password, to avoid the cost of an extra bcrypt check on every connection.
 	 *
@@ -125,6 +138,11 @@ class Stalwart extends Jmap
 			{
 				return $token;
 			}
+			// already know it fails, don't hammer Stalwart's login endpoint again just yet
+			if (Api\Cache::getInstance(__CLASS__, 'noauth:'.$cache_key))
+			{
+				return null;
+			}
 			$jmap = parent::jmapClient();
 
 			if (($refresh_token = Api\Cache::getInstance(__CLASS__, 'refresh:'.$cache_key)) &&
@@ -136,6 +154,7 @@ class Stalwart extends Jmap
 			{
 				return $this->cacheToken($cache_key, $response);
 			}
+			Api\Cache::setInstance(__CLASS__, 'noauth:'.$cache_key, true, self::PASSWORD_GRANT_FAILURE_TTL);
 		}
 		catch (\Throwable $e) {
 			_egw_log_exception($e);
@@ -167,7 +186,7 @@ class Stalwart extends Jmap
 		]);
 		foreach($usernames as $username)
 		{
-			foreach(['access', 'access_expires', 'refresh'] as $prefix)
+			foreach(['access', 'access_expires', 'refresh', 'noauth'] as $prefix)
 			{
 				Api\Cache::unsetInstance(__CLASS__, $prefix.':'.$acc_id.':'.$username);
 			}
