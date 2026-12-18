@@ -10,7 +10,7 @@
 /**
  * Narrows this app's own `script-src 'unsafe-eval'` CSP grant down to exactly its OWN seven
  * `new Function()` call sites (`et2_core_legacyJSFunctions.ts`'s legacy onchange/onclick attribute
- * compiler, `et2_widget_script.ts`'s `<script>` customisation widget, `et2_extension_
+ * compiler, `Et2Script`'s `<script>` customisation widget, `et2_extension_
  * nextmatch_rowProvider.ts`'s DOM-path compiler, `egw_json.ts`'s JSON-response "script" plugin,
  * `egw_open.ts`'s `javascript:` href handling, and notifications/js/app.ts's own two action-
  * execution sites) - instead of leaving eval()/new Function() wide open for ANY code anywhere

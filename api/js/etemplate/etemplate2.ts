@@ -164,7 +164,7 @@ import './legacy-shims/et2_widget_selectAccount';
 import './et2_widget_video';
 import './Et2Audio/Et2Audio';
 import './Et2Barcode/Et2Barcode';
-import './et2_widget_script';
+import './Et2Script/Et2Script';
 import './Et2Countdown/Et2Countdown';
 import {Et2Tabs} from "./Layout/Et2Tabs/Et2Tabs";
 import {Et2Dialog} from "./Et2Dialog/Et2Dialog";
