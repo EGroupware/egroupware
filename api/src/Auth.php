@@ -220,13 +220,24 @@ class Auth
 		if (is_object($GLOBALS['egw']->session) && $GLOBALS['egw']->session->session_flags == 'A') return true;
 
 		// some statics (and initialisation to make information and timecalculation a) more readable in conditions b) persistent per request
-		// if user has to be warned about an upcomming passwordchange, remember for the session, that he was informed
 		static $UserKnowsAboutPwdChange=null;
+		static $alpwchange_val=null;
+		static $pwdTsChecked=null;
+		static $passwordAgeBorder=null;
+		static $daysLeftUntilChangeReq=null;
+		// the statics belong to one session: check again, if the process continues with another one, eg. a different user logged in
+		static $checked_session=null;
+		$session_id = is_object($GLOBALS['egw']->session) ? $GLOBALS['egw']->session->sessionid : null;
+		if ($checked_session !== $session_id)
+		{
+			$UserKnowsAboutPwdChange = $alpwchange_val = $pwdTsChecked = $passwordAgeBorder = $daysLeftUntilChangeReq = null;
+			$checked_session = $session_id;
+		}
+
+		// if user has to be warned about an upcomming passwordchange, remember for the session, that he was informed
 		if (is_null($UserKnowsAboutPwdChange)) $UserKnowsAboutPwdChange = Cache::getSession('phpgwapi','auth_UserKnowsAboutPwdChange');
 
 		// retrieve the timestamp regarding the last change of the password from auth system and store it with the session
-		static $alpwchange_val=null;
-		static $pwdTsChecked=null;
 		if (is_null($pwdTsChecked) && is_null($alpwchange_val) || (string)$alpwchange_val === '0')
 		{
 			$alpwchange_val = Cache::getSession('phpgwapi','auth_alpwchange_val'); // set that one with the session stored value
@@ -251,9 +262,6 @@ class Auth
 				Cache::setSession('phpgwapi', 'auth_alpwchange_val', $alpwchange_val);
 			}
 		}
-		static $passwordAgeBorder=null;
-		static $daysLeftUntilChangeReq=null;
-
 		// if neither timestamp isset return true, nothing to do (exept this means the password is too old)
 		if (is_null($alpwchange_val) &&
 			empty($GLOBALS['egw_info']['server']['change_pwd_every_x_days']))

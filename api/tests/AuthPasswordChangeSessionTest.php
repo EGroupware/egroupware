@@ -10,8 +10,6 @@
 
 namespace EGroupware\Api;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-
 require_once __DIR__ . '/LoggedInTest.php';
 
 /**
@@ -26,12 +24,7 @@ require_once __DIR__ . '/LoggedInTest.php';
  * so by the time this test runs the values may already have been populated by framework
  * code during login - that's fine, the invariant under test (session mirrors the function's
  * current static state) holds regardless of who triggered the first call.
- *
- * It runs in its own process: a test that logs in as another user and back starts a new session,
- * which no longer has the values the statics were computed with, and check_password_change()
- * does not write them again.
  */
-#[RunTestsInSeparateProcesses]
 class AuthPasswordChangeSessionTest extends LoggedInTest
 {
 	public function testAlpwchangeValAndUserKnowsPersistToSession()
