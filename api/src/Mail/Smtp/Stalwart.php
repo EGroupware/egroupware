@@ -1097,24 +1097,52 @@ class Stalwart extends Sql
 	}
 
 	/**
+	 * Get $email's own impersonated IMAP connection, the same way sieveConnection() (a few hundred
+	 * lines down in this same file) already does for Sieve access - see its own docblock for why a
+	 * tenant-admin jmapClient() connection cannot act on any account but its own ("A tenant admin
+	 * can NOT access the Sieve scripts of other accounts via JMAP ... so we use an admin connection
+	 * of the account's IMAP class, which impersonates the mailbox, eg. managementserver_stalwart
+	 * gets a token from the MServer for it").
+	 *
+	 * @param string $email
+	 * @return ?Mail\Imap\Jmap null if there is no account to impersonate through, or impersonation fails
+	 */
+	protected function impersonatedImap(string $email) : ?Mail\Imap\Jmap
+	{
+		if (!empty($this->account) && $this->account instanceof Mail\Account)
+		{
+			try {
+				$imap = $this->account->imapServer($email);
+				if ($imap instanceof Mail\Imap\Jmap)
+				{
+					return $imap;
+				}
+			}
+			catch (\Throwable $e) {
+				error_log(__METHOD__."('$email') no impersonated IMAP connection: ".get_class($e).': '.$e->getMessage());
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Get the right JMAP client + accountId to create/revoke $email's own app-password on.
 	 *
 	 * jmapClient() returns an ADMIN (tenant-admin) connection, which on hosting (where it is an
 	 * API key, not a real password) has no "impersonate" permission and can NEVER act on any
 	 * account other than its own, however that account's id gets resolved - Stalwart rejects any
 	 * other accountId outright with "accountId does not correspond to a valid account" (confirmed
-	 * live, 2026-12-18, against bb-trunk.egroupware.de - the SAME symptom sieveConnection() already
-	 * documents and works around, a few hundred lines down in this same file: "A tenant admin can
-	 * NOT access the Sieve scripts of other accounts via JMAP ... so we use an admin connection of
-	 * the account's IMAP class, which impersonates the mailbox, eg. managementserver_stalwart gets
-	 * a token from the MServer for it"). This mirrors that exact, already-proven pattern instead of
-	 * inventing a new one: get $email's own impersonated IMAP connection via
-	 * Mail\Account::imapServer($email) (string $_adminConnection = the mailbox to impersonate) and
-	 * use ITS jmapClient() - whose own session is then genuinely $email's account, so its
-	 * bootstrap-resolved accountId is trustworthy directly, no separate Principal/query needed.
-	 * Falls back to the plain admin jmapClient()+Principal/query (boulder-style direct admin
-	 * credential, not hosting-impersonated, where jmapClient() already has the needed rights) when
-	 * there is no account to impersonate through, or impersonation itself fails.
+	 * live, 2026-12-18, against bb-trunk.egroupware.de). impersonatedImap($email)'s own jmapClient()
+	 * is bound to $email's own account, so its bootstrap-resolved accountId is trustworthy directly,
+	 * no separate Principal/query needed. Falls back to the plain admin jmapClient()+Principal/query
+	 * (boulder-style direct admin credential, not hosting-impersonated, where jmapClient() already
+	 * has the needed rights) when there is no account to impersonate through, or impersonation fails.
+	 *
+	 * NOT used by createAppPassword()/revokeAppPassword() on hosting (managementserver_stalwart):
+	 * Stalwart refuses x:AppPassword/set outright for ANY impersonated session, so those two route
+	 * through the MServer's stalwart_(create|revoke)_app_password instead - see their own docblocks.
+	 * This stays the right mechanism for every other JMAP call this class makes for $email (eg. a
+	 * future per-user operation that Stalwart does permit for an impersonated session).
 	 *
 	 * @param string $email
 	 * @return array{0: object, 1: ?string} [$jmap, $accountId] - $accountId null if $email has no
@@ -1123,18 +1151,9 @@ class Stalwart extends Sql
 	 */
 	protected function jmapClientFor(string $email) : array
 	{
-		if (!empty($this->account) && $this->account instanceof Mail\Account)
+		if (($imap = $this->impersonatedImap($email)) && ($jmap = $imap->jmapClient()) && $jmap->accountId)
 		{
-			try {
-				$imap = $this->account->imapServer($email);
-				if ($imap instanceof Mail\Imap\Jmap && ($jmap = $imap->jmapClient()) && $jmap->accountId)
-				{
-					return [$jmap, $jmap->accountId];
-				}
-			}
-			catch (\Throwable $e) {
-				error_log(__METHOD__."('$email') no impersonated JMAP connection: ".get_class($e).': '.$e->getMessage());
-			}
+			return [$jmap, $jmap->accountId];
 		}
 		$jmap = $this->jmapClient();
 		return [$jmap, $this->jmapPrincipalId($email)];
@@ -1227,6 +1246,21 @@ class Stalwart extends Sql
 	 */
 	public function createAppPassword(string $email, string $description, ?\DateTimeInterface $until=null) : array
 	{
+		// hosting only: Stalwart refuses x:AppPassword/set outright for ANY session obtained via
+		// master-login/impersonation (confirmed live, 2026-12-18, against bb-trunk.egroupware.de -
+		// "forbidden, You are not authorized to create, update or destroy objects of this type"),
+		// regardless of the token's granted permissions - the exact same problem createKey() (ApiKey
+		// creation, managementserver_stalwart_provision) already had to solve the same way: do it via
+		// the MServer's own system-admin registry() session instead (stalwart_create_app_password),
+		// which never leaves the MServer and genuinely has the rights impersonation deliberately
+		// lacks. impersonatedImap($email) returns a managementserver_stalwart instance on hosting -
+		// delegate to its own createAppPassword() if it has one (duck-typed, same reasoning as
+		// sieveConnection()'s instanceof check: never name the hosting-only class in this community
+		// file) rather than ever attempting the JMAP call ourselves in that case.
+		if (($imap = $this->impersonatedImap($email)) && method_exists($imap, 'createAppPassword'))
+		{
+			return $imap->createAppPassword($email, $description, $until);
+		}
 		[$jmap, $principalId] = $this->jmapClientFor($email);
 		if (!$principalId)
 		{
@@ -1265,6 +1299,12 @@ class Stalwart extends Sql
 	 */
 	public function revokeAppPassword(string $email, string $appPasswordId) : void
 	{
+		// hosting only: same reason as createAppPassword() - see its own docblock
+		if (($imap = $this->impersonatedImap($email)) && method_exists($imap, 'revokeAppPassword'))
+		{
+			$imap->revokeAppPassword($email, $appPasswordId);
+			return;
+		}
 		[$jmap, $principalId] = $this->jmapClientFor($email);
 		if (!$principalId)
 		{
