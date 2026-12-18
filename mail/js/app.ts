@@ -1299,6 +1299,13 @@ export class MailApp extends EgwApp
 
 						tree._selectOptions.push({
 							id: "" + _id,
+							// folderTreeAutoload() reads item.value (not item.id) to decide which
+							// account's folders to fetch - without this, it sends profileID=undefined,
+							// which ProfileHandler::jmapBootstrap() resolves to Ui::$icServerID (the
+							// currently active account) instead of failing, so this node would silently
+							// show the WRONG account's folders rather than this new one's (found live,
+							// boulder.egroupware.org, 2026-12-18)
+							value: "" + _id,
 							// Use text instead of label because server side is only sending text
 							text: this.egw.lang("Loading..."),
 							selected: false,
