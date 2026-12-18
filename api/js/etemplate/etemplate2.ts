@@ -145,7 +145,7 @@ import './et2_widget_grid';
 import './et2_widget_box';
 import './legacy-shims/et2_widget_hbox';
 import './legacy-shims/et2_widget_button';
-import './et2_widget_entry';
+import './Et2Entry/Et2Entry';
 import './legacy-shims/et2_widget_textbox';
 import './legacy-shims/et2_widget_number';
 import './legacy-shims/et2_widget_selectbox';

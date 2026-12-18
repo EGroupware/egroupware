@@ -1,6 +1,6 @@
 # Legacy Widget → Webcomponent Migration Status
 
-Generated 2026-09-02, last checked against the code 2026-12-17, after the barcode conversion and the removal of `et2_widget_description.ts`. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
+Generated 2026-09-02, last checked against the code 2026-12-17, after the barcode and entry conversions and the removal of `et2_widget_description.ts`. Snapshot of every legacy `et2_widget_*.ts` / `et2_extension_*.ts` file
 (under `api/js/etemplate/` and the app-specific `*/js/et2_widget_*.ts` files), matched against
 the current set of Lit-based `Et2*` webcomponents (`api/js/etemplate/Et2*/`, registered as
 `et2-*` custom elements).
@@ -63,7 +63,7 @@ verified against bare tag names.
 | `audio` | *(deleted, no `.d.ts`)* | Yes (`et2-audio`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Audio` (`Et2Audio/Et2Audio.ts`), a wrapper around a native `<audio>` with `play()`/`pause()`/`seek()`/`currentTime()`. The legacy `controls` option became `noControls` (no template used it). Live-checked via `audio_player.xet` as Expose opens it, and stylite's `voicemail.xet` in a dialog set up as stylite's `app.ts` does (with a local mp3). |
 | `barcode` | *(deleted, no `.d.ts`)* | Yes (`et2-barcode`) | 1a-generated | Was: legacy impl around the vendored `jquery-barcode.js` plugin, which nothing had loaded since the TypeScript conversion, so it drew nothing. Replaced 2026-12-17 by `Et2Barcode` (`Et2Barcode/Et2Barcode.ts`): the plugin's encoders ported to TypeScript (`Et2Barcode/barcodeEncoders.ts`, output compared with the plugin's on random values of every type) and drawn as SVG; the plugin was deleted. Keeps `code_type` (`codeType`), `bgColor`, `barColor`, `barWidth`, `barHeight`; `format` is accepted and ignored (always SVG); new `moduleSize`, `rectangular`, `noText`, and QR codes (`codeType="qr"`, never supported by the plugin) through Shoelace's `sl-qr-code`, with `size` and `errorCorrection`. Three differences from the plugin: MSI bars now carry the check digit the text shows, Code 128 also packs a trailing run of 4-5 digits, and a Data Matrix needing the 144x144 size (more than 1304 codewords) shows nothing instead of a broken symbol. The legacy `codebar` constant works as an alias of `codabar`. Bare `<barcode>` is preprocessor-rewritten via `ADD_ET2_PREFIX_LEGACY_REGEXP`; no template in any repo uses it. |
 | `countdown` | *(deleted, no `.d.ts`)* | Yes (`et2-countdown`) | 1a-generated | Was: legacy impl. Replaced 2026-12-10 by `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) with `onFinish`, `alarm`, `onAlarm`, `precision`, `format` and a new `stop()`; `hideEmpties` became `showEmpties`. Server side `Countdown.php` stays, now also registered as `et2-countdown`. `smallpart/js/app.ts` moved from the legacy internals to `alarm`/`onAlarm`/`stop()`. Live-checked in status's video-conference room, and on smallpart's student page by setting short values on its two countdowns: the test timer's alarms fired and its end reached `student_testFinished()`, the not-yet-available countdown submitted the page. |
-| `entry`, `contact-value`, `contact-account`, `contact-template`, `infolog-value`, `tracker-value`, `records-value` | `et2_widget_entry.ts` | No | 2-not-migrated | Full legacy impl; none of these types have webcomponent equivalents. |
+| `entry`, `contact-value`, `contact-account`, `contact-template`, `infolog-value`, `tracker-value`, `records-value` | *(deleted, no `.d.ts`)* | Yes (`et2-entry`, `et2-contact-value`, ...) | 1a-generated | Was: legacy impl creating the field's widget with `et2_createWidget()`. Replaced 2026-12-17 by `Et2Entry` (`Et2Entry/Et2Entry.ts`), registered under each tag with an `et2-` prefix (a subclass per tag). The server side (`Etemplate\Widget\Entry`, `Contact`, `infolog_widget`, `tracker_widget`, `records_widget`) is unchanged and keeps parsing the bare tags. The field's widget type still comes from the server as a legacy name (`label`, `date`, `select-account`, `template`, ...) in the modifications of `~<id>[<field>]`; `Et2Entry` creates it through `et2_createWidget()`, whose `et2-<name>` fallback is the one place mapping those names. Bare tags are preprocessor-rewritten via `ADD_ET2_PREFIX_LEGACY_REGEXP`, and their legacy `options="field,compare,alternate_fields"` through the preprocessor's legacy-options table. Only test templates in our repos use them, customer customisations do. A sum of `alternate_fields` now counts an empty field as 0 instead of showing NaN. |
 | `grid` | `et2_widget_grid.ts` | No | 2-not-migrated | Full legacy layout-grid impl (~1264 lines); `et2-datagrid` is unrelated (nextmatch row rendering, not the `<grid>` layout widget). |
 | `historylog` | *(deleted, no `.d.ts`)* | Yes (`et2-historylog`) | 1a-generated | Was: real impl (744 lines). Converted to `Et2Historylog` (`Et2Historylog/Et2Historylog.ts`, renders through `Et2Datagrid`) 2026-09-18; legacy file deleted the same day. Bare `<historylog>` (24 live templates) is preprocessor-rewritten unconditionally via `ADD_ET2_PREFIX_LEGACY_REGEXP`. Nothing imports the legacy class by name, so no `.d.ts` was needed. |
 | `hrule` | *(deleted, no `.d.ts`)* | Yes (`et2-hrule`) | 1a-generated | Was: small legacy impl. Replaced 2026-12-10 by `Et2Hrule` (`Et2Hrule/Et2Hrule.ts`), a themed line with an optional centred label. Live-checked on the About popup and in smallpart's material editor. |
@@ -138,7 +138,8 @@ checked from the repo.
 | `ajax_select`, `ajax_select_ro` | `et2_widget_ajaxSelect.ts`, server `AjaxSelect.php` (7699202ec9; records dadec99) | No template or code created it. The only route in was the "Search" custom-field type, which had no source for its options and hadn't been offered by the generic custom-field admin since 23.1.20240905; Records' "Search" field type was removed along with it. |
 
 **Unused in the repo but deliberately kept** (decided 2026-12-10): `barcode` (paid-for feature; converted
-to `et2-barcode` 2026-12-17), and `entry`/`contact-*`/`*-value` (used by customer template customisations).
+to `et2-barcode` 2026-12-17), and `entry`/`contact-*`/`*-value` (used by customer template customisations;
+converted to `Et2Entry` 2026-12-17).
 
 ---
 
@@ -239,22 +240,22 @@ depend on them (i.e. everything marked 1b/1c/2 above) are gone:
 | State | Count (rows) |
 |---|---|
 | 1a — shim | 1 |
-| 1a — generated | 39 |
+| 1a — generated | 40 |
 | 1b — kept for a dependent | 0 |
 | 1c — orphaned legacy | 2 |
-| 2 — not yet migrated | 21 |
+| 2 — not yet migrated | 20 |
 | n/a — infrastructure | 4 |
 
 Rows count distinct widget-type groupings, not files (a few files register several types with
 different states, e.g. `et2_widget_html.ts`, `et2_widget_number.ts`, `et2_widget_vfs.ts`).
 
-**Reading the numbers:** roughly a third of catalogued legacy widget types (`radio`, `entry`,
+**Reading the numbers:** roughly a third of catalogued legacy widget types (`radio`,
 `grid`, `script`, `video`, plus the calendar/kanban/
 projectmanager app-specific set and all smallpart widgets except the comment) still have **no**
 webcomponent at all. The 1c group is down to
 `box`/`old-box` (kept alive by `old-box`'s auto-repeat, see below) and smallpart's `smallpart-comment`.
-Unused-but-kept by decision: the `entry`/`*-value` family (see "Removed as unused"); `barcode`, the
-other one, is converted.
+Unused-but-kept by decision: the `entry`/`*-value` family and `barcode` (see "Removed as unused"), both
+converted.
 
 ---
 
@@ -298,6 +299,7 @@ importers (`etemplate2.ts` directly imports `Et2Toolbar`; `home/js/Et2Portlet*.t
 | `et2_extension_nextmatch_controller.ts`, `et2_extension_nextmatch_rowProvider.ts`, `et2_dataview*.ts` | (legacy nextmatch internals) | `Et2Datagrid`/`Et2RowProvider`/`Et2NextmatchDataProvider` |
 | `et2_widget_audio.ts` | `audio` | `Et2Audio` (`Et2Audio/Et2Audio.ts`) |
 | `et2_widget_barcode.ts` | `barcode` | `Et2Barcode` (`Et2Barcode/Et2Barcode.ts`) |
+| `et2_widget_entry.ts` | `entry`, `contact-value`, `contact-account`, `contact-template`, `infolog-value`, `tracker-value`, `records-value` | `Et2Entry` (`Et2Entry/Et2Entry.ts`) |
 | `et2_widget_description.ts` | (base class only, no `et2_register_widget`) | `Et2Description` (`Et2Description/Et2Description.ts`); its last user, the app label in Kanban's board editor, switched to `et2-description` 2026-12-17 |
 | `calendar/js/et2_widget_view.ts`, `et2_widget_timegrid.ts`, `et2_widget_daycol.ts`, `et2_widget_event.ts`, `et2_widget_planner.ts`, `et2_widget_planner_row.ts` | `calendar-timegrid`, `calendar-daycol`, `calendar-event`, `calendar-planner`, `calendar-planner_row` (and their base class `et2_calendar_view`) | Lit components of the same tags, plus `calendar-stack`; the views (`calendar-stack`, `calendar-timegrid`, `calendar-planner`) share the base `CalendarView` (`calendar/js/CalendarView/`); see `calendar/js/README.md` |
 | `et2_widget_countdown.ts` | `countdown` | `Et2Countdown` (`Et2Countdown/Et2Countdown.ts`) |

@@ -19,11 +19,11 @@ find/replace.
 
 | App | Repo | Files | What |
 |---|---|---|---|
-| **api** | main | 17 | Legacy widgets `et2_core_{baseWidget,common,DOMWidget,editableWidget,inputWidget,valueWidget,widget}.ts` (7) and `et2_widget_{box,entry,grid,radiobox,video}.ts` (5), replaced by web components, not converted (`et2_widget_barcode.ts` was replaced by `Et2Barcode` on 2026-12-17, and `et2_widget_description.ts` was deleted the same day once Kanban's board editor, its last user, switched to `et2-description`). Also `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid called it; since the calendar views are web components nothing but its own test does), `egw_global.js`'s re-export of `window.jQuery`, and `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML; it goes when jQuery does). |
+| **api** | main | 16 | Legacy widgets `et2_core_{baseWidget,common,DOMWidget,editableWidget,inputWidget,valueWidget,widget}.ts` (7) and `et2_widget_{box,grid,radiobox,video}.ts` (4), replaced by web components, not converted (`et2_widget_barcode.ts` was replaced by `Et2Barcode` on 2026-12-17, `et2_widget_entry.ts` by `Et2Entry` the same day, and `et2_widget_description.ts` was deleted the same day once Kanban's board editor, its last user, switched to `et2-description`). Also `egw_app.ts` (not planned), `app_base.js` (replaced by `EgwApp`), `egw_utils.ts`'s `getHiddenDimensions()` (only the legacy calendar timegrid called it; since the calendar views are web components nothing but its own test does), `egw_global.js`'s re-export of `window.jQuery`, and `egw.js`'s `globalEval` override (keeps jQuery from running scripts in inserted HTML; it goes when jQuery does). |
 | **calendar** | main | 0 | Done: the legacy widgets `et2_widget_{view,planner,planner_row,daycol,timegrid,event}.ts` were replaced by web components (`calendar/js/README.md`) and deleted; `calendar/js` has no jQuery left. |
 | **smallpart** | separate | 12 | Legacy widgets `et2_widget_{color_radiobox,comment,videobar,videooverlay,videooverlay_slider_controller}.ts` and the 7 question-type overlay plugins `overlay_plugins/et2_smallpart_question_*.ts`. |
 
-**Subtotal: 29 files.**
+**Subtotal: 28 files.**
 
 ## Tier 2 — Some usage, easy to replace
 

@@ -15,7 +15,7 @@ use EGroupware\Api\Etemplate;
 
 /**
  * Infolog widget et2 representation:
- * Both infolog-value and infolog-fields widgets are using client-side et2_widget_entry
+ * infolog-value is shown client-side by Et2Entry (et2-infolog-value), infolog-fields as a select,
  * and the format to address them in template is as follows:
  *
  * <infolog-value id="fieldname" or value="@fieldname"

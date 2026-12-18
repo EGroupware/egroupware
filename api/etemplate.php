@@ -21,7 +21,7 @@ const ADD_ET2_PREFIX_REGEXP = '#<((/?)([vh]?box|customfields(?:-list|-filters)?)
 const ADD_ET2_PREFIX_LAST_GROUP = 4;
 
 // add et2- prefix to this (larger) set of widgets
-const ADD_ET2_PREFIX_LEGACY_REGEXP = '#<((/?)(template|tabbox|description|searchbox|textbox|hidden|historylog|toolbar|label|avatar|lavatar|image|appicon|colorpicker|checkbox|file|iframe|url(-email|-phone|-fax)?|vfs-mime|vfs-uid|vfs-gid|vfs-select|vfs-name|vfs-upload|vfs-mode|link|link-[a-z]+|favorites|html|htmlarea|styles|hrule|progress|audio|countdown|barcode))(/?|\s[^>]*)>#m';
+const ADD_ET2_PREFIX_LEGACY_REGEXP = '#<((/?)(template|tabbox|description|searchbox|textbox|hidden|historylog|toolbar|label|avatar|lavatar|image|appicon|colorpicker|checkbox|file|iframe|url(-email|-phone|-fax)?|vfs-mime|vfs-uid|vfs-gid|vfs-select|vfs-name|vfs-upload|vfs-mode|link|link-[a-z]+|favorites|html|htmlarea|styles|hrule|progress|audio|countdown|barcode|entry|contact-(?:value|account|template)|(?:infolog|tracker|records)-value))(/?|\s[^>]*)>#m';
 const ADD_ET2_PREFIX_LEGACY_LAST_GROUP = 5;
 
 // switch evtl. set output-compression off, as we can't calculate a Content-Length header with transparent compression
@@ -160,6 +160,14 @@ function send_template()
 				// component would ignore; the legacy widget declares status_id as an attribute
 				// too, so this is equally correct for either tag.
 				'historylog'              => 'status_id',
+				// the entry widgets, Et2Entry
+				'entry'                   => 'field,compare,alternate_fields',
+				'contact-value'           => 'field,compare,alternate_fields',
+				'contact-account'         => 'field,compare,alternate_fields',
+				'contact-template'        => 'field,compare,alternate_fields',
+				'infolog-value'           => 'field,compare,alternate_fields',
+				'tracker-value'           => 'field,compare,alternate_fields',
+				'records-value'           => 'field,compare,alternate_fields',
 				'date'                    => 'data_format,ignore',
 				// Legacy option "mode" was never implemented in et2
 				'description'             => 'bold-italic,link,activate_links,label_for,link_target,link_popup_size,link_title',
@@ -193,6 +201,8 @@ function send_template()
 				$options = '';
 				foreach ($attrs as $attr => $value)
 				{
+					// an attribute given before options wins, adding it again would make the XML invalid
+					if (strpos($matches[0], ' '.$attr.'="') !== false) continue;
 					$options .= $attr . '="' . $value . '" ';
 				}
 				return str_replace($matches[3], $options, $matches[0]);
