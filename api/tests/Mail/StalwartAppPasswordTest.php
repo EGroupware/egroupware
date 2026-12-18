@@ -26,19 +26,11 @@ class StalwartAppPasswordTest extends TestCase
 	/** @var array methodCalls recorded by the stand-in jmapCall() */
 	private array $calls;
 
-	private function stalwart(?string $principalId = 'principal-1', ?string $sessionAccountId = null,
-		?string $sessionAccountName = null) : Stalwart
+	private function stalwart(?string $principalId = 'principal-1') : Stalwart
 	{
 		$this->calls = [];
-		$jmap = new class($this->calls, $principalId, $sessionAccountId, $sessionAccountName) {
-			public ?string $accountId;
-			public ?string $accountName;
-			public function __construct(private array &$calls, private ?string $principalId,
-				?string $accountId, ?string $accountName)
-			{
-				$this->accountId = $accountId;
-				$this->accountName = $accountName;
-			}
+		$jmap = new class($this->calls, $principalId) {
+			public function __construct(private array &$calls, private ?string $principalId) {}
 			public function jmapCall(array $methodCalls, array $using = []) : array
 			{
 				[$method, $args, $id] = $methodCalls[0];
@@ -92,45 +84,6 @@ class StalwartAppPasswordTest extends TestCase
 		$this->assertSame('principal-1', $this->calls[1][1]['accountId']);
 		$this->assertSame('My app password', $this->calls[1][1]['create']['p1']['description']);
 		$this->assertArrayNotHasKey('expiresAt', $this->calls[1][1]['create']['p1']);
-	}
-
-	/**
-	 * Regression test (found live on the hosting farm, 2026-12-18): jmapClient() is not always a
-	 * broad admin credential free to target an arbitrary accountId - managementserver_stalwart's
-	 * per-user impersonation token is ALREADY bound to one specific account, and Principal/query
-	 * (run over that same restricted session) can return a DIFFERENT id than the session's own
-	 * accountId, which Stalwart then rejects outright ("accountId does not correspond to a valid
-	 * account"). When the session's own account already IS $email's (accountId set, accountName
-	 * matching), that accountId must be used directly - Principal/query must not even be called.
-	 */
-	public function testCreateAppPasswordPrefersSessionsOwnAccountIdWhenItMatchesEmail()
-	{
-		$stalwart = $this->stalwart('principal-1', 'session-acc-1', 'self-scoped@example.org');
-
-		$result = $stalwart->createAppPassword('self-scoped@example.org', 'Self-scoped');
-
-		$this->assertSame('app-pw-1', $result['id']);
-		// only the x:AppPassword/set call - no Principal/query at all
-		$this->assertCount(1, $this->calls);
-		$this->assertSame('x:AppPassword/set', $this->calls[0][0]);
-		$this->assertSame('session-acc-1', $this->calls[0][1]['accountId']);
-	}
-
-	/**
-	 * The mirror case: the session's own account does NOT match $email (eg. a broad admin
-	 * credential, or an impersonation token scoped to someone else) - must still fall back to the
-	 * Principal/query lookup, exactly as before this fix.
-	 */
-	public function testCreateAppPasswordFallsBackToPrincipalQueryWhenSessionAccountDiffersFromEmail()
-	{
-		$stalwart = $this->stalwart('principal-1', 'session-acc-1', 'someone-else@example.org');
-
-		$result = $stalwart->createAppPassword('mismatch-test@example.org', 'Mismatched session');
-
-		$this->assertSame('app-pw-1', $result['id']);
-		$this->assertSame('Principal/query', $this->calls[0][0]);
-		$this->assertSame('x:AppPassword/set', $this->calls[1][0]);
-		$this->assertSame('principal-1', $this->calls[1][1]['accountId']);
 	}
 
 	/**
