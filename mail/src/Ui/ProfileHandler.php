@@ -87,6 +87,23 @@ class ProfileHandler
 				// any plain IMAP account is served by our own local JMAP shim
 				? self::localBootstrap((string)$icServerID)
 				: $imapServer->jmapBootstrap();
+			if (!$local && !$bootstrap)
+			{
+				// a genuine Stalwart account whose current credential can never obtain a
+				// short-lived access-token - eg. an app-password, which Stalwart permanently
+				// restricts to Basic-Auth on IMAP/POP3/SMTP/JMAP only, never a full OAuth/
+				// account login (confirmed live against stalwart.egroupware.org), or MFA
+				// pending - still has a working real-IMAP/Basic-Auth connection
+				// (Stalwart::login()'s own password fallback, Stalwart::accessToken() never
+				// throws). We never send the password itself to the client, only a token -
+				// so without one, route this account through our own local JMAP shim (real,
+				// server-side IMAP) instead of surfacing "account unreachable". Found live
+				// 2026-12-18 (Birgit, bb-trunk.egroupware.de): a Stalwart app-password
+				// account never started working, because native jmapBootstrap() always
+				// returns null for it.
+				$local = true;
+				$bootstrap = self::localBootstrap((string)$icServerID);
+			}
 			if ($bootstrap)
 			{
 				$bootstrap['isLocal'] = $local;
