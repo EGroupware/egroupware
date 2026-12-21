@@ -95,7 +95,8 @@ class importexport_export_ui {
 			unset($definition);
 		}
 		if(count($sel_options['definition']) == 2 && !$content['definition']) {
-			$content['definition'] = end($sel_options['definition']);
+			// preselect the identifier (key), not the title: the select drops a value that is not one of its options
+			$content['definition'] = (string)array_key_last($sel_options['definition']);
 			unset($sel_options['definition']['']);
 		}
 		unset($definitions);
