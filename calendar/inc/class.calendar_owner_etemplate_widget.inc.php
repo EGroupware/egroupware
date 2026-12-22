@@ -212,6 +212,16 @@ class calendar_owner_etemplate_widget extends Etemplate\Widget\Select
 		// close session now, to not block other user actions
 		$GLOBALS['egw']->session->commit_session();
 
+		// $search_text is client-supplied and gets forwarded as-is to several apps' own
+		// link_query()/search() (Api\Link::query(), Api\Accounts::link_query(), resources'
+		// bookable-resource search, ...) - some of those splice an associative array's KEYS into
+		// raw SQL column references with no further ACL check, so only a plain search string is
+		// ever legitimate here, never an attacker-chosen (possibly cross-table) column
+		if (is_array($search_text))
+		{
+			$search_text = '';
+		}
+
 		$bo = new calendar_bo();
 		if(isset($search_options['exec']['start']) && !is_object($search_options['exec']['start']))
 		{

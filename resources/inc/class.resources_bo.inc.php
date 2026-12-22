@@ -711,7 +711,12 @@ class resources_bo
 	{
 		if (is_array($pattern))
 		{
-			$pattern = $pattern['search'];
+			// Storage\Base::search() splices an associative $criteria's KEYS into raw SQL column
+			// references - $pattern is client-supplied (Api\Link::query(), ajax_link_search()), so
+			// its 'search' entry must never be trusted as already-built criteria either, only ever
+			// a plain search string
+			$pattern = $pattern['search'] ?? '';
+			if (is_array($pattern)) $pattern = '';
 		}
 		$only_keys = self::title_cols('bookable,useable,quantity');
 

@@ -1740,7 +1740,13 @@ class Contacts extends Contacts\Storage
 		$limit = false;
 		if ($pattern)
 		{
-			$criteria = is_array($pattern) ? $pattern['search'] : $pattern;
+			// Storage\Base::search() splices an associative $criteria's KEYS into raw SQL column
+			// references - $pattern is client-supplied (Api\Link::query(), ajax_link_search()), so
+			// an array here must never be trusted as already-built criteria, only ever a plain
+			// search string (Api\Link::query() itself now also guards against this, but this
+			// method is reachable directly too)
+			$criteria = is_array($pattern) ? ($pattern['search'] ?? '') : $pattern;
+			if (is_array($criteria)) $criteria = '';
 		}
 		if($options['start'] || $options['num_rows'])
 		{
