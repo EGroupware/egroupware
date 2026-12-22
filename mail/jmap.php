@@ -61,15 +61,69 @@ if (connection_aborted()) exit;
 $GLOBALS['egw']->session->commit_session();
 
 use EGroupware\Api\Session;
+use EGroupware\Api\Mail\Account;
+use EGroupware\Api\Mail\Imap\Jmap as ImapJmap;
 use EGroupware\Api\Mail\Jmap\Imap as JmapImap;
+use EGroupware\Api\Mail\Jmap\Proxy;
+use EGroupware\Api\Exception\Http as JmapHttpError;
+
+/**
+ * Whether $accountId should be served by the auth-swapping Proxy (a genuine native-JMAP account,
+ * eg. Stalwart, whose jmapBootstrap() couldn't hand the client a Bearer token at all - see
+ * Mail\Imap\Jmap::jmapBootstrap()/Mail\Imap\Stalwart::jmapBootstrap()) instead of our own local
+ * raw-IMAP shim (JmapImap). "0" is the in-file demo/test fixture (Account::read('0') would throw)
+ * - always the shim, never the proxy.
+ *
+ * @param string $accountId
+ * @return bool
+ */
+function mail_jmap_use_proxy(string $accountId) : bool
+{
+	return $accountId !== '0' && $accountId !== '' &&
+		(Account::read((int)$accountId)->imapServer() instanceof ImapJmap);
+}
+
+/**
+ * Relay a genuine HTTP/JMAP error from the real server (reached via Proxy) to the browser with
+ * its real status code and body - never swallowed into a generic 500, so the client sees what
+ * actually happened, same as if it had talked to that server directly.
+ *
+ * @param JmapHttpError $e
+ */
+function mail_jmap_relay_http_error(JmapHttpError $e) : void
+{
+	http_response_code($e->getCode() ?: 502);
+	header('Content-Type: '.(($e->response_headers['content-type'] ?? null) ?: 'application/json; charset=utf-8'));
+	echo $e->response ?? json_encode(['type' => 'serverFail', 'description' => $e->getMessage()], JSON_UNESCAPED_SLASHES);
+}
 
 // Blob download (RFC 8620 §6.2): plain GET matching the "downloadUrl" template from session()
 // below, not part of the regular JSON method-call dispatch (jmap-jam calls this separately, see
 // JmapImap::download()'s docblock).
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_GET['download']))
 {
-	JmapImap::download((string)($_GET['accountId'] ?? ''), (string)($_GET['blobId'] ?? ''),
-		(string)($_GET['name'] ?? 'download'), (string)($_GET['type'] ?? 'application/octet-stream'));
+	try
+	{
+		$accountId = (string)($_GET['accountId'] ?? '');
+		if (mail_jmap_use_proxy($accountId))
+		{
+			Proxy::download($accountId, (string)($_GET['jmapAccountId'] ?? ''), (string)($_GET['blobId'] ?? ''),
+				(string)($_GET['name'] ?? 'download'), (string)($_GET['type'] ?? 'application/octet-stream'));
+		}
+		else
+		{
+			JmapImap::download($accountId, (string)($_GET['blobId'] ?? ''),
+				(string)($_GET['name'] ?? 'download'), (string)($_GET['type'] ?? 'application/octet-stream'));
+		}
+	}
+	catch (JmapHttpError $e)
+	{
+		mail_jmap_relay_http_error($e);
+	}
+	catch (\Throwable $e)
+	{
+		http_response_code(404);
+	}
 	exit;
 }
 
@@ -81,7 +135,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['upload']))
 	header('Content-Type: application/json; charset=utf-8');
 	try
 	{
-		JmapImap::upload((string)($_GET['accountId'] ?? ''));
+		$accountId = (string)($_GET['accountId'] ?? '');
+		if (mail_jmap_use_proxy($accountId))
+		{
+			Proxy::upload($accountId);
+		}
+		else
+		{
+			JmapImap::upload($accountId);
+		}
+	}
+	catch (JmapHttpError $e)
+	{
+		mail_jmap_relay_http_error($e);
 	}
 	catch (\Throwable $e)
 	{
@@ -100,7 +166,10 @@ header('Content-Type: application/json; charset=utf-8');
 // never read - this shim doesn't validate against it. This lets the browser's own HTTP cache
 // handle repeat requests instead of us keeping anything in server-side memory (a permanent leak
 // across requests). Only ever sent by mail/js/jmap.ts for the local shim's (pre)view body fetch -
-// real JMAP servers require POST (RFC 8620 §3.3), so a real Stalwart account never reaches this.
+// real JMAP servers require POST (RFC 8620 §3.3), so a real Stalwart account never reaches this -
+// a proxied native-JMAP account's own apiUrl is never advertised with this GET convention either
+// (Proxy::session() only ever builds the plain POST-only apiUrl JmapImap::session() itself uses
+// for the local shim), so this branch always means JmapImap, never Proxy.
 //
 // The ETag is a weak validator over the raw query string, not the response: for this shim, the
 // response is a pure function of the request args (an IMAP UID/part's content is immutable once
@@ -173,20 +242,46 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_GET['methodCalls']))
 	exit;
 }
 
+$accountId = (string)($_GET['accountId'] ?? '');
+$useProxy = false;	// only ever flips true once mail_jmap_use_proxy() below actually confirms it -
+	// runDeferredWork()'s own guard further down relies on this safe default if an exception is
+	// thrown before that confirmation even runs
 try
 {
+	$useProxy = mail_jmap_use_proxy($accountId);
 	if ($_SERVER['REQUEST_METHOD'] === 'POST')
 	{
 		$request = json_decode(file_get_contents('php://input'), true, 512, JSON_THROW_ON_ERROR);
-		echo json_encode([
-			'methodResponses' => JmapImap::dispatch((array)($request['methodCalls'] ?? [])),
+		$methodCalls = (array)($request['methodCalls'] ?? []);
+		// Proxy::dispatch() returns the real server's OWN already-shaped {methodResponses,
+		// sessionState,...} response object verbatim - unlike JmapImap::dispatch() (just the
+		// array of method-response triples), it must NOT be wrapped again here.
+		echo json_encode($useProxy ? Proxy::dispatch($accountId, $methodCalls, $request['using'] ?? null) : [
+			'methodResponses' => JmapImap::dispatch($methodCalls),
 			'sessionState' => '0',
 		], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 	}
 	else
 	{
-		echo json_encode(JmapImap::session(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+		echo json_encode($useProxy ? Proxy::session($accountId) : JmapImap::session(),
+			JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 	}
+}
+catch (JmapHttpError $e)
+{
+	mail_jmap_relay_http_error($e);
+}
+catch (\InvalidArgumentException $e)
+{
+	// malformed methodCalls shape, from Proxy::dispatch()->jmapCall()'s own validation
+	http_response_code(400);
+	echo json_encode(['type' => 'urn:ietf:params:jmap:error:notRequest', 'description' => $e->getMessage()],
+		JSON_UNESCAPED_SLASHES);
+}
+catch (\EGroupware\Api\Exception\NotFound $e)
+{
+	http_response_code(404);
+	echo json_encode(['type' => 'serverFail', 'description' => $e->getMessage()], JSON_UNESCAPED_SLASHES);
 }
 catch (\Throwable $e)
 {
@@ -252,5 +347,10 @@ if (function_exists('fastcgi_finish_request'))
 	// docblock for the still-real hosting-farm-level ceiling this can't remove.
 	set_time_limit(0);
 }
-JmapImap::runDeferredWork();
+// Proxy::dispatch() is a synchronous forward with nothing to defer - this bookkeeping is
+// specific to JmapImap's own raw-IMAP emulation
+if (!$useProxy)
+{
+	JmapImap::runDeferredWork();
+}
 exit;

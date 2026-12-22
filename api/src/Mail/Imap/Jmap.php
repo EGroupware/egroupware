@@ -457,6 +457,48 @@ class Jmap extends Mail\Imap
 	}
 
 	/**
+	 * Bootstrap payload for browser clients that want to talk JMAP, routed through our own
+	 * server-side auth-swapping proxy (api/src/Mail/Jmap/Proxy.php, mail/jmap.php) instead of
+	 * directly to the real server.
+	 *
+	 * Unlike Stalwart::jmapBootstrap() (which prefers handing the client a short-lived
+	 * Bearer access-token, never the real credential), this base class has no token mechanism
+	 * at all - this account's stored credential (password or app-password alike) might be the
+	 * user's own, real, long-lived account password for a plain JMAP server, which must never
+	 * reach client-side JS. The proxy keeps that credential server-side and swaps it in after
+	 * checking the EGroupware session/account ownership, same as it already does for Stalwart
+	 * accounts that can't obtain a token (eg. an app-password, see Stalwart::jmapBootstrap()).
+	 *
+	 * @return array|null null if not eligible (admin/master connection) or genuinely unreachable,
+	 *  otherwise values for keys "sessionUrl", "accountId", "access_token", "expires_in"
+	 */
+	public function jmapBootstrap() : ?array
+	{
+		if ($this->isAdminConnection)
+		{
+			return null;
+		}
+		try
+		{
+			$jmap = $this->jmapClient();	// already resolves whatever credential is stored
+			return [
+				'sessionUrl' => Api\Framework::link('/mail/jmap.php').'?accountId='.urlencode((string)$this->acc_id),
+				'accountId' => $jmap->accountId,
+				// dummy - auth from browser to our own proxy is the session cookie, same
+				// convention as Mail\Ui\ProfileHandler::localBootstrap()'s own placeholder
+				'access_token' => 'no-token-required',
+				'expires_in' => 3600,
+			];
+		}
+		catch (\Throwable $e)
+		{
+			error_log(__METHOD__.'() failed to bootstrap a JMAP connection for acc_id='.$this->acc_id.
+				': '.get_class($e).': '.$e->getMessage());
+			return null;	// genuinely unreachable / wrong credentials
+		}
+	}
+
+	/**
 	 * Persist $jmap_accountId/$jmap_states/$current_folder (mutated in-place, no longer live
 	 * session references) back to the session
 	 */

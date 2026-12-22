@@ -224,14 +224,24 @@ class Stalwart extends Jmap
 	 * expected to re-request this shortly before expires_in elapses, instead of reacting to a
 	 * 401, so the refresh-token stays server-side at all times.
 	 *
-	 * @return array|null null if not eligible (admin/master connection, or no token available)
-	 *  otherwise values for keys "sessionUrl", "accountId", "access_token", "expires_in"
+	 * @return array|null null if not eligible (admin/master connection), a direct-Bearer-token
+	 *  bootstrap if one is obtainable, otherwise the parent class' own proxied bootstrap (eg. an
+	 *  app-password account - Stalwart permanently restricts those to Basic-Auth, so a token is
+	 *  never obtainable for them, see accessToken()'s own docblock) - values for keys
+	 *  "sessionUrl", "accountId", "access_token", "expires_in" either way
 	 */
 	public function jmapBootstrap() : ?array
 	{
-		if ($this->isAdminConnection || !($access_token = $this->accessToken()))
+		if ($this->isAdminConnection)
 		{
 			return null;
+		}
+		if (!($access_token = $this->accessToken()))
+		{
+			// no token obtainable (permanently, for an app-password; or transiently, eg. MFA
+			// pending) - the account's plain Basic-Auth JMAP connection still works (confirmed
+			// live), so proxy real JMAP through our own backend instead of giving up entirely
+			return parent::jmapBootstrap();
 		}
 		$cache_key = $this->acc_id.':'.$this->acc_imap_username;
 		$jmap = parent::jmapClient();
