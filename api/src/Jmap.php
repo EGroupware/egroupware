@@ -105,6 +105,22 @@ class Jmap extends Jmap\Base
 	protected bool $verify = true;
 
 	/**
+	 * Whether api() must reject a connection resolving to a private/reserved IP (RestClientTrait::
+	 * checkPublicIP()) - false (the default, every existing caller) because the one real-JMAP
+	 * server this codebase talks to (Stalwart) is routinely run on-premise on the customer's own
+	 * network (eg. this codebase's own Docker bundle, where the account's host is literally the
+	 * "mail" container's Docker-internal service name/IP) - a generic SSRF guard would break that
+	 * completely normal topology. Only ever passed true by admin_mail::jmapClient() (GHSA-633g...
+	 * follow-up: mail_wizard "extends admin_mail to allow non-admins to use it" - a non-admin
+	 * self-configuring their OWN account must not be able to point this codebase's server at an
+	 * arbitrary attacker-chosen host/IP the way a trusted admin configuring the shared account for
+	 * everyone can) - set once, before bootstrap() runs, never changed after construction.
+	 *
+	 * @var bool
+	 */
+	protected bool $only_public = false;
+
+	/**
 	 * Capability URNs to declare in every JMAP call's "using" - data-type-specific (eg. Mail
 	 * needs urn:ietf:params:jmap:mail), so passed in by whichever app constructs this session
 	 * rather than hardcoded here.
@@ -139,14 +155,17 @@ class Jmap extends Jmap\Base
 	 * @param string|null &$accountId jmap accountId
 	 * @param bool $verify =true false: disable TLS certificate verification for this connection -
 	 *  never pass false as a blanket default
+	 * @param bool $only_public =false true: reject this session's connections to a private/reserved
+	 *  IP (see $only_public's own docblock) - never pass true as a blanket default
 	 */
-	public function __construct(string $url, string $user, string $secret, array $using, ?string &$accountId=null, bool $verify=true)
+	public function __construct(string $url, string $user, string $secret, array $using, ?string &$accountId=null, bool $verify=true, bool $only_public=false)
 	{
 		$this->url = $url;
 		$this->user = $user;
 		$this->secret = $secret;
 		$this->using = $using;
 		$this->verify = $verify;
+		$this->only_public = $only_public;
 
 		// an API key is only used as Bearer token, if the caller explicitly passes an empty username: otherwise code
 		// logging in a user with a password would silently authenticate as the key's owner (eg. "user*admin" logins)
@@ -210,13 +229,13 @@ class Jmap extends Jmap\Base
 		}
 		if (!$this->log)
 		{
-			return $this->httpApi($url, $method, $body, $header, $response_header, $follow, only_public: false, verify_peer: $this->verify, connect_timeout: self::CONNECT_TIMEOUT);
+			return $this->httpApi($url, $method, $body, $header, $response_header, $follow, only_public: $this->only_public, verify_peer: $this->verify, connect_timeout: self::CONNECT_TIMEOUT);
 		}
 		// logging request and response
 		file_put_contents($this->log, date('Y-m-d H:i:s O')." $method $url\n".implode("\n", $header)."\n\n".$body."\n\n", FILE_APPEND);
 
 		try {
-			$response = $this->httpApi($url, $method, $body, $header, $response_header, $follow, only_public: false, verify_peer: $this->verify, connect_timeout: self::CONNECT_TIMEOUT);
+			$response = $this->httpApi($url, $method, $body, $header, $response_header, $follow, only_public: $this->only_public, verify_peer: $this->verify, connect_timeout: self::CONNECT_TIMEOUT);
 
 			file_put_contents($this->log, date('Y-m-d H:i:s O').' '.
 				implode("\n", array_map(fn($value, $key) => $key === 0 ? $value : "$key: $value", array_values($response_header), array_keys($response_header)))."\n\n".
