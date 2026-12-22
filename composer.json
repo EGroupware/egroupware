@@ -61,6 +61,11 @@
 			"php-http/discovery": true,
 			"simplesamlphp/composer-module-installer": false,
 			"simplesamlphp/composer-xmlprovider-installer": false
+		},
+		"policy": {
+			"advisories": {
+				"ignore-id": ["PKSA-b8d5-f8d4-sfzq", "PKSA-qm13-mzrz-mrcy"]
+			}
 		}
 	},
 	"require": {
@@ -143,7 +148,7 @@
 		"pear/pear": "*",
 		"phpseclib/phpseclib": "^3.0.34",
 		"pragmarx/google2fa-qrcode": "^1.0",
-		"robrichards/xmlseclibs": "^3.1.1",
+		"robrichards/xmlseclibs": "^3.2.0",
 		"simplesamlphp/simplesamlphp": "^2.5.0",
 		"simplesamlphp/simplesamlphp-module-metarefresh": "^1.3",
 		"slim/slim": "^4.15",
