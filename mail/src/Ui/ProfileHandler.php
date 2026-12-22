@@ -82,7 +82,14 @@ class ProfileHandler
 			}
 			$resolvedID = $icServerID ?: Ui::$icServerID;
 			$imapServer = Mail\Account::read($resolvedID)->imapServer();
-			$local = !($imapServer instanceof Mail\Imap\Stalwart);
+			// Mail\Imap\Jmap (the base class, not just its Stalwart subclass) is "native" here -
+			// its own jmapBootstrap() decides whether the client talks directly to the real
+			// server (a Bearer token could be obtained) or through our server-side auth-swapping
+			// proxy instead (it couldn't - eg. an app-password account, or any other native-JMAP
+			// backend whose stored credential must never reach client-side JS). Either way this
+			// is NOT the local/raw-IMAP shim, and every field below keyed on $local stays correct
+			// regardless of which of those two jmapBootstrap() itself ends up returning.
+			$local = !($imapServer instanceof Mail\Imap\Jmap);
 			$bootstrap = $local
 				// any plain IMAP account is served by our own local JMAP shim
 				? self::localBootstrap((string)$icServerID)
