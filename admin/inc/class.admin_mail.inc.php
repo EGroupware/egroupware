@@ -2865,6 +2865,12 @@ class admin_mail
 		// a manually pre-checked "disable certificate validation" checkbox skips the strict
 		// attempt entirely - a user cannot manually claim "verified", only "don't verify"
 		$initial_verify_state = (int)($content['acc_imap_ssl'] ?? 0) & self::VERIFY_MASK;
+		// GHSA-633g-x4qg-3xq3 SSRF follow-up: mail_wizard "extends admin_mail to allow non-admins
+		// to use it" - a non-admin accepting a host here (their own personal account) must not be
+		// able to point this server at an arbitrary attacker-chosen private/reserved IP (eg. cloud
+		// metadata) the way a trusted admin configuring the shared account for everyone can - see
+		// onlyPublicJmap()'s own docblock for the site-config override
+		$only_public = static::onlyPublicJmap($this->is_admin);
 
 		foreach($jmap_hosts as $host => $data)
 		{
@@ -2875,13 +2881,13 @@ class admin_mail
 			try {
 				if ($initial_verify_state === self::VERIFY_DISABLED)
 				{
-					$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId, false);
+					$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId, false, only_public: $only_public);
 					$verify_ssl = self::VERIFY_DISABLED;
 				}
 				else
 				{
 					try {
-						$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId);
+						$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId, only_public: $only_public);
 						$verify_ssl = self::VERIFY_ENABLED;	// strict connection succeeded
 					}
 					catch (Api\Exception\Http $e) {
@@ -2891,7 +2897,7 @@ class admin_mail
 						{
 							throw $e;
 						}
-						$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId, false);
+						$jmap = static::jmapClient($url, $content['acc_imap_username'], $content['acc_imap_password'], $accountId, false, only_public: $only_public);
 						$verify_ssl = self::VERIFY_DISABLED;
 					}
 				}
@@ -3345,13 +3351,48 @@ class admin_mail
 	 * @param string $password
 	 * @param string|null &$accountId on return the JMAP accountId
 	 * @param bool $verify =true false: disable TLS certificate verification for this attempt
+	 * @param bool $only_public =false true: reject a private/reserved-IP target - see
+	 *  onlyPublicJmap()'s docblock
 	 * @return JmapHttp
 	 * @throws Api\Exception if $host is NOT a JMAP server
 	 * @throws Api\Exception\Http on connection or authentication failure
 	 */
-	protected static function jmapClient(string $host, string $username, string $password, ?string &$accountId=null, bool $verify=true) : JmapHttp
+	protected static function jmapClient(string $host, string $username, string $password, ?string &$accountId=null, bool $verify=true, bool $only_public=false) : JmapHttp
 	{
-		return new JmapHttp($host, $username, $password, $accountId, $verify);
+		return new JmapHttp($host, $username, $password, $accountId, $verify, only_public: $only_public);
+	}
+
+	/**
+	 * Whether tryJmap() must reject a JMAP host that resolves to a private/reserved IP (GHSA-633g-
+	 * x4qg-3xq3 SSRF follow-up)
+	 *
+	 * mail_wizard "extends admin_mail to allow non-admins to use it" - without this, a non-admin
+	 * self-configuring their own personal mail account could make this server connect to an
+	 * arbitrary attacker-chosen internal host (SSRF: internal-network scanning, cloud metadata
+	 * endpoints, credential leak via Basic auth). An actual admin configuring the shared account
+	 * for everyone is trusted the same way as any other server-side config change - and plenty of
+	 * on-premise installs (eg. this codebase's own Docker bundle) legitimately run Stalwart on an
+	 * internal Docker-network hostname/IP (service name "mail"), so the guard must stay opt-in,
+	 * not a blanket default.
+	 *
+	 * Site config 'jmap_only_public' ($GLOBALS['egw_info']['server'], settable in header.inc.php):
+	 * - 'true': always reject a private/reserved IP, even for an admin (eg. EGroupware's own
+	 *   hosting, which never points a JMAP account at a private IP in the first place)
+	 * - 'false': never reject one, regardless of who's configuring it (today's behaviour before
+	 *   this fix - an escape hatch for an install that genuinely needs it)
+	 * - unset/anything else (default): gate by $is_admin, as described above
+	 *
+	 * @param bool $is_admin whether the CURRENT (session) user has admin app rights
+	 * @return bool
+	 */
+	protected static function onlyPublicJmap(bool $is_admin) : bool
+	{
+		switch ($GLOBALS['egw_info']['server']['jmap_only_public'] ?? null)
+		{
+			case 'true': return true;
+			case 'false': return false;
+			default: return !$is_admin;
+		}
 	}
 
 	/**

@@ -48,7 +48,7 @@ class TestableAdminMail extends admin_mail
 		return self::$httpFixtures[$url];
 	}
 
-	protected static function jmapClient(string $host, string $username, string $password, ?string &$accountId=null, bool $verify=true) : JmapHttp
+	protected static function jmapClient(string $host, string $username, string $password, ?string &$accountId=null, bool $verify=true, bool $only_public=false) : JmapHttp
 	{
 		if (!array_key_exists($host, self::$jmapFixtures))
 		{

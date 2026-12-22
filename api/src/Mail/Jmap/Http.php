@@ -76,8 +76,12 @@ class Http extends Jmap
 	 * @param string|null &$accountId jmap accountId
 	 * @param bool $verify =true false: disable TLS certificate verification for this connection
 	 * @param int|null $acc_id EGroupware's own mail account id, if already known by the caller
+	 * @param bool $only_public =false true: reject this connection if it resolves to a
+	 *  private/reserved IP - see Api\Jmap::$only_public's own docblock; only ever passed true by
+	 *  admin_mail::jmapClient() for a non-admin's own mail_wizard, never for an already-configured
+	 *  account's regular day-to-day connections
 	 */
-	public function __construct(string $host_or_url, string $user, string $secret, ?string &$accountId=null, bool $verify=true, ?int $acc_id=null)
+	public function __construct(string $host_or_url, string $user, string $secret, ?string &$accountId=null, bool $verify=true, ?int $acc_id=null, bool $only_public=false)
 	{
 		$this->acc_id = $acc_id;
 		// EGroupware Mail "mail" service (the local JMAP-over-IMAP shim's own endpoint)
@@ -93,7 +97,7 @@ class Http extends Jmap
 		parent::__construct($host_or_url, $user, $secret,
 			array_merge(self::JMAP_MAIL, [self::JMAP_QUOTA, self::JMAP_MAIL_SHARE, self::JMAP_PRINCIPALS,
 				self::JMAP_SUBMISSION]),
-			$accountId, $verify);
+			$accountId, $verify, $only_public);
 	}
 
 	// --- Convenience passthroughs to $this->email/$this->mailbox/$this->quota -----------------
