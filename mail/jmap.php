@@ -196,6 +196,23 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_GET['methodCalls']))
 		http_response_code(304);
 		exit;
 	}
+	// CSRF guard (GHSA-633g-x4qg-3xq3): this GET branch exists only so the browser's HTTP cache
+	// can serve repeat (pre)view-body fetches (see emailGetViaCacheableGet() in mail/js/jmap.ts,
+	// the only caller) - a plain cross-site GET still carries the session cookie (SameSite=Lax
+	// allows it on a top-level navigation), so without this check any JMAP write method
+	// (Mailbox/set, Email/set, ...) reachable via dispatch() could be triggered from another
+	// origin. Reject anything that isn't the documented cacheable read before doing any IMAP
+	// work, same as a real JMAP server requiring POST (RFC 8620 §3.3) for everything else.
+	foreach ((array)$_GET['methodCalls'] as $call)
+	{
+		if ((((array)$call)[0] ?? null) !== 'Email/get')
+		{
+			http_response_code(405);
+			header('Allow: POST');
+			echo json_encode(['type' => 'serverFail', 'description' => 'Only Email/get is allowed via GET'], JSON_UNESCAPED_SLASHES);
+			exit;
+		}
+	}
 	ob_start();
 	try
 	{
