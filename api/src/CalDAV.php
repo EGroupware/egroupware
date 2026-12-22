@@ -1235,6 +1235,23 @@ class CalDAV extends HTTP_WebDAV_Server
 			{
 				$propfind_options['filters']['search'] = array_filter($propfind_options['filters']['search'],
 					static fn($key) => !is_int($key), ARRAY_FILTER_USE_KEY);
+
+				// the only documented array form is filters[search][#<custom-field-name>]=<value>
+				// (see eg. doc/REST-CalDAV-CardDAV/Addressbook.md) - a plain (non-"#") key is an
+				// app's own real column name, possibly of a table the app's search joins in for
+				// unrelated reasons (eg. addressbook's own join of egw_accounts for the owner
+				// name) - several apps' search() splices that key straight into a raw SQL
+				// comparison with no further ACL check, so a client choosing it directly lets a
+				// non-admin probe data never meant to be searchable this way (eg.
+				// egw_accounts.account_pwd's hash, byte by byte, via the boolean search-match
+				// side-channel)
+				foreach(array_keys($propfind_options['filters']['search']) as $key)
+				{
+					if ($key[0] !== '#')
+					{
+						throw new Exception("Invalid filters[search] key '$key': only a plain pattern or filters[search][#<custom-field-name>] is allowed!", 400);
+					}
+				}
 			}
 		}
 

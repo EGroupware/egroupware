@@ -905,6 +905,18 @@ class Link extends Link\Storage
 			$options['filter'] = array_filter($options['filter'], fn($key) => !is_int($key), ARRAY_FILTER_USE_KEY);
 		}
 
+		// $pattern is documented as "pattern to search", a plain string - several apps' own
+		// link_query() special-case `is_array($pattern) ? $pattern['search'] : $pattern`, using
+		// the caller-CHOSEN KEY of that array as a search column with no further ACL check. $pattern
+		// reaches here straight from the client (eg. Etemplate\Widget\Link::ajax_link_search(),
+		// the "Link to ..." search box), so an array here is never a legitimately pre-built,
+		// trusted criteria - only ever an attacker picking which (possibly cross-table, joined)
+		// column to probe, eg. addressbook's own join of egw_accounts for account_pwd's hash
+		if (is_array($pattern))
+		{
+			$pattern = '';
+		}
+
 		// ids only ever come from a linked filter, never from the caller
 		unset($options['ids']);
 		if (isset($options['filter']) && is_array($options['filter']) && array_key_exists('linked', $options['filter']))
