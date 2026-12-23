@@ -317,12 +317,12 @@ describe("MailJmap.buildTokenizedFilter() - '*' suffix, so words starting with t
 		}
 	});
 
-	it("partial email addresses and domains get it too, also with . _ + - and digits", () =>
+	it("email addresses, domains and anything else with '.' or '@' never get it - Stalwart's indexer tokenizes on those, so a trailing '*' there matches nothing at all (forum 80207/7)", () =>
 	{
 		for (const word of ['rb@egroupware', 'rb@egroupware.o', 'rb@egroupware.org', 'egroupware.org', '@egroupware', 'a@b.de',
 			'no-reply@github', 'ralf.becker@egroupware', 'info2@egroupware', 'notifications+x@github', 'a-b_c@exa', 'x@y'])
 		{
-			assert.equal(term(word), word + '*', word);
+			assert.equal(term(word), word, word);
 		}
 	});
 
