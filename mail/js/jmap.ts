@@ -7750,17 +7750,10 @@ export class MailJmap
 	}
 
 	/**
-	 * Words which get a "*" suffix (see prefixTerm()): "L" is a letter of any script or a combining accent, "A" additionally a digit.
+	 * A single plain word which gets a "*" suffix (see prefixTerm()): letters of any script or a
+	 * combining accent, at least 2 characters.
 	 */
-	private static readonly PREFIX_WORDS : RegExp[] = [
-		// plain word: letters only, optionally dotted parts (domains), at least 2 characters: Müller, réunion, egroupware.org
-		/^[\p{L}\p{M}]{2,}(?:\.[\p{L}\p{M}]+)*$/u,
-		// (partial) email address: local part with . _ + - and digits, "@", domain part with . - and digits, starting and ending with a letter or digit:
-		// rb@egroupware, no-reply@github, ralf.becker@egroupware.o, notifications+x@github, info2@egro
-		/^[\p{L}\p{N}\p{M}](?:[\p{L}\p{N}\p{M}._+-]*[\p{L}\p{N}\p{M}])?@[\p{L}\p{N}\p{M}](?:[\p{L}\p{N}\p{M}.-]*[\p{L}\p{N}\p{M}])?$/u,
-		// domain only, at least 2 characters: @egroupware, @egroupware.o
-		/^@[\p{L}\p{N}\p{M}]{2}(?:[\p{L}\p{N}\p{M}.-]*[\p{L}\p{N}\p{M}])?$/u,
-	];
+	private static readonly PREFIX_WORD = /^[\p{L}\p{M}]{2,}$/u;
 
 	/**
 	 * Add a "*" suffix to a search word, so words starting with it are found too.
@@ -7771,19 +7764,25 @@ export class MailJmap
 	 * Called per word by buildTokenizedFilter(), which has already split the search string and removed the and/or keywords
 	 * and the "+"/"-" prefixes, and never calls it for quoted phrases.
 	 *
-	 * Gets the suffix (PREFIX_WORDS):
-	 * - words of letters of any script, incl. umlauts and accents, at least 2: beck, Müller, Straße, réunion, Москва
-	 * - such words joined by dots (domains): egroupware.org -> egroupware.org*
-	 * - (partial) email addresses: letters, digits and . _ + - around ONE "@", starting and ending with a letter or digit:
-	 *   rb@egroupware, no-reply@github, ralf.becker@egroupware.o, notifications+x@github, info2@egro, a@b.de
-	 * - a domain with leading "@", at least 2 characters: @egroupware
+	 * A term containing "." or "@" (a domain, an email address, or a partial one) NEVER gets the suffix, even
+	 * though an earlier version of this method also tried to prefix-match those: confirmed live against Stalwart
+	 * 1.0.3 that eg. "windor-fensterwerk.de" or the full address "m.weinrich@windor-fensterwerk.de" matches fine
+	 * as a plain term, but matches NOTHING at all with a trailing "*" - Stalwart's indexer tokenizes on "." and
+	 * "@", so no indexed token is ever equal to (or prefixed by) the compound string with its punctuation kept.
+	 * A genuinely partial prefix of such a term (eg. "windor-fensterwerk.d*") doesn't match either, confirmed the
+	 * same way, so excluding these terms loses no actual prefix-matching capability.
+	 * Forum report: https://help.egroupware.org/t/stalwart-jmap-mark-all-as-read-leaves-messages-unread/80207/7
+	 *
+	 * Gets the suffix:
+	 * - a single word of letters of any script, incl. umlauts and accents, at least 2: beck, Müller, Straße, réunion, Москва
 	 *
 	 * Stays unchanged:
-	 * - words with digits or other punctuation, but no "@": ER-4613, 2024, Rechnung2024, O'Brien, Müller-Schmidt, mail-01.example.org
+	 * - anything containing "." or "@": a domain (egroupware.org), an email address or part of one
+	 *   (rb@egroupware, ralf.becker@egroupware.org), a domain with a leading "@" (@egroupware.org)
+	 * - words with digits or other punctuation, but no "." or "@": ER-4613, 2024, Rechnung2024, O'Brien, Müller-Schmidt
 	 * - words with an own "*" or "?": beck*, *stell*, a?b (Stalwart supports no wildcard at the start or inside of a word)
 	 * - words only of punctuation: #, №, - (they would match nothing and so make the whole AND search fail)
 	 * - single characters: x
-	 * - incomplete addresses: rb@, rb@egroupware. (ending with punctuation), a@@b, rb@-egroupware
 	 * - quoted phrases (they are matched as phrase and never reach this method)
 	 *
 	 * @param word one unquoted search word
@@ -7791,7 +7790,11 @@ export class MailJmap
 	 */
 	private static prefixTerm(word : string) : string
 	{
-		return MailJmap.PREFIX_WORDS.some(re => re.test(word)) ? word + '*' : word;
+		if (word.includes('.') || word.includes('@'))
+		{
+			return word;
+		}
+		return MailJmap.PREFIX_WORD.test(word) ? word + '*' : word;
 	}
 
 	/**
