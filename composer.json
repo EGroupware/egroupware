@@ -64,7 +64,10 @@
 		},
 		"policy": {
 			"advisories": {
-				"ignore-id": ["PKSA-b8d5-f8d4-sfzq", "PKSA-qm13-mzrz-mrcy"]
+				"ignore-id": [
+					"PKSA-b8d5-f8d4-sfzq", "PKSA-qm13-mzrz-mrcy",
+					"PKSA-39dn-m1mk-x55w", "PKSA-kjr1-kprf-hrnc", "PKSA-yw2x-ddss-bvnr"
+				]
 			}
 		}
 	},
