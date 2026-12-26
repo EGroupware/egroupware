@@ -801,6 +801,16 @@ class filemanager_ui
 					{
 						return lang('Link target %1 not found!', Vfs::decodePath($target));
 					}
+					// tell the user the real reason, if there is already a file, directory or symlink of that name
+					if (Vfs::file_exists($link) || Vfs::is_link($link))
+					{
+						$errs++;
+						if (count((array)$selected) == 1)
+						{
+							return lang('File %1 already exists', Vfs::decodePath($link));
+						}
+						continue;
+					}
 					if ($target != $link && Vfs::symlink($target, $link))
 					{
 						++$files;
