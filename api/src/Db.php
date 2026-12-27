@@ -2163,7 +2163,7 @@ class Db
 		}
 		$sql = "DELETE FROM $table WHERE ".
 			$this->column_data_implode(' AND ',$where,True,False,$table_def['fd']).
-			(isset($limit) && $limit > 0 ? 'LIMIT '.$limit : '');
+			(isset($limit) && $limit > 0 ? ' LIMIT '.$limit : '');
 
 		if (!is_bool($this->log_updates) && in_array($table, (array)$this->log_updates))
 		{
