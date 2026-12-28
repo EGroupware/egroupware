@@ -106,9 +106,12 @@ class MessageDisplayHandler
 
 		$GLOBALS['egw']->session->commit_session();
 
-		if ($attachment)
+		// this endpoint only ever serves embedded images - enforce that here too, as a second
+		// line of defense, whatever the attachment's own declared type is
+		if ($attachment && stripos($attachment->getType(), 'image/') === 0)
 		{
 			header("Content-Type: ". $attachment->getType());
+			header('X-Content-Type-Options: nosniff');
 			header('Content-Disposition: inline; filename="'. $attachment->getDispositionParameter('filename') .'"');
 			Api\Session::cache_control(true);
 			echo $attachment->getContents();

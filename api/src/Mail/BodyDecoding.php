@@ -147,17 +147,72 @@ class BodyDecoding
 	 */
 	public static function &getStyles($_bodyParts)
 	{
-		$style = $ret = '';
+		// extraction/recursion is kept separate from the security cleaning below, so that
+		// cleaning runs exactly once, over the whole combined text, instead of once per
+		// recursion level
+		$css = self::extractStyleText($_bodyParts);
+
+		// clean out url() calls e.g. in style definitions
+		$css = preg_replace('@url\(http:\/\/[^\)].*?\)@si', '', $css);
+
+		// the <!-- style --> comment wrapper is outdated and ck-editor does not understand it, so remove it
+		// order matters here: this must happen before the keyword checks below, not after
+		$css = str_replace(['<!--', '-->'], '', $css);
+
+		// CSS security - http://code.google.com/p/browsersec/wiki/Part1#Cascading_stylesheets
+		$css = preg_replace('/(javascript|expression|-moz-binding)/i', '', $css);
+		if (stripos($css, 'script') !== false)
+		{
+			Html::replaceTagsCompletley($css, 'script'); // strip out script that may be included
+		}
+		// the check above only gates on the literal word "script"; broaden the same tag-level
+		// defence to strip any on*= event-handler attribute outright too - CSS has no legitimate
+		// reason to contain one, outside a vanishingly rare on*-named attribute selector
+		$css = preg_replace('/\bon\w+\s*=/i', '', $css);
+		// styledefinitions are enclosed with curly brackets; template stuff tries to replace everything
+		// between curly brackets that has no horizontal whitespace, so pad the opening brackets
+		// (not the colons, that breaks pseudo-classes like :focus);
+		$css = str_replace('{', '{ ', $css);
+
+		// Harden against the cleaning above ever leaving the cleaned CSS able to reopen a tag:
+		// escape every '<' still left in it, once, as a final, unconditional step. <style>
+		// content is HTML "raw text" - browsers never decode entities inside it back into a
+		// live '<', and legitimate CSS never needs a literal '<'.
+		$css = str_replace('<', '&lt;', $css);
+
+		// the outlook style fix sets line-height:0, which breaks all tr lines in the content - restore it
+		// (appended after the escape above, and wrapped together with everything else below - never
+		// its own separate <style> tag, to avoid a nested <style> prematurely closing the outer one)
+		if (preg_match('/Outlook 2016 Height Fix/i', $css))
+		{
+			$css .= 'tr {line-height: initial} ';
+		}
+		// wrap in our own bare <style> tag, never one derived from the original - see
+		// HtmLawed::getStyles()'s identical wrap for the sibling fix
+		$ret = $css === '' ? '' : '<style>'.$css.'</style>';
+		return $ret;
+	}
+
+	/**
+	 * Recursively collect the raw, not yet security-cleaned <style> text of all body parts,
+	 * flattening nested arrays. Kept separate from getStyles() so that function's security
+	 * cleaning runs exactly once, over the whole combined text, regardless of nesting depth.
+	 *
+	 * @param array $_bodyParts
+	 * @return string
+	 */
+	private static function extractStyleText($_bodyParts)
+	{
+		$style = '';
 		if (empty($_bodyParts))
 		{
-			return $ret;
+			return $style;
 		}
 		foreach ((array)$_bodyParts as $singleBodyPart)
 		{
 			if (!isset($singleBodyPart['body']))
 			{
-				$singleBodyPart['body'] = self::getStyles($singleBodyPart);
-				$style .= $singleBodyPart['body'];
+				$style .= self::extractStyleText($singleBodyPart);
 				continue;
 			}
 
@@ -183,7 +238,10 @@ class BodyDecoding
 			if (stripos($singleBodyPart['body'], '<style') !== false &&
 				preg_match_all('#<style(?:\s.*)?>(.+)</style>#isU', $singleBodyPart['body'], $newStyle) > 0)
 			{
-				$style2buffer = implode('', $newStyle[0]);
+				// only the CSS text itself (the capture group), never the original opening tag
+				// or its attributes - getStyles() wraps the final, cleaned result in its own
+				// bare <style> tag
+				$style2buffer = implode('', $newStyle[1]);
 			}
 			if (!empty($style2buffer) && strtoupper(Mail::$displayCharset) == 'UTF-8' &&
 				@json_encode($style2buffer) === 'null' && strlen($style2buffer) > 0)
@@ -195,34 +253,7 @@ class BodyDecoding
 			}
 			$style .= $style2buffer;
 		}
-		// clean out url() calls e.g. in style definitions
-		$style = preg_replace('@url\(http:\/\/[^\)].*?\)@si', '', $style);
-
-		// the <!-- style --> comment wrapper is outdated and ck-editor does not understand it, so remove it
-		// order matters here: this must happen before the keyword checks below, not after
-		$style = str_replace(['<!--', '-->'], '', $style);
-
-		// CSS security - http://code.google.com/p/browsersec/wiki/Part1#Cascading_stylesheets
-		$css = preg_replace('/(javascript|expression|-moz-binding)/i', '', $style);
-		if (stripos($css, 'script') !== false)
-		{
-			Html::replaceTagsCompletley($css, 'script'); // strip out script that may be included
-		}
-		// the check above only gates on the literal word "script"; broaden the same tag-level
-		// defence to strip any on*= event-handler attribute outright too - CSS has no legitimate
-		// reason to contain one, outside a vanishingly rare on*-named attribute selector
-		$css = preg_replace('/\bon\w+\s*=/i', '', $css);
-		// styledefinitions are enclosed with curly brackets; template stuff tries to replace everything
-		// between curly brackets that has no horizontal whitespace, so pad the opening brackets
-		// (not the colons, that breaks pseudo-classes like :focus);
-		$css = str_replace('{', '{ ', $css);
-
-		// the outlook style fix sets line-height:0, which breaks all tr lines in the content - restore it
-		if (preg_match('/Outlook 2016 Height Fix/i', $css))
-		{
-			$css .= '<style>tr {line-height: initial} </style>';
-		}
-		return $css;
+		return $style;
 	}
 
 	/**
