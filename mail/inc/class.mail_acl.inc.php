@@ -325,10 +325,16 @@ class mail_acl
 		$sel_options['mailbox'] = [['value' => $mailbox, 'label' => $this->translateMailboxLabel($mailbox)]];
 		$sel_options['acl'] = $aclRightsAbbrvs;
 
+		// JMAP/Stalwart: the owner is the principal of the JMAP account, which can differ from the login name (shared or
+		// functional mailboxes, impersonation) - Stalwart refuses any change of the owner's own entry
+		$owner = method_exists($this->imap, 'jmapOwnerEmail') ? $this->imap->jmapOwnerEmail() : null;
 		//Make the account owner's fields all readonly as owner has all rights and should not be able to change them
 		foreach($content['grid'] as $key => $fields)
 		{
-			if (self::_extract_acc_id($fields['acc_id']) == $this->imap->acc_imap_username ||
+			$identifier = self::_extract_acc_id($fields['acc_id']);
+			$is_owner = $owner && !empty($identifier) && strcasecmp(is_numeric($identifier) ?
+				(string)$this->imap->getMailBoxUserName($identifier) : (string)$identifier, $owner) === 0;
+			if ($is_owner || self::_extract_acc_id($fields['acc_id']) == $this->imap->acc_imap_username ||
 					$this->imap->getMailBoxUserName(self::_extract_acc_id($fields['acc_id'])) == $this->imap->acc_imap_username)
 			{
 				foreach (array_keys($fields) as $index)
