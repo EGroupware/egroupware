@@ -108,4 +108,33 @@ class HtmLawedGetStylesTest extends TestCase
 		$this->assertStringContainsString('div > p[data-x="a&b"]', $result, 'child combinator and attribute selector must survive untouched');
 		$this->assertStringContainsString('@media (min-width: 600px)', $result, 'media query must survive untouched');
 	}
+
+	/**
+	 * However the cleaning steps above are chained, the output must never be able to form a new
+	 * <script> tag or on*= event-handler attribute.
+	 */
+	public function testGetStylesNeverLeavesALiveTag()
+	{
+		$html = '<style>y</sty<!--le><st<style/>yle>x</on<style/>x=style><on<style/>x=script src="cid:pic1">'.
+			'</on<style/>x=script></st<style/>yle></style>';
+
+		$result = HtmLawed::getStyles($html);
+
+		$this->assertStringNotContainsString('<script', $result, 'no live <script> tag may ever be reconstructed');
+		$this->assertStringNotContainsString('<on', $result, 'no live on*= event-handler tag may ever be reconstructed');
+	}
+
+	/**
+	 * Attributes of the original <style> tag must never survive into the output - getStyles()
+	 * always emits its own bare <style> tag instead of reusing the one it found.
+	 */
+	public function testGetStylesDropsOriginalStyleTagAttributes()
+	{
+		$html = '<style onload="alert(1)" type="text/css">body{color:red}</style>';
+
+		$result = HtmLawed::getStyles($html);
+
+		$this->assertStringNotContainsString('onload', $result, 'attributes of the original opening tag must not survive');
+		$this->assertStringStartsWith('<style>', $result, 'the output must use our own, bare <style> tag');
+	}
 }

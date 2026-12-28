@@ -7227,12 +7227,14 @@ class Mail
 		{
 			$part = $structure->getPart($mime_id);
 
+			// the primary-type check must gate both the cid match and the name match below, not
+			// just the first - group them so the image-type requirement always applies
 			if ($part->getPrimaryType() == 'image' &&
-				(($cid = $part->getContentId()) &&
+				((($cid = $part->getContentId()) &&
 				// RB: seem a bit fague to search for inclusion in both ways
 				(strpos($cid, $_cid) !== false || strpos($_cid, $cid) !== false)) ||
 				(($name = $part->getName()) &&
-				(strpos($name, $_cid) !== false || strpos($_cid, $name) !== false)))
+				(strpos($name, $_cid) !== false || strpos($_cid, $name) !== false))))
 			{
 				// if we have a direct match, dont search any further
 				if ($cid == $_cid)

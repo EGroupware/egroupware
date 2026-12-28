@@ -156,9 +156,11 @@ class HtmLawed
 		{
 			$newStyle = null;
 			preg_match_all('#<style(?:\s.*)?>(.+)</style>#isU', $html, $newStyle);
-			if (isset($newStyle))
+			if (isset($newStyle) && !empty($newStyle[0]))
 			{
-				$style2buffer = implode("\n", $newStyle[0]);
+				// only the CSS text itself (the capture group), never the original opening tag
+				// or its attributes - we emit our own bare <style> wrapper below
+				$style2buffer = implode("\n", $newStyle[1]);
 				// only replace what we have found, we use it here, as we use the same routine in Api\Mail\Html::replaceTagsCompletley
 				// no need to do the extra routine
 				$html = str_ireplace($newStyle[0],'',$html);
@@ -204,7 +206,15 @@ class HtmLawed
 		// no need to do the extra routine
 		// TODO: we may have to strip urls and maybe comments and ifs
 		//if (stripos($html,'style')!==false) Api\Mail\Html::replaceTagsCompletley($html,'style'); // clean out empty or pagewide style definitions / left over tags
-		return $css_no_comment;
+
+		// Harden against the cleaning above ever leaving the cleaned CSS able to reopen a tag:
+		// escape every '<' still left in it, once, as a final, unconditional step. <style>
+		// content is HTML "raw text" - browsers never decode entities inside it back into a
+		// live '<', and legitimate CSS never needs a literal '<'. Wrapped in our own bare
+		// <style> tag below, never one derived from the original.
+		$css_no_comment = str_replace('<', '&lt;', $css_no_comment);
+
+		return $css_no_comment === '' ? '' : '<style>'.$css_no_comment.'</style>';
 	}
 
 	/**

@@ -171,6 +171,46 @@ class BodyDecodingTest extends TestCase
 			'a comment-split tag must not be able to smuggle an event-handler attribute through');
 	}
 
+	/**
+	 * However the cleaning steps above are chained, the output must never be able to form a new
+	 * <script> tag or on*= event-handler attribute.
+	 */
+	public function testGetStylesNeverLeavesALiveTag()
+	{
+		\EGroupware\Api\Mail::$displayCharset = 'utf-8';
+		$bodyParts = [
+			['body' => '<style>y</sty<!--le><st<style/>yle>x</on<style/>x=style><on<style/>x=script src="cid:pic1">'.
+				'</on<style/>x=script></st<style/>yle></style>', 'mimeType' => 'text/html', 'charSet' => 'utf-8'],
+		];
+
+		$result = BodyDecoding::getStyles($bodyParts);
+
+		$this->assertStringNotContainsString('<script', $result, 'no live <script> tag may ever be reconstructed');
+		$this->assertStringNotContainsString('<on', $result, 'no live on*= event-handler tag may ever be reconstructed');
+	}
+
+	/**
+	 * Nested/multipart body structures recurse: each level used to run the full cleaning
+	 * pipeline (including, after the fix, the escape-every-'<' step) separately, so a nested
+	 * result's OWN bare <style>/</style> wrapper would get double-escaped into inert text by the
+	 * parent's pass, silently breaking CSS for any multipart mail with sub-parts. Extraction is
+	 * now separate from the once-only cleaning in getStyles() precisely to avoid that.
+	 */
+	public function testGetStylesHandlesNestedBodyPartsWithoutDoubleEscaping()
+	{
+		\EGroupware\Api\Mail::$displayCharset = 'utf-8';
+		$bodyParts = [
+			[['body' => '<style>a{color:red}</style>', 'mimeType' => 'text/html', 'charSet' => 'utf-8']],
+			['body' => '<style>b{color:blue}</style>', 'mimeType' => 'text/html', 'charSet' => 'utf-8'],
+		];
+
+		$result = BodyDecoding::getStyles($bodyParts);
+
+		$this->assertStringContainsString('color:red', $result, 'CSS from a nested sub-part must survive');
+		$this->assertStringContainsString('color:blue', $result, 'CSS from a top-level part must survive');
+		$this->assertStringNotContainsString('&lt;style', $result, 'a nested result\'s own wrapper must not be double-escaped');
+	}
+
 	public function testHtmlentitiesEncodesWithExplicitCharset()
 	{
 		$this->assertSame('&lt;b&gt;', BodyDecoding::htmlentities('<b>', 'utf-8'));
