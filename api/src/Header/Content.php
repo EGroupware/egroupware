@@ -73,8 +73,12 @@ class Content
 				$length += 5;
 			}
 		}
-		// mitigate risk of html (or SVG) downloads by using CSP or force download for IE
-		if (!$force_download && in_array($mime, ['text/html', 'application/xhtml+xml', 'image/svg+xml']))
+		// mitigate risk of html (or SVG, or any XML type) downloads by using CSP or force
+		// download for IE - any XML document (application/xml, text/xml, and the whole
+		// .../*+xml family: application/rdf+xml, application/mathml+xml, application/xhtml+xml,
+		// application/atom+xml, ...) can carry an element in the XHTML/SVG namespace and is just
+		// as capable of running as active content, so it needs the exact same gate
+		if (!$force_download && ($mime === 'text/html' || $subtype === 'xml' || str_ends_with($subtype, '+xml')))
 		{
 			// use CSP only for current user-agents/versions I was able to positivly test
 			if (UserAgent::type() == 'chrome' && UserAgent::version() >= 24 ||
