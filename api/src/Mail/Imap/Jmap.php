@@ -753,6 +753,58 @@ class Jmap extends Mail\Imap
 	}
 
 	/**
+	 * Email address of the owner of this mailbox: the JMAP accountId of an account IS the Principal id of its owner
+	 *
+	 * Stalwart refuses every change of a Mailbox's shareWith that names the owner itself ("An object cannot be shared
+	 * with the principal that owns it"), so callers (mail_acl.inc.php) need to know who the owner is, to show that
+	 * row read-only, and setACL()/deleteACL() skip it.
+	 *
+	 * @return ?string null if unknown (or no mail:share support)
+	 */
+	public function jmapOwnerEmail() : ?string
+	{
+		try
+		{
+			$accountId = $this->jmapClient()->accountId;
+			return $accountId ? $this->jmapPrincipalEmail((string)$accountId) : null;
+		}
+		catch (\Throwable $e)
+		{
+			return null;
+		}
+	}
+
+	/**
+	 * Patch entries removing the owner's own entry from a Mailbox's shareWith, if it is stored there
+	 *
+	 * Mailboxes migrated from Dovecot can have an entry for their owner (Dovecot's ACL lists it). Stalwart refuses
+	 * any change of such a mailbox's shareWith, even one of another user, with "An object cannot be shared with the
+	 * principal that owns it" (invalidProperties, ticket #130321). The owner always has all rights, so removing that
+	 * entry in the same Mailbox/set does no harm and makes the change valid.
+	 *
+	 * @param Mail\Jmap\Http $client
+	 * @param string $mailboxId
+	 * @return array patch to merge into the Mailbox/set update, empty if there is no owner entry
+	 */
+	protected function ownerShareWithRemoval($client, string $mailboxId) : array
+	{
+		$ownerId = (string)$client->accountId;
+		if ($ownerId === '')
+		{
+			return [];
+		}
+		$response = $client->jmapCall([
+			['Mailbox/get', [
+				'accountId' => $client->accountId,
+				'ids' => [$mailboxId],
+				'properties' => ['shareWith'],
+			], '0'],
+		], JmapHttp::JMAP_MAIL);
+		$shareWith = (array)($response['methodResponses'][0][1]['list'][0]['shareWith'] ?? []);
+		return array_key_exists($ownerId, $shareWith) ? ['shareWith/'.$ownerId => null] : [];
+	}
+
+	/**
 	 * Resolve a JMAP Principal id to its email address (the identifier mail_acl.inc.php /
 	 * getMailBoxUserName() otherwise use for this account, which uses loginType 'email')
 	 *
@@ -869,6 +921,12 @@ class Jmap extends Mail\Imap
 			{
 				$acls[$email] = new \Horde_Imap_Client_Data_Acl($this->jmapRightsToImap($rights));
 			}
+		}
+		// the owner always has all rights: list him even if Stalwart does not store an entry (or we remove it, see
+		// ownerShareWithRemoval()), so the ACL dialog shows the same read-only owner row either way
+		if (($ownerEmail = $this->jmapOwnerEmail()) && !array_key_exists($ownerEmail, $acls))
+		{
+			$acls[$ownerEmail] = new \Horde_Imap_Client_Data_Acl('lrswipkxtecda');
 		}
 		return $acls;
 	}
@@ -1343,6 +1401,10 @@ class Jmap extends Mail\Imap
 		{
 			throw new \Horde_Imap_Client_Exception("No JMAP principal found for '$identifier'");
 		}
+		if ((string)$principalId === (string)$client->accountId)
+		{
+			return;	// the owner's own entry can not be changed, Stalwart refuses it: "An object cannot be shared with the principal that owns it"
+		}
 		$rights = ($options['rights'] instanceof \Horde_Imap_Client_Data_Acl)
 			? $options['rights']
 			: new \Horde_Imap_Client_Data_Acl(strval($options['rights']));
@@ -1350,7 +1412,7 @@ class Jmap extends Mail\Imap
 			['Mailbox/set', [
 				'accountId' => $client->accountId,
 				'update' => [
-					$mailboxId => [
+					$mailboxId => $this->ownerShareWithRemoval($client, $mailboxId) + [
 						'shareWith/'.$principalId => $this->imapRightsToJmap(
 							$rights->getString(\Horde_Imap_Client_Data_AclCommon::RFC_4314)),
 					],
@@ -1392,11 +1454,15 @@ class Jmap extends Mail\Imap
 		{
 			return;	// nothing to delete
 		}
+		if ((string)$principalId === (string)$client->accountId)
+		{
+			return;	// the owner's own entry can not be removed, Stalwart refuses it, see setACL()
+		}
 		$response = $client->jmapCall([
 			['Mailbox/set', [
 				'accountId' => $client->accountId,
 				'update' => [
-					$mailboxId => [
+					$mailboxId => $this->ownerShareWithRemoval($client, $mailboxId) + [
 						'shareWith/'.$principalId => null,
 					],
 				],
