@@ -9669,18 +9669,19 @@ export class MailJmap
 	 */
 	async downloadBlobUrl(profileID : string, blobId : string, name : string, type : string) : Promise<string>
 	{
+		const token = await this.ensureToken(profileID);
+		if (!token) throw this.unreachableError();
 		if ((type || '').toLowerCase() === 'application/pdf')
 		{
 			return this.egw.webserverUrl + '/mail/jmap.php?' + new URLSearchParams({
 				download: '1',
 				accountId: profileID,
+				jmapAccountId: token.accountId,
 				blobId,
 				type,
 				name: name || 'attachment',
 			}).toString();
 		}
-		const token = await this.ensureToken(profileID);
-		if (!token) throw this.unreachableError();
 		const response = await this.clients[profileID].downloadBlob({
 			accountId: token.accountId,
 			blobId,

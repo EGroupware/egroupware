@@ -203,14 +203,37 @@ describe("MailJmap.downloadBlobUrl() - the SVG+xml mime-type-enforcement fix", (
 	 * getAttachmentViewUrl()'s own 'smime:' branch) already build. The browser's own native viewer
 	 * renders it directly - a real Content-Disposition filename, fillable forms, working print -
 	 * none of which the old pdf.js-rendered-to-<img> wrapper could ever provide.
+	 *
+	 * Ticket #130281 (2026-12-28): that URL is now ALSO required to carry jmapAccountId - the real
+	 * JMAP server's own opaque account id - alongside EGroupware's own accountId (acc_id), because a
+	 * Stalwart-backed account served through Api\Mail\Jmap\Proxy (app-password accounts) needs it to
+	 * fill in Stalwart's own '{accountId}' URI-template placeholder; without it, Proxy::download()
+	 * substitutes an empty string and Stalwart genuinely 404s. So this now DOES require priming a
+	 * token first (to learn the real accountId), same as every other branch of this method.
 	 */
-	it("returns a real mail/jmap.php?download=1 URL for a PDF, without ever priming a token/fetching anything", async() =>
+	it("returns a real mail/jmap.php?download=1 URL for a PDF, including the real jmapAccountId from the primed token", async() =>
 	{
 		const jmap = new MailJmap(createFakeApp());
+		primeToken(jmap, "1", {});
 
 		const url = await jmap.downloadBlobUrl("1", "blob1", "Invoice RE-2026-200.pdf", "application/pdf");
 
-		assert.equal(url, "/egroupware/mail/jmap.php?download=1&accountId=1&blobId=blob1&type=application%2Fpdf&name=Invoice+RE-2026-200.pdf");
+		assert.equal(url, "/egroupware/mail/jmap.php?download=1&accountId=1&jmapAccountId=acc1&blobId=blob1&type=application%2Fpdf&name=Invoice+RE-2026-200.pdf");
+	});
+
+	it("throws 'Account not reachable' for a PDF too, when there is no usable token", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		let error : any = null;
+		try
+		{
+			await jmap.downloadBlobUrl("1", "blob1", "Invoice RE-2026-200.pdf", "application/pdf");
+		}
+		catch (e)
+		{
+			error = e;
+		}
+		assert.instanceOf(error, JmapUserError);
 	});
 
 	it("does NOT wrap a non-PDF type - still returns the plain named-File content url directly", async() =>
