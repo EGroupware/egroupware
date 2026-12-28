@@ -784,6 +784,12 @@ class Select extends Etemplate\Widget
 		}
 
 		list($rows,$type,$type2,$type3,$type4,$type5) = $legacy_options+[null,null,null,null,null,null];
+		// an anonymous share-session visitor must never read another account's (private)
+		// categories via select-cat's owner ($type5) - always use the current account's own
+		if (!empty($GLOBALS['egw']->sharing))
+		{
+			$type5 = $GLOBALS['egw']->categories->account_id;
+		}
 		$no_lang = false;
 		$options = array();
 		switch ($widget_type)

@@ -124,6 +124,12 @@ class Link extends Etemplate\Widget
 	 */
 	public static function ajax_link_search($app, $type, $pattern, $options=array())
 	{
+		// an anonymous share-session visitor must never search another app's (eg. addressbook's)
+		// entries this way - the share view never needs this, only ajax_link_title(s)
+		if (!empty($GLOBALS['egw']->sharing))
+		{
+			throw new Api\Exception\NoPermission();
+		}
 		$options['type'] = $type ?: $options['type'];
 		if(!$options['num_rows'])
 		{

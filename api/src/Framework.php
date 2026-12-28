@@ -1966,6 +1966,11 @@ abstract class Framework extends Framework\Extra
 	 */
 	public static function ajax_user_list()
 	{
+		// an anonymous share-session visitor must never get the full account/group directory
+		if (!empty($GLOBALS['egw']->sharing))
+		{
+			throw new Exception\NoPermission();
+		}
 		// close session now, to not block other user actions
 		$GLOBALS['egw']->session->commit_session();
 
@@ -2010,6 +2015,11 @@ abstract class Framework extends Framework\Extra
 	 */
 	public static function ajax_account_data($_account_ids, $_field, $_resolve_groups=false)
 	{
+		// an anonymous share-session visitor must never get other accounts' data this way
+		if (!empty($GLOBALS['egw']->sharing))
+		{
+			throw new Exception\NoPermission();
+		}
 		if (!in_array($_field, self::ACCOUNT_DATA_FIELDS))
 		{
 			throw new Exception\WrongParameter("Invalid field '$_field'!");
