@@ -197,6 +197,13 @@ class Token extends APi\Storage\Base
 	{
 		$inst = self::getInstance();
 		$inst->read($token_id);
+		// same check save() does below, but here, BEFORE a Stalwart app-password is destroyed
+		// (permanently, with no "reactivate") - save()'s own check is too late for that
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']) &&
+			$inst->data['account_id'] != $GLOBALS['egw_info']['user']['account_id'])
+		{
+			throw new Api\Exception\NoPermission\Admin();
+		}
 		$stalwartError = null;
 		if (self::isStalwartHash($inst->data['token_hash']))
 		{
