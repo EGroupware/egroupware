@@ -295,6 +295,62 @@ class Script
 	}
 
 	/**
+	 * Sieve actions to forward a mail to one or more addresses
+	 *
+	 * Forwards with the recipient address as envelope and header From, to avoid SPF and DKIM problems,
+	 * if the editheader Sieve extension is available (needs to be enabled for Dovecot!).
+	 * The From header of the forwarded mail is "'sender-address' <recipient-address>", so the original sender is still visible.
+	 * Stalwart (fix announced after 1.4.0) refuses a plain redirect of unauthenticated mail with a From in the account's own domain,
+	 * but not if the script replaced the From header before the redirect (and so does every account of a forward chain).
+	 *
+	 * Used for the "forward to address" rule action and the forwards of the vacation dialog, so both behave the same.
+	 * The first line is returned without indentation, the caller has to indent it.
+	 *
+	 * @param Connection $connection
+	 * @param string $addresses comma-separated addresses to forward to
+	 * @return string Sieve commands, each line indented by a tab, ending with a newline
+	 */
+	protected function forwardActions(Connection $connection, string $addresses) : string
+	{
+		$rewrite = $connection->hasExtension('editheader');
+		$text = '';
+		if ($rewrite)
+		{
+			$text .= 'if header :matches "From" "*" { set "from_header" "${1}"; }'."\n";
+			$text .= "\t".'if address :matches "From" "*" { set "from" "${1}"; }'."\n";
+			// replies should go to the original sender: the header is "Reply-To" (not "ReplyTo"), an existing one is kept
+			$text .= "\t".'if not exists "Reply-To" { addheader "Reply-To" "${from}"; }'."\n";
+			if ($connection->hasExtension('envelope'))
+			{
+				$text .= "\t".'if envelope :matches "to" "*" { set "user_email" "${1}"; }'."\n";
+			}
+			else
+			{
+				$text .= "\t".'if address :matches "to" "*" { set "user_email" "${1}"; }'."\n";
+			}
+			// we need to delete From header, to be able to overwrite it!
+			$text .= "\t".'deleteheader "from";'."\n";
+			$text .= "\t".'addheader "From" "\\"${from}\\" <${user_email}>";'."\n";
+			// we need to delete the DKIM-Signature header, as we change the from
+			$text .= "\t".'if header :matches "DKIM-Signature" "*" { set "dkim_signature" "${1}"; }'."\n";
+			$text .= "\t".'deleteheader "dkim-signature";'."\n\n";
+		}
+		foreach (preg_split('/, ?/', $addresses) as $addr)
+		{
+			$text .= "\tredirect \"".trim($addr)."\";\n";
+		}
+		if ($rewrite)
+		{
+			// we restore the From header, in case we keep the mail, or other rules
+			$text .= "\n\t".'deleteheader "from";'."\n";
+			$text .= "\t".'addheader "From" "${from_header}";'."\n";
+			// we restore the DKIM-Signature header
+			$text .= "\t".'addheader "DKIM-Signature" "${dkim_signature}";'."\n";
+		}
+		return $text;
+	}
+
+	/**
 	 * update and save sieve script
 	 *
 	 * @param Connection $connection
@@ -537,43 +593,7 @@ class Script
 				}
 				if (preg_match("/address/i",$rule['action']))
 				{
-					// forward with recipient address as envelope and header From, to avoid SPF and DKIM problems,
-					// if editheader Sieve extension is available (needs to be enabled for Dovecot!)
-					// From header of forwarded mail will be "'sender-address' <recipient-address>", so original sender is still visible
-					if ($connection->hasExtension('editheader'))
-					{
-						$newruletext .= 'if header :matches "From" "*" { set "from_header" "${1}"; }'."\n";
-						$newruletext .= "\t".'if address :matches "From" "*" { set "from" "${1}"; }'."\n";
-						// replies should go to the original sender: the header is "Reply-To" (not "ReplyTo"), an existing one is kept
-						$newruletext .= "\t".'if not exists "Reply-To" { addheader "Reply-To" "${from}"; }'."\n";
-						if ($connection->hasExtension('envelope'))
-						{
-							$newruletext .= "\t".'if envelope :matches "to" "*" { set "user_email" "${1}"; }'."\n";
-						}
-						else
-						{
-							$newruletext .= "\t".'if address :matches "to" "*" { set "user_email" "${1}"; }'."\n";
-						}
-						// we need to delete From header, to be able to overwrite it!
-						$newruletext .= "\t".'deleteheader "from";'."\n";
-						$newruletext .= "\t".'addheader "From" "\\"${from}\\" <${user_email}>";'."\n";
-						// we need to delete the DKIM-Signature header, as we change the from
-						$newruletext .= "\t".'if header :matches "DKIM-Signature" "*" { set "dkim_signature" "${1}"; }'."\n";
-						$newruletext .= "\t".'deleteheader "dkim-signature";'."\n\n";
-					}
-
-					foreach(preg_split('/, ?/',$rule['action_arg']) as $addr)
-					{
-						$newruletext .= "\tredirect \"".trim($addr)."\";\n";
-					}
-					if ($connection->hasExtension('editheader'))
-					{
-						// we restore the From header, in case we keep the mail, or other rules
-						$newruletext .= "\n\t".'deleteheader "from";'."\n";
-						$newruletext .= "\t".'addheader "From" "${from_header}";'."\n";
-						// we restore the DKIM-Signature header
-						$newruletext .= "\t".'addheader "DKIM-Signature" "${dkim_signature}";'."\n";
-					}
+					$newruletext .= $this->forwardActions($connection, $rule['action_arg']);
 				}
 				if (preg_match("/discard/i",$rule['action'])) {
 						$newruletext .= "discard;";
@@ -651,10 +671,8 @@ class Script
 						$if[] = 'address :contains ["To","TO","Cc","CC"] "' . trim($addr) . '"';
 					}
 					$vac_rule .= 'if anyof (' . implode(', ', $if) . ") {\n";
-					foreach (preg_split('/, ?/', $vacation['forwards']) as $addr)
-					{
-						$vac_rule .= "\tredirect \"" . trim($addr) . "\";\n";
-					}
+					// forward like the "forward to address" rule action: with From rewritten to the recipient (not a plain redirect)
+					$vac_rule .= "\t".$this->forwardActions($connection, $vacation['forwards']);
 					// only add a keep, if the user did not choose to NOT store the message in the INBOX (modus "notice")
 					if (!isset($vacation['modus']) || $vacation['modus'] !== 'notice')
 					{
@@ -805,6 +823,12 @@ class Script
 				if ($connection->hasExtension('regex') && $regexused) $newscripthead .= ",\"regex\"";
 				if ($connection->hasExtension('date')) $newscripthead .= ",\"date\"";
 				if ($connection->hasExtension('relational')) $newscripthead .= ",\"relational\"";
+				// the forward rewrites the From header (editheader, and envelope to read the recipient)
+				if (trim($this->vacation['forwards'] ?? '') && $connection->hasExtension('editheader'))
+				{
+					$newscripthead .= ',"editheader"';
+					if ($connection->hasExtension('envelope')) $newscripthead .= ',"envelope"';
+				}
 
 				$closeRequired=true;
 			}
