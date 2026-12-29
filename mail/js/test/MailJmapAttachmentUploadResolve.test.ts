@@ -464,7 +464,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		const client : any = primeUploadClient(jmap);
 		const token : any = {accountId : 'acc1'};
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, '<p>Hello</p>', true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, '<p>Hello</p>', true);
 
 		assert.equal(result.body, '<p>Hello</p>');
 		assert.deepEqual(result.inlineImages, []);
@@ -477,7 +477,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		const client : any = primeUploadClient(jmap);
 		const token : any = {accountId : 'acc1'};
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, '<img src="blob:http://x/1">', true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, '<img src="blob:http://x/1">', true);
 
 		assert.notInclude(result.body, 'blob:http://x/1');
 		assert.match(result.body, /src="cid:[^"]+"/);
@@ -492,7 +492,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		const client : any = primeUploadClient(jmap);
 		const token : any = {accountId : 'acc1'};
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, '<img src="blob:http://x/unknown">', true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, '<img src="blob:http://x/unknown">', true);
 
 		assert.equal(result.body, '<img src="blob:http://x/unknown">');
 		assert.deepEqual(result.inlineImages, []);
@@ -507,7 +507,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		const client : any = {uploadBlob : async() => { uploadCount++; return {blobId : 'should-not-be-used'}; }};
 		const token : any = {accountId : 'acc1'};
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, '<img src="blob:http://x/1">', true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, '<img src="blob:http://x/1">', true);
 
 		assert.equal(uploadCount, 0, "an already-cached upload must never be re-uploaded");
 		assert.include(result.body, 'cid:cached-cid@host');
@@ -521,7 +521,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		const client : any = {uploadBlob : async() => { uploadCount++; return {blobId : 'new-blob', size : 3}; }};
 		const token : any = {accountId : 'acc1'};
 
-		await (jmap as any).resolveOutgoingInlineImages(token, client,
+		await (jmap as any).resolveOutgoingInlineImages(client, token.accountId,
 			'<img src="blob:http://x/1"><img src="blob:http://x/1">', true);
 
 		assert.equal(uploadCount, 1);
@@ -541,7 +541,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		};
 		const token : any = {accountId : 'acc1'};
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client,
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId,
 			'<img src="blob:http://x/bad"><img src="blob:http://x/good">', true);
 
 		assert.include(result.body, 'blob:http://x/bad', "the failed one keeps its original src");
@@ -572,7 +572,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 
 		const body = '<p>my reply</p><img src="https://example.com/egroupware/webdav.php/home/me/signature.png">' +
 			'<blockquote type="cite"><img src="https://example.com/egroupware/webdav.php/home/victim/secret.xlsx"></blockquote>';
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, body, true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, body, true);
 
 		assert.isTrue(fetchStub.notCalled, "a webdav.php src must never be fetched any more, quoted or not");
 		assert.equal(result.body, body, "the body must be returned completely unchanged");
@@ -587,7 +587,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		// 1x1 transparent PNG
 		const dataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, `<img src="${dataUri}">`, true);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, `<img src="${dataUri}">`, true);
 
 		assert.notInclude(result.body, 'data:image');
 		assert.match(result.body, /src="cid:[^"]+"/);
@@ -606,7 +606,7 @@ describe("MailJmap.resolveOutgoingInlineImages()", () =>
 		// not real markup), it must stay inert in a plain-text reply/draft
 		const body = '> <img src="https://example.com/egroupware/webdav.php/home/victim/secret.xlsx">';
 
-		const result = await (jmap as any).resolveOutgoingInlineImages(token, client, body, false);
+		const result = await (jmap as any).resolveOutgoingInlineImages(client, token.accountId, body, false);
 
 		assert.isTrue(fetchStub.notCalled, "plain-text mode must never even attempt a fetch");
 		assert.equal(result.body, body, "the body must be returned completely unchanged");

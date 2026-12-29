@@ -1,4 +1,5 @@
 import {assert} from "@open-wc/testing";
+import * as sinon from "sinon";
 import {MailJmap} from "../jmap";
 import type {MailApp} from "../app";
 
@@ -21,6 +22,7 @@ const egw = {
 	lang : (label : string) => String(label),
 	preference : (_key : string, _app? : string) => null,
 	request : async() => ({}),
+	link : (_path : string) => "https://example.com",
 };
 
 function createFakeApp() : MailApp
@@ -369,6 +371,154 @@ describe("MailJmap.getPinnedSharedAccountMailboxes()", () =>
 		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
 
 		assert.isNull(pinned);
+	});
+});
+
+/** Fake client whose requestMany() resolves Identity.get({accountId}) straight from this map - same "fake directly returns the already-resolved shape" convention getPinnedSharedAccountMailboxes()'s own sibling tests use for Mailbox.get(). */
+function identityClient(identitiesByAccount : Record<string, any[]>) : any
+{
+	return {
+		requestMany : async(buildFn : (t : any) => any) =>
+		{
+			const t = {Identity : {get : (args : any) => ({list : identitiesByAccount[args.accountId] ?? []})}};
+			return [buildFn(t)];
+		},
+	};
+}
+
+describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
+{
+	it("returns [] when nothing is pinned (the common case)", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		});
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+		(jmap as any).clients["89"] = {...(jmap as any).clients["89"], ...identityClient({})};
+
+		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
+
+		assert.deepEqual(identities, []);
+	});
+
+	it("returns [] for a local/shim account - no session.accounts/shared-mailbox concept there", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : true, customLabels : {},
+		};
+
+		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
+
+		assert.deepEqual(identities, []);
+	});
+
+	it("builds one synthetic identity per native Stalwart identity on each pinned account, id encoding the foreign accountId", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		}, ["89::user/info"]);
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+		(jmap as any).clients["89"] = {
+			...(jmap as any).clients["89"],
+			...identityClient({u : [{id : 'stalwart-opaque-1', name : 'Info Team', email : 'info@example.invalid'}]}),
+		};
+
+		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
+
+		assert.equal(identities.length, 1);
+		assert.equal(identities[0].email, 'info@example.invalid');
+		assert.equal(identities[0].name, 'Info Team');
+		assert.equal(identities[0].sharedAccountId, 'u');
+		assert.equal(identities[0].id,
+			(MailJmap as any).SHARED_ACCOUNTS_ROOT_ID + "u" + (MailJmap as any).SHARED_ACCOUNT_SEP + "stalwart-opaque-1",
+			"must embed the foreign accountId the same way every other shared-mailbox id does, so resolveComposeContext() can recover it from the id string alone");
+		assert.isFalse(identities[0].isStandard);
+		assert.isFalse(identities[0].isPersonal);
+		assert.isFalse(identities[0].mayDelete);
+	});
+
+	it("builds one entry per native identity when a pinned account has more than one (e.g. its own aliases)", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		}, ["all"]);
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+		(jmap as any).clients["89"] = {
+			...(jmap as any).clients["89"],
+			...identityClient({
+				u : [
+					{id : 'native-1', name : 'Info', email : 'info@example.invalid'},
+					{id : 'native-2', name : 'Info (alias)', email : 'info-alt@example.invalid'},
+				],
+			}),
+		};
+
+		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
+
+		assert.deepEqual(identities.map((i : any) => i.email).sort(),
+			['info-alt@example.invalid', 'info@example.invalid']);
+	});
+
+	it("degrades gracefully to [] (never throws) if fetching Stalwart's native identities fails - must not block the account's own real identities from loading", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		}, ["all"]);
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+		(jmap as any).clients["89"] = {
+			...(jmap as any).clients["89"],
+			requestMany : async() => { throw new Error('boom'); },
+		};
+
+		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
+
+		assert.deepEqual(identities, []);
+	});
+});
+
+describe("MailJmap.getIdentities() appends pinned shared-mailbox identities", () =>
+{
+	it("merges the account's own (shim-sourced) identities with getPinnedSharedMailboxIdentities()'s result", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		const ownIdentity = {id : '15', email : 'me@example.invalid', name : 'Me'};
+		const pinnedIdentity = {id : 'synthetic-1', email : 'info@example.invalid', name : 'Info', sharedAccountId : 'u'};
+		(jmap as any).getPinnedSharedMailboxIdentities = async() => [pinnedIdentity];
+		const fetchStub = sinon.stub(globalThis, 'fetch').resolves({
+			ok : true,
+			json : async() => ({methodResponses : [['Identity/get', {list : [ownIdentity]}, 'c0']]}),
+		} as any);
+
+		const identities = await jmap.getIdentities("89");
+
+		assert.deepEqual(identities, [ownIdentity, pinnedIdentity]);
+		fetchStub.restore();
 	});
 });
 

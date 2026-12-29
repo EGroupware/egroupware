@@ -250,6 +250,14 @@ export interface JmapIdentity
 	 * with "additional", which a general/shared additional identity would also wrongly match.
 	 */
 	isPersonal : boolean;
+	/**
+	 * EGroupware's own extension (RFC 8621 has no such concept either) - set only on a synthetic
+	 * entry MailJmap.getPinnedSharedMailboxIdentities() appends for a pinned shared mailbox
+	 * (doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3): the REAL foreign JMAP
+	 * accountId to send/save as when this identity is chosen, instead of the profile's own
+	 * token.accountId - see resolveComposeContext()'s own targetAccountId.
+	 */
+	sharedAccountId? : string;
 }
 
 /** RFC 8621 EmailAddress shape (from/to/cc/replyTo properties) */
@@ -4917,7 +4925,7 @@ export class MailJmap
 		// docblock), a no-op when the containing message is already ours
 		const draftBlobId = await this.copyBlobCrossAccount(client, sourceAccountId, token.accountId,
 			attachment.blobId, attachment.type || 'message/rfc822', attachment.name || 'message.eml');
-		const newEmailId = await this.importWholeMessageDraft(token, client, draftsId, draftBlobId);
+		const newEmailId = await this.importWholeMessageDraft(client, token.accountId, draftsId, draftBlobId);
 		return `mail::${this.egw.user('account_id')}::${ref.profileID}::${draftsId}::${newEmailId}`;
 	}
 
@@ -8595,9 +8603,28 @@ export class MailJmap
 	{
 		try
 		{
-			const {token, client, identity, submissionIdentityId, draftsId, sentId} = await this.resolveComposeContext(profileID, true);
+			const {token, client, identity, submissionIdentityId, draftsId, sentId, targetAccountId} =
+				await this.resolveComposeContext(profileID, true);
+
+			// S/MIME signing/encryption is tied to the EGroupware account's OWN stored credential
+			// (smimeEncryptBody()'s own @param profileID docblock) - there's no certificate, or any
+			// other admin-configurable identity data at all, for a pinned shared mailbox (see
+			// getPinnedSharedMailboxIdentities()'s own docblock on that gap), so signing "as" one
+			// would either fail outright server-side or, worse, silently sign with the VIEWER's own
+			// certificate while claiming a different From address - block it explicitly instead.
+			if (identity.sharedAccountId && smimeType)
+			{
+				throw new JmapUserError(this.egw.lang('S/MIME is not yet supported when sending as a shared mailbox'));
+			}
 
 			email = await this.resolveDistributionLists(email);
+			if (targetAccountId !== token.accountId && email.attachments?.length)
+			{
+				email = {
+					...email,
+					attachments: await this.copyAttachmentsToAccount(client, token.accountId, targetAccountId, email.attachments),
+				};
+			}
 
 			const bodyOverride = smimeType ?
 				await this.smimeEncryptBody(profileID, token, client, identity, email, smimeType, passphrase, passExpMinutes) :
@@ -8607,8 +8634,8 @@ export class MailJmap
 			// to add an extra header, so no Autocrypt header on that path (S/MIME-signed messages
 			// don't need one anyway - Autocrypt is a PGP-only concept)
 			const emailId = bodyOverride && 'whole' in bodyOverride ?
-				await this.importWholeMessageDraft(token, client, draftsId, bodyOverride.blobId) :
-				await this.createDraftEmail(token, client, identity, draftsId, email,
+				await this.importWholeMessageDraft(client, targetAccountId, draftsId, bodyOverride.blobId) :
+				await this.createDraftEmail(client, targetAccountId, identity, draftsId, email,
 					bodyOverride as {type : string, blobId : string} | {type : string, subParts : {type : string, blobId : string}[]} | undefined,
 					await this.buildAutocryptHeader(identity));
 
@@ -8633,7 +8660,7 @@ export class MailJmap
 				{
 					const owner = await this.resolveMailboxOwner(token, profileID, path);
 					const resolvedMailboxId = await this.mailboxId(client, owner.accountId, owner.cacheProfileID, owner.folder);
-					if (owner.accountId === token.accountId)
+					if (owner.accountId === targetAccountId)
 					{
 						extraFolderIds[`mailboxIds/${resolvedMailboxId}`] = true;
 					}
@@ -8657,7 +8684,7 @@ export class MailJmap
 			// A real-JMAP (Stalwart) account doesn't need or get that special handling below - see
 			// the separate explicit Email/set call just past the success check for why.
 			const submissionArgs = {
-				accountId: token.accountId,
+				accountId: targetAccountId,
 				create: {sub1: {emailId, identityId: submissionIdentityId}},
 				...(token.isLocal ? {
 					onSuccessUpdateEmail: {
@@ -8687,7 +8714,7 @@ export class MailJmap
 			// the user (or an admin on their behalf) manually clean up before they can send again.
 			if (!token.isLocal && submission.notCreated?.sub1?.type === 'overQuota')
 			{
-				await this.purgeStaleEmailSubmissions(client, token.accountId);
+				await this.purgeStaleEmailSubmissions(client, targetAccountId);
 				[{submission}] = await client.requestMany((t) => ({submission: t.EmailSubmission.set(submissionArgs)}));
 			}
 			if (!submission.created?.sub1)
@@ -8716,7 +8743,7 @@ export class MailJmap
 				try
 				{
 					await client.requestMany((t) => ({
-						destroyed: t.EmailSubmission.set({accountId: token.accountId, destroy: [submission.created.sub1.id]}),
+						destroyed: t.EmailSubmission.set({accountId: targetAccountId, destroy: [submission.created.sub1.id]}),
 					}));
 				}
 				catch (e)
@@ -8755,7 +8782,7 @@ export class MailJmap
 				{
 					const [{result}] = await client.requestMany((t) => ({
 						result: t.Email.set({
-							accountId: token.accountId,
+							accountId: targetAccountId,
 							update: {
 								[emailId] : {
 									[`mailboxIds/${draftsId}`]: null,
@@ -8789,13 +8816,13 @@ export class MailJmap
 			// extraFolderIds' own resolution loop already has.
 			if (foreignExtraFolders.length)
 			{
-				const keywordsById = await this.fetchEmailKeywords(client, token.accountId, [emailId]);
+				const keywordsById = await this.fetchEmailKeywords(client, targetAccountId, [emailId]);
 				await Promise.all(foreignExtraFolders.map(async(target) =>
 				{
 					try
 					{
 						await this.copyEmailCrossAccount(
-							client, token.accountId, target.accountId, emailId, target.mailboxId, keywordsById[emailId]);
+							client, targetAccountId, target.accountId, emailId, target.mailboxId, keywordsById[emailId]);
 					}
 					catch (e)
 					{
@@ -8811,7 +8838,7 @@ export class MailJmap
 						// same shim mailboxId requirement as saveDraft()'s own identical cleanup -
 						// see its docblock
 						destroyed: t.Email.set({
-							accountId: token.accountId,
+							accountId: targetAccountId,
 							destroy: [existingDraftEmailId],
 							...(token.isLocal ? {mailboxId: draftsId} : {}),
 						}),
@@ -8872,7 +8899,7 @@ export class MailJmap
 		smimeType : string, passphrase? : string,
 		passExpMinutes? : number) : Promise<{type : string, blobId : string} | {whole : true, blobId : string}>
 	{
-		const {body, inlineImages} = await this.resolveOutgoingInlineImages(token, client, email.body ?? '', !!email.isHtml);
+		const {body, inlineImages} = await this.resolveOutgoingInlineImages(client, token.accountId, email.body ?? '', !!email.isHtml);
 		const emailProperties = this.draftEmailProperties(identity, {...email, body}, inlineImages);
 		const result : any = await this.egw.request('mail.EGroupware\\Mail\\Ui.ajax_smimeEncryptEmailProperties',
 			[profileID, emailProperties, smimeType, passphrase || '', passExpMinutes ?? null]);
@@ -8965,10 +8992,17 @@ export class MailJmap
 	{
 		try
 		{
-			const {token, client, identity, draftsId} = await this.resolveComposeContext(profileID, false);
+			const {token, client, identity, draftsId, targetAccountId} = await this.resolveComposeContext(profileID, false);
 
+			if (targetAccountId !== token.accountId && email.attachments?.length)
+			{
+				email = {
+					...email,
+					attachments: await this.copyAttachmentsToAccount(client, token.accountId, targetAccountId, email.attachments),
+				};
+			}
 			const bodyOverride = pgpArmored ? await this.pgpEncryptBody(profileID, pgpArmored) : undefined;
-			const emailId = await this.createDraftEmail(token, client, identity, draftsId, email, bodyOverride);
+			const emailId = await this.createDraftEmail(client, targetAccountId, identity, draftsId, email, bodyOverride);
 			if (existingEmailId)
 			{
 				try
@@ -8980,7 +9014,7 @@ export class MailJmap
 						// previous draft copy is always in Drafts, since createDraftEmail() above is
 						// the only thing that ever creates one
 						destroyed: t.Email.set({
-							accountId: token.accountId,
+							accountId: targetAccountId,
 							destroy: [existingEmailId],
 							...(token.isLocal ? {mailboxId: draftsId} : {}),
 						}),
@@ -9042,12 +9076,79 @@ export class MailJmap
 			{
 				throw result;
 			}
-			return result?.list ?? [];
+			// pinned shared mailboxes (doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase
+			// 3) append their own synthetic "From" identities here, never through the shim above -
+			// there's no egw_ea_identities row for a shared mailbox at all (see that method's own
+			// docblock for the admin-default-identity gap this still leaves open)
+			return [...(result?.list ?? []), ...(await this.getPinnedSharedMailboxIdentities(profileID))];
 		}
 		catch (e)
 		{
 			console.error('MailJmap.getIdentities(): failed', e);
 			throw new JmapUserError(describeJmapError(e) ?? this.egw.lang('Unable to connect to the mail server'));
+		}
+	}
+
+	/**
+	 * One synthetic JmapIdentity per native Stalwart identity on each of this profile's currently
+	 * PINNED shared mailboxes (getPinnedSharedAccountMailboxes()'s own pinned subset of
+	 * sharedAccountEntries()) - lets the compose "From" dropdown offer sending AS the pinned
+	 * mailbox itself, doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3. Only ever
+	 * appended by getIdentities() above, never called standalone.
+	 *
+	 * Built directly from Stalwart's own native `Identity/get` for the FOREIGN accountId - never
+	 * from EGroupware's own egw_ea_identities, since there is no `Mail\Account` row for a shared
+	 * mailbox at all (a genuine gap: there's currently no admin-configurable default identity/
+	 * signature for a group mailbox to pull one from instead - textSignature/htmlSignature are
+	 * deliberately left empty here, not an oversight). `id` embeds the foreign accountId the exact
+	 * same way every other shared-mailbox id in this file already does
+	 * (SHARED_ACCOUNTS_ROOT_ID + accountId + SHARED_ACCOUNT_SEP + <Stalwart's own opaque identity
+	 * id>, reusing decodeSharedMailboxId() to parse it back out) - so resolveComposeContext() can
+	 * recover the target accountId purely from the chosen ident_id string, with no extra lookup
+	 * and no loss of its own getIdentities()/mailbox-batch parallelism.
+	 *
+	 * @return [] for a local-shim account (no shared-mailbox concept at all) or once nothing is
+	 *  pinned - never throws, a failure here must not block the account's own real identities from
+	 *  loading (same "degrade gracefully" contract as getPinnedSharedAccountMailboxes()).
+	 */
+	private async getPinnedSharedMailboxIdentities(profileID : string) : Promise<JmapIdentity[]>
+	{
+		try
+		{
+			const token = await this.ensureToken(profileID);
+			if (!token || token.isLocal) return [];
+			const entries = (await this.sharedAccountEntries(profileID))
+				.filter(([, name]) => this.isPinnedSharedAccount(profileID, name));
+			if (!entries.length) return [];
+			const client = this.clients[profileID];
+			const [results] = await client.requestMany((t) => Object.fromEntries(
+				entries.map(([accountId], i) => [`id${i}`, t.Identity.get({accountId})])));
+			const identities : JmapIdentity[] = [];
+			entries.forEach(([accountId, name], i) =>
+			{
+				for (const native of (results as any)[`id${i}`]?.list ?? [])
+				{
+					identities.push({
+						id: MailJmap.SHARED_ACCOUNTS_ROOT_ID + accountId + MailJmap.SHARED_ACCOUNT_SEP + native.id,
+						name: native.name || name,
+						email: native.email,
+						replyTo: null,
+						bcc: null,
+						textSignature: '',
+						htmlSignature: '',
+						mayDelete: false,
+						isStandard: false,
+						isPersonal: false,
+						sharedAccountId: accountId,
+					});
+				}
+			});
+			return identities;
+		}
+		catch (e)
+		{
+			console.error('MailJmap.getPinnedSharedMailboxIdentities(): failed, pinned mailboxes not offered as a From identity this time', e);
+			return [];
 		}
 	}
 
@@ -9338,6 +9439,14 @@ export class MailJmap
 		// once identities came from EGroupware's own synthesis at all (Stalwart's own ids are
 		// opaque and never matched ident_id either).
 		const [accId, identId] = profileID.split(':', 2);
+		// A pinned shared-mailbox identity (getPinnedSharedMailboxIdentities()) embeds its own
+		// foreign accountId right in its ident_id - recovered here, BEFORE even fetching the
+		// identity list, so the mailbox/identity batch below can still run in parallel with
+		// getIdentities() instead of waiting on its result first. Every Drafts/Sent/Identity
+		// lookup below, and sendNewEmail()/saveDraft()'s own Email/set + EmailSubmission.set, then
+		// run against THIS (foreign) accountId instead of the profile's own token.accountId - see
+		// doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3.
+		const targetAccountId = MailJmap.decodeSharedMailboxId(identId ?? '')?.accountId ?? token.accountId;
 		let identities : any[], roleMailboxes : any, nameMailboxes : any, stalwartIdentities : any;
 		[identities, [{roleMailboxes, nameMailboxes, stalwartIdentities}]] = await Promise.all([
 			this.getIdentities(accId),
@@ -9354,7 +9463,7 @@ export class MailJmap
 				// 8621 S2.3's "hasAnyRole" filter condition returns only the handful of special-use
 				// mailboxes (Inbox/Sent/Drafts/Trash/Junk/...) no matter how many plain folders also
 				// exist (confirmed live: only 5 of jenlei01's 553 mailboxes have a role).
-				const roleIds = t.Mailbox.query({accountId: token.accountId, filter: {hasAnyRole: true}});
+				const roleIds = t.Mailbox.query({accountId: targetAccountId, filter: {hasAnyRole: true}});
 				// roleIds (and nameIds below) must stay properties of the returned object -
 				// jmap-jam's requestMany() only sends invocations it finds there, so dropping
 				// one leaves its own Mailbox/get's #ids back-reference dangling and Stalwart
@@ -9364,14 +9473,19 @@ export class MailJmap
 				const queries : any = {
 					roleIds,
 					roleMailboxes: t.Mailbox.get({
-						accountId: token.accountId, ids: roleIds.$ref('/ids'),
+						accountId: targetAccountId, ids: roleIds.$ref('/ids'),
 						properties: ['id', 'name', 'parentId', 'role'],
 					}),
 					// needed only to resolve submissionIdentityId below, but cheap enough to always
 					// fetch alongside mailboxes in the same round-trip rather than branching on needSent
-					stalwartIdentities: t.Identity.get({accountId: token.accountId}),
+					stalwartIdentities: t.Identity.get({accountId: targetAccountId}),
 				};
-				if (token.sentFolder)
+				// token.sentFolder (acc_folder_sent) is the VIEWER's own primary-account config -
+				// it only applies when sending as the viewer's own identity, never for a pinned
+				// shared mailbox's foreign account (this phase's own "open items" flagged this as
+				// unresolved; now settled: a foreign target just uses its plain role='sent'
+				// mailbox below, same as any account with no override configured)
+				if (token.sentFolder && targetAccountId === token.accountId)
 				{
 					// token.sentFolder is a plain folder NAME (acc_folder_sent override), which
 					// "hasAnyRole" can't find - same bounded candidate-net + exact-match pattern
@@ -9379,11 +9493,11 @@ export class MailJmap
 					// for why a name match still needs disambiguating against every candidate, not
 					// just the first one found)
 					const nameIds = t.Mailbox.query({
-						accountId: token.accountId, filter: {name: token.sentFolder}, limit: 50,
+						accountId: targetAccountId, filter: {name: token.sentFolder}, limit: 50,
 					});
 					queries.nameIds = nameIds;
 					queries.nameMailboxes = t.Mailbox.get({
-						accountId: token.accountId, ids: nameIds.$ref('/ids'),
+						accountId: targetAccountId, ids: nameIds.$ref('/ids'),
 						properties: ['id', 'name', 'parentId', 'role'],
 					});
 				}
@@ -9403,7 +9517,10 @@ export class MailJmap
 		// the defined folder"): this always used role='sent' unconditionally before, silently
 		// ignoring it. Falls back to role='sent' if not configured, or if the configured mailbox
 		// no longer exists (renamed/deleted) - never hard-fails the send over a stale override.
-		const sentId = needSent ? this.resolveSentFolderId(mailboxList, token.sentFolder) : undefined;
+		// Never applies to a foreign (pinned-mailbox) target - see the query-building comment above.
+		const sentId = needSent ?
+			this.resolveSentFolderId(mailboxList, targetAccountId === token.accountId ? token.sentFolder : undefined) :
+			undefined;
 		if (!draftsId || (needSent && !sentId))
 		{
 			throw new JmapUserError(this.egw.lang('Could not find Drafts/Sent folder'));
@@ -9426,7 +9543,7 @@ export class MailJmap
 			}
 			submissionIdentityId = submissionIdentity.id;
 		}
-		return {token, client, identity, submissionIdentityId, draftsId, sentId};
+		return {token, client, identity, submissionIdentityId, draftsId, sentId, targetAccountId};
 	}
 
 	/**
@@ -9859,12 +9976,18 @@ export class MailJmap
 	 * session (the live body keeps referencing the same original src unchanged; only a COPY built
 	 * for the outgoing payload gets rewritten to cid: here).
 	 *
+	 * @param accountId the account to upload each resolved image's blob INTO - always
+	 *  token.accountId for a normal (own-identity) compose, but the pinned mailbox's own foreign
+	 *  accountId when sending/saving as that identity instead (resolveComposeContext()'s own
+	 *  targetAccountId - see doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3), since
+	 *  the resulting Email/set create targets that same foreign account and a blobId uploaded
+	 *  under the wrong one would be rejected
 	 * @param forceReupload bypass the inlineImageUploads cache and upload fresh blobs instead -
 	 *  createDraftEmail()'s self-heal retry for isBlobNotFoundProblem() (see its own docblock):
 	 *  the cache can otherwise hand back a blobId Stalwart has already garbage-collected
 	 */
-	private async resolveOutgoingInlineImages(token : JmapToken, client : JamClient, html : string, isHtml : boolean,
-		forceReupload = false) : Promise<{body : string, inlineImages : JmapInlineImage[]}>
+	private async resolveOutgoingInlineImages(client : JamClient, accountId : string, html : string,
+		isHtml : boolean, forceReupload = false) : Promise<{body : string, inlineImages : JmapInlineImage[]}>
 	{
 		// a plain-text body is never HTML, however much a `src="...data:image..."`-shaped
 		// substring it happens to literally contain looks like one (eg. copy-pasted HTML source,
@@ -9919,7 +10042,7 @@ export class MailJmap
 				}
 				const type = blob.type || 'application/octet-stream';
 				const name = `inline-image-${++index}${extensionByType[type] ?? ''}`;
-				const response = await client.uploadBlob(token.accountId, blob);
+				const response = await client.uploadBlob(accountId, blob);
 				const cid = `${crypto.randomUUID()}@${window.location.hostname}`;
 				const inlineImage : JmapInlineImage = {blobId: response.blobId, type, name, size: response.size ?? blob.size, cid};
 				this.inlineImageUploads.set(url, inlineImage);
@@ -10036,6 +10159,39 @@ export class MailJmap
 	}
 
 	/**
+	 * Copy every blobId-based attachment (JmapAttachment.blobId - never .vfsPath, which EGroupware's
+	 * own server-side shim resolves independently of accountId) into the foreign accountId a
+	 * pinned shared-mailbox identity targets (RFC 8620 §5.6 Blob/copy), doc/ai/projects/
+	 * mail-pin-shared-mailbox-toplevel.md's Phase 3. A blob uploaded during compose
+	 * (uploadAttachment()) always belongs to the profile's own PRIMARY account - but a pinned
+	 * identity's send/save now creates the Email under its own FOREIGN account instead
+	 * (resolveComposeContext()'s targetAccountId), and Stalwart rejects a create referencing a
+	 * blobId that doesn't belong to that account. Inline images sidestep this already
+	 * (resolveOutgoingInlineImages() uploads directly under the target account, see its own
+	 * @param accountId) - only already-uploaded, real attachments need remapping here.
+	 *
+	 * No-op (returns `attachments` unchanged) when there's nothing with a blobId to copy - the
+	 * common case, and every ordinary (non-pinned-identity) send/save.
+	 *
+	 * @throws JmapUserError if Stalwart couldn't copy one or more of them - never silently sends
+	 *  with a dangling/wrong blobId reference instead
+	 */
+	private async copyAttachmentsToAccount(client : JamClient, fromAccountId : string, accountId : string,
+		attachments : JmapAttachment[]) : Promise<JmapAttachment[]>
+	{
+		const blobIds = [...new Set(attachments.map((a) => a.blobId).filter((id) : id is string => !!id))];
+		if (!blobIds.length) return attachments;
+		const [{copy}] = await client.requestMany((t) => ({
+			copy: t.Blob.copy({fromAccountId, accountId, blobIds}),
+		}));
+		if (copy.notCopied && Object.keys(copy.notCopied).length)
+		{
+			throw new JmapUserError(this.egw.lang('Could not attach one or more files when sending from this account'));
+		}
+		return attachments.map((a) => a.blobId ? {...a, blobId: copy.copied?.[a.blobId] ?? a.blobId} : a);
+	}
+
+	/**
 	 * Create a new $draft-keyword Email in the Drafts mailbox - shared by sendNewEmail() and
 	 * saveDraft()'s first-save case.
 	 *
@@ -10046,8 +10202,15 @@ export class MailJmap
 	 *  would otherwise build them, only the body's own MIME shape changes.
 	 * @param autocryptHeader buildAutocryptHeader()'s own result - sendNewEmail() only, see that
 	 *  method's own docblock for why saveDraft()'s autosave path never passes one
+	 * @param accountId the account to create the Email under, AND to upload any inline image into
+	 *  (resolveOutgoingInlineImages()) - always the caller's own token.accountId for a normal
+	 *  (own-identity) compose, but the pinned mailbox's own foreign accountId when sending/saving
+	 *  as that identity instead (resolveComposeContext()'s own targetAccountId - see
+	 *  doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3). `email.attachments` must
+	 *  already be remapped to blobIds valid under THIS account by the caller (copyAttachmentsToAccount())
+	 *  before this is called - a blobId uploaded under a different account would be rejected outright.
 	 */
-	private async createDraftEmail(token : JmapToken, client : JamClient, identity : any, draftsId : string, email : JmapNewEmail,
+	private async createDraftEmail(client : JamClient, accountId : string, identity : any, draftsId : string, email : JmapNewEmail,
 		bodyOverride? : {type : string, blobId : string} | {type : string, subParts : {type : string, blobId : string}[]},
 		autocryptHeader? : string | null) :
 		Promise<string>
@@ -10056,7 +10219,7 @@ export class MailJmap
 		{
 			const {body, inlineImages} = bodyOverride ?
 				{body: email.body ?? '', inlineImages: [] as JmapInlineImage[]} :
-				await this.resolveOutgoingInlineImages(token, client, email.body ?? '', !!email.isHtml, forceReupload);
+				await this.resolveOutgoingInlineImages(client, accountId, email.body ?? '', !!email.isHtml, forceReupload);
 			const properties : any = this.draftEmailProperties(identity, {...email, body}, inlineImages, autocryptHeader);
 			if (bodyOverride)
 			{
@@ -10070,7 +10233,7 @@ export class MailJmap
 			}
 			return client.requestMany((t) => ({
 				emailSet: t.Email.set({
-					accountId: token.accountId,
+					accountId,
 					create: {
 						s1: {
 							mailboxIds: {[draftsId]: true},
@@ -10112,11 +10275,11 @@ export class MailJmap
 	 * properties have no way to reproduce faithfully - Email/import stores the given raw bytes
 	 * verbatim instead of reconstructing anything from properties).
 	 */
-	private async importWholeMessageDraft(token : JmapToken, client : JamClient, draftsId : string, blobId : string) : Promise<string>
+	private async importWholeMessageDraft(client : JamClient, accountId : string, draftsId : string, blobId : string) : Promise<string>
 	{
 		const [{emailImport}] = await client.requestMany((t) => ({
 			emailImport: t.Email.import({
-				accountId: token.accountId,
+				accountId,
 				emails: {
 					s1: {
 						blobId,

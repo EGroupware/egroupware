@@ -2070,6 +2070,23 @@ class admin_mail
 		$sel_options['acc_id'] = $content['accounts'];
 		$sel_options['acc_further_identities'] = self::$further_identities;
 
+		// arbitrary "further identities" are pointless for a real-JMAP/Stalwart-backed account:
+		// Stalwart rejects EmailSubmission/set for anything that isn't one of the account's own
+		// native identities (its primary address, an alias, or a group-mailbox the user is a
+		// member of) - offering "allow arbitrary" here just lets a user configure an identity
+		// that can only ever end in a user-visible "Identity not found" send failure later, see
+		// doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3 section
+		if (is_a($content['acc_imap_type'] ?? '', Mail\Imap\Jmap::class, true))
+		{
+			unset($sel_options['acc_further_identities'][1]);
+			// downgrade a stale "arbitrary" setting (saved before this restriction existed) to
+			// "forbid", so the select never renders/submits a value that's no longer an option
+			if ((int)($content['acc_further_identities'] ?? 0) === 1)
+			{
+				$content['acc_further_identities'] = 0;
+			}
+		}
+
 		// user is allowed to create or edit further identities
 		if ($edit_access || $content['acc_further_identities'])
 		{

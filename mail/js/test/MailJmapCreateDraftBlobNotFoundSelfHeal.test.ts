@@ -99,7 +99,7 @@ describe("MailJmap.createDraftEmail()'s blobId-not-found self-heal", () =>
 		};
 
 		const token = {accountId : 'acc1'};
-		const result = await (jmap as any).createDraftEmail(token, client, IDENTITY, 'drafts-id', emailWithInlineImage());
+		const result = await (jmap as any).createDraftEmail(client, token.accountId, IDENTITY, 'drafts-id', emailWithInlineImage());
 
 		assert.strictEqual(result, 'draft-id', "must succeed after the self-heal retry");
 		assert.strictEqual(setCall, 2, "exactly one retry - not an unbounded loop");
@@ -147,7 +147,7 @@ describe("MailJmap.createDraftEmail()'s blobId-not-found self-heal", () =>
 		};
 
 		const token = {accountId : 'acc1'};
-		const result = await (jmap as any).createDraftEmail(token, client, IDENTITY, 'drafts-id', emailWithInlineImage());
+		const result = await (jmap as any).createDraftEmail(client, token.accountId, IDENTITY, 'drafts-id', emailWithInlineImage());
 
 		assert.strictEqual(result, 'draft-id', "must self-heal and succeed even when the type is `blobNotFound`, not `invalidProperties`");
 		assert.strictEqual(setCall, 2, "the retry must have fired");
@@ -175,7 +175,7 @@ describe("MailJmap.createDraftEmail()'s blobId-not-found self-heal", () =>
 		let threw = false;
 		try
 		{
-			await (jmap as any).createDraftEmail({accountId : 'acc1'}, client, IDENTITY, 'drafts-id', emailWithInlineImage());
+			await (jmap as any).createDraftEmail(client, 'acc1', IDENTITY, 'drafts-id', emailWithInlineImage());
 		}
 		catch (e)
 		{
@@ -204,7 +204,7 @@ describe("MailJmap.createDraftEmail()'s blobId-not-found self-heal", () =>
 		let threw = false;
 		try
 		{
-			await (jmap as any).createDraftEmail({accountId : 'acc1'}, client, IDENTITY, 'drafts-id',
+			await (jmap as any).createDraftEmail(client, 'acc1', IDENTITY, 'drafts-id',
 				{to : ["recipient@example.org"], subject : "", isHtml : false, body : "Hi"});
 		}
 		catch (e)

@@ -1,6 +1,6 @@
 # Mail: pin a JMAP shared mailbox / Stalwart group-mailbox as its own top-level account
 
-## Status: Phase 1+2 implemented (2026-12-29); Phase 3 awaiting Birgit's review
+## Status: Phase 1+2+3 implemented (2026-12-29); pending live verification
 
 Ralf's feature request (2026-12-29): let a user optionally **pin** a specific JMAP shared mailbox -
 or all of them at once - so it displays as its own top-level account section in the folder tree,
@@ -112,48 +112,69 @@ part after the last `/`), no JMAP round-trip needed server-side either. `type: '
 `allowFreeEntries: false` (same as those two precedents) enforces "remove or pick 'all', never add
 an arbitrary one" at the widget level, not just as a convention.
 
-## Phase 3 - sending as the pinned mailbox's own identity (larger, separate increment)
+## Phase 3 - sending as the pinned mailbox's own identity - DONE, code-complete (not yet live-verified)
 
-This is explicitly the bigger, higher-risk half of the ask (requirement 2) - its own phase rather
-than folded into Phase 1, since it touches real send/submission semantics, not just tree display.
-**Asking Birgit to look this phase (and the "hide empty 'user' node" behaviour in Phase 1 above)
-over before implementation starts**, per Ralf.
+The bigger, higher-risk half of the ask (requirement 2) - its own phase rather than folded into
+Phase 1, since it touches real send/submission semantics, not just tree display. Implemented
+2026-12-29 per Ralf's explicit go-ahead ("after that you can start implementing it"), following a
+deep-dive into how mail identities/signatures are administered today (see "Identity/signature
+architecture findings" below) - unit-tested end to end (1463/1463 `mail` jstest group, zero
+regressions), but **not yet live-verified** against a real Stalwart account - see "Open items" below,
+unchanged in substance from the original plan.
 
 **No new ACL mechanism needed**: `maySubmit` already maps to the classic IMAP `'p'` (post) right
 (`api/src/Mail/Imap/Jmap.php:688`, `JMAP_RIGHT_TO_IMAP`), already bundled into the existing ACL
 dialog's "post"/"write"/"write & delete"/"all" presets (`mail/inc/class.mail_acl.inc.php:91-95`) -
 a mailbox owner can already grant it via the existing, unmodified ACL UI; `GROUP_SYNC_MAILBOX` group
 mailboxes already grant it unconditionally to every member (`MAILBOX_RIGHTS_FULL_MEMBER`,
-`Stalwart.php`). This phase only needs to *use* that right, not create a way to grant it.
+`Stalwart.php`). This phase only needed to *use* that right, not create a way to grant it.
 
 **Synthetic "From" identity, client-side only, no new `egw_ea_identities` row** (per requirement 5 -
-no real `Mail\Account`/identity DB row for a pinned mailbox): `MailJmap.getIdentities(profileID)`
-gains one extra synthetic entry per currently-pinned shared mailbox (built from
-`sharedAccountEntries()` + the pin preference, tagged e.g. `{sharedAccountId: '<real foreign
-accountId>'}` so the send path can recognize it), appended the same way
-`getSharedAccountPlaceholders()` is already a purely-synthetic, never-persisted construct.
+no real `Mail\Account`/identity DB row for a pinned mailbox): `MailJmap.getPinnedSharedMailboxIdentities
+(profileID)` (`jmap.ts`) builds one entry per **Stalwart's own native `Identity/get`** result for
+each currently-pinned shared account (never from EGroupware's own `egw_ea_identities` - there is no
+`Mail\Account` row for a shared mailbox to synthesize one from at all, see the admin-identity-gap
+finding below), appended by `getIdentities()` to the account's own shim-sourced list. Each synthetic
+identity's `id` embeds the foreign accountId the exact same way every other shared-mailbox id in
+`jmap.ts` already does (`SHARED_ACCOUNTS_ROOT_ID + accountId + SHARED_ACCOUNT_SEP + <Stalwart's own
+opaque identity id>`, decoded back out via the existing `decodeSharedMailboxId()`) - this was the key
+simplification over the original sketch below: it means `resolveComposeContext()` recovers the
+target accountId purely from the chosen `ident_id` string, with **no extra lookup and no loss of its
+own `getIdentities()`/mailbox-batch parallelism** (the two still run in `Promise.all`, unchanged).
+No signature/organisation of its own yet (`textSignature`/`htmlSignature` left empty) - see the
+admin-identity-gap finding, a deliberately separate, not-yet-built follow-up.
 
-**Submission must target the foreign account's own Drafts/Sent/Identity, not the primary account's**:
-confirmed by reading `resolveComposeContext()` (`jmap.ts:9258`) in full - today it unconditionally
-resolves `draftsId`/`sentId` via `Mailbox.get({accountId: token.accountId, ...})` and
-`submissionIdentityId` by matching the chosen EGroupware identity's email against
-`Identity.get({accountId: token.accountId})` (Stalwart validates `EmailSubmission.set`'s `identityId`
-against **its own native Identity objects for the submitting account** - a comment at `jmap.ts:9343`
-already documents this exact gotcha for the primary-account case). For a pinned-mailbox identity,
-every one of these needs the **foreign** accountId instead:
-- `resolveComposeContext()` gains an optional target-accountId override (derived from the selected
-  identity's `sharedAccountId` tag), falling back to `token.accountId` when absent - unchanged
-  behavior for every existing caller.
-- `draftsId`/`sentId` resolved via the same `Mailbox.get({accountId: <foreign>, ...})` shape already
-  used (today, for a *different* purpose) by `sendNewEmail()`'s own `foreignExtraFolders` handling
-  (`jmap.ts:~8560-8580`, via `resolveMailboxOwner()`/`mailboxId()`), which already proves fetching
-  mailbox metadata for a foreign accountId over the same session works safely with no new credential
-  exposure (RFC 8620 multi-account - same point [[mail-jmap-shared-mailboxes]] already makes).
-- `submissionIdentityId` resolved via `Identity.get({accountId: <foreign>})` instead of the primary
-  account's, matched by email the same way.
-- `EmailSubmission.set`'s own `accountId` argument (`jmap.ts:8591`) becomes the foreign accountId;
-  the draft `Email/set create` similarly needs to create the message under the foreign account's own
-  Drafts mailbox, not the primary account's.
+**Submission targets the foreign account's own Drafts/Sent/Identity, not the primary account's**:
+`resolveComposeContext()` computes `targetAccountId = decodeSharedMailboxId(identId)?.accountId ??
+token.accountId` up front, then uses it (instead of `token.accountId`) for the `Mailbox.query`/`get`
+batch, `Identity.get` (`submissionIdentityId` matching, unchanged logic - Stalwart validates
+`EmailSubmission.set`'s `identityId` against **its own native Identity objects for the submitting
+account**, `jmap.ts:9411+`), and the returned `sentId`/`draftsId`. `token.sentFolder` (the viewer's
+own `acc_folder_sent` override) is now only applied when `targetAccountId === token.accountId` - it's
+a config field of the viewer's own primary account, never the foreign one (this was an open item
+below, now settled: a foreign target just uses its plain `role === 'sent'` mailbox).
+`sendNewEmail()`/`saveDraft()` thread this same `targetAccountId` through every one of their own
+`Email.set`/`EmailSubmission.set`/`purgeStaleEmailSubmissions()`/`fetchEmailKeywords()`/
+`copyEmailCrossAccount()` calls, and the existing `foreignExtraFolders` "which account does this
+extra filing folder belong to" check (`owner.accountId === targetAccountId`) now compares against
+the actual target instead of always the primary account.
+
+**Attachments/inline images, uploaded under the wrong account, are copied across (RFC 8620 §5.6
+`Blob/copy`)**: a file attached during compose is always uploaded under the profile's own PRIMARY
+account (`uploadAttachment()`), independent of which identity gets chosen later - `sendNewEmail()`/
+`saveDraft()` now call a new `copyAttachmentsToAccount()` (one `Blob/copy` round trip, remapping
+every attachment's `blobId`) whenever `targetAccountId !== token.accountId`, throwing a clear error
+if Stalwart couldn't copy one. Inline images sidestep this entirely instead -
+`resolveOutgoingInlineImages()` now takes an explicit `accountId` and uploads directly under the
+target account, since those blobs are freshly created at send time anyway.
+
+**S/MIME is explicitly blocked when sending as a pinned identity** (new restriction, not in the
+original sketch): S/MIME signing is tied to the EGroupware account's own stored certificate
+(`smimeEncryptBody()`'s own `@param profileID` docblock - the credential lookup is keyed by acc_id,
+not accountId), and there is no certificate - or any other admin-configurable identity data at all -
+for a pinned shared mailbox. Silently signing with the *viewer's own* certificate while the message
+claims a different From address would be a genuine spoofing-flavoured bug, not a missing feature, so
+`sendNewEmail()` now throws a clear `JmapUserError` up front instead.
 
 **Open items to verify live before considering this phase done** (per this project's own
 established verification discipline - do not assume, confirm against a real Stalwart
@@ -166,10 +187,41 @@ account/ACL-shared mailbox with `maySubmit` granted):
   only `maySubmit` (not `mayShare`/owner) rights - not yet confirmed for this specific rights
   combination.
 - Whether the created draft/sent copy under the foreign account is visible to the *other* mailbox
-  members too (expected, since it's just an ordinary message in a shared mailbox), and whether the
-  Sent folder resolution (`resolveSentFolderId()`) needs the foreign account's own `token.sentFolder`
-  override concept, or just its plain `role === 'sent'` mailbox (likely the latter, since
-  `token.sentFolder` is a config field of the viewer's OWN account, not the foreign one).
+  members too (expected, since it's just an ordinary message in a shared mailbox).
+- The `Blob/copy` attachment-remapping step above, end to end, against real Stalwart - unit-tested
+  with a fake client only so far.
+
+## Identity/signature architecture findings (2026-12-29, Ralf's own follow-up question)
+
+Researched while designing Phase 3's synthetic identity, and directly motivated a separate, already
+-applied fix (see below) - not itself part of the pinned-mailbox feature, but the same investigation:
+
+- Mail identities (`egw_ea_identities`, `Mail\Account::identities()`/`save_identity()`) are scoped
+  to a real `Mail\Account` row (`acc_id`) - **a Stalwart group-mailbox has no such row today**, so
+  there is currently no EGroupware-native place for an admin to configure a default "From name /
+  signature" for one at all. Phase 3's synthetic identity above deliberately works around this (no
+  signature of its own) rather than solving it - a real fix (e.g. reusing `egw_ea_identities.acc_id`
+  against the group's own negative account id, the same id-space EGroupware groups already share
+  with accounts) is a separate, not-yet-designed follow-up.
+- Placeholder resolution (`Account::replace_placeholders()`) already merges against the
+  **currently logged-in user's own contact**, not the mail account's owner - so a shared mailbox
+  having no addressbook entry of its own was never actually a problem for its signature placeholders.
+- The real spoofing risk flagged by Ralf wasn't a pinned-mailbox concern at all, but the inverse:
+  **`Mail\Account::save_identity()` (`api/src/Mail/Account.php:1280-1311`) does zero validation of
+  `ident_email`** - a user can type any address into their own personal account's identity. For a
+  genuine Stalwart/real-JMAP account this is *mostly* harmless in practice: the interactive compose
+  path (`resolveComposeContext()`) always re-resolves against Stalwart's own native `Identity/get`
+  and hard-fails with "No matching mail server identity found" if there's no match - but the admin's
+  **`acc_further_identities` setting** (`admin/inc/class.admin_mail.inc.php`) still let an admin pick
+  "1 = allow users to create further identities" (arbitrary free text) for a Stalwart-backed account,
+  which can only ever end in that same user-visible send-time error, never a working identity. Fixed
+  (`admin/inc/class.admin_mail.inc.php`, right after the `acc_further_identities` select's own
+  `sel_options` assignment): option `1` is now removed from the select whenever
+  `acc_imap_type` is a `Mail\Imap\Jmap` (or `Stalwart`) account, downgrading a stale already-saved
+  `1` to `0` ("forbid") so the select never renders/submits a now-invalid value - leaving only
+  `0` (forbid) and `2` (aliases only, which Stalwart *does* already recognize) selectable. Classic
+  IMAP-shim accounts are untouched - they have no native-identity validation at all, so "arbitrary"
+  remains a meaningful (if still unvalidated) admin choice there.
 
 ## Verification plan (end to end, once implemented)
 
