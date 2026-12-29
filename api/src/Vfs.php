@@ -2335,6 +2335,16 @@ class Vfs extends Vfs\Base
 		if (($ret = self::_call_on_backend('symlink', [$target, $link],false,1, true)))	// 1=path is in $link!
 		{
 			Vfs\StreamWrapper::symlinkCache_remove($link);
+
+			// call "vfs_added" hook, to eg. push the new symlink to the clients, they do NOT refresh if push is available
+			if (!class_exists('setup_process', false))
+			{
+				Hooks::process(array(
+					'location' => 'vfs_added',
+					'path' => $link,
+					'url'  => self::resolve_url_symlinks($link, false, false),
+				), '', true);
+			}
 		}
 		return $ret;
 	}
