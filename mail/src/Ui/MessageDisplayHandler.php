@@ -110,6 +110,13 @@ class MessageDisplayHandler
 		// line of defense, whatever the attachment's own declared type is
 		if ($attachment && stripos($attachment->getType(), 'image/') === 0)
 		{
+			// an image/* subtype ending in "+xml" (eg. svg+xml) can itself carry a <script> and is
+			// just as able to run as active content when opened directly - sandbox it, the same as
+			// any other XML family type (see Api\Header\Content::safe())
+			if (str_ends_with(strtolower($attachment->getType()), '+xml'))
+			{
+				Api\Header\ContentSecurityPolicy::header("sandbox; default-src 'none'; style-src 'unsafe-inline'");
+			}
 			header("Content-Type: ". $attachment->getType());
 			header('X-Content-Type-Options: nosniff');
 			header('Content-Disposition: inline; filename="'. $attachment->getDispositionParameter('filename') .'"');

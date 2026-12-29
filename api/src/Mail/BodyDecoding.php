@@ -98,14 +98,16 @@ class BodyDecoding
 		{
 			Html::replaceTagsCompletley($_html, '!CURSOR');
 		}
-		// htmLawed filters only the 'body'
-		$_html = HtmLawed::purify($_html, Mail::$htmLawed_config, [], true);
-		// clean out comments, should not be needed as purify should do the job
+		// clean out comments and url() calls (eg. in style definitions) BEFORE purify runs, never
+		// after: deleting text is itself able to form a new tag/attribute out of what used to be
+		// two safe, separated fragments, and purify must always get the last, trusted pass
 		$search = [
 			'@url\(http:\/\/[^\)].*?\)@si', // url calls e.g. in style definitions
 			'@<!--[\s\S]*?[ \t\n\r]*-->@',  // strip multi-line comments including CDATA
 		];
 		$_html = preg_replace($search, '', $_html);
+		// htmLawed filters only the 'body'
+		$_html = HtmLawed::purify($_html, Mail::$htmLawed_config, [], true);
 		// remove non-printable chars
 		$_html = preg_replace('/([\000-\011])/', '', $_html);
 	}
