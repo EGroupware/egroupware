@@ -265,9 +265,13 @@ class Sharing extends \EGroupware\Api\Sharing
 			// re-sharing a file/directory within the share - Sharing::ajax_create() re-checks
 			// the path against this very session's own (already share-confined) VFS access
 			'EGroupware\\Api\\Sharing::ajax_create',
-			// uploading into a writable share
+			// uploading into a writable share, and the two calls its own upload widget makes
+			// around that: checking for a same-name conflict first, and removing an upload again
+			// - both re-check the path against this same session's own confined VFS access
 			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_upload',
 			'EGroupware\\Api\\Etemplate\\Widget\\File::ajax_upload',
+			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_conflict_check',
+			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_remove',
 		]);
 	}
 
