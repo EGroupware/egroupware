@@ -1,6 +1,6 @@
 # Mail: pin a JMAP shared mailbox / Stalwart group-mailbox as its own top-level account
 
-## Status: planned, not started (2026-12-29)
+## Status: Phase 1+2 implemented (2026-12-29); Phase 3 awaiting Birgit's review
 
 Ralf's feature request (2026-12-29): let a user optionally **pin** a specific JMAP shared mailbox -
 or all of them at once - so it displays as its own top-level account section in the folder tree,
@@ -49,7 +49,7 @@ person-to-person share (confirmed live, [[project_stalwart_group_sync_modes]]). 
 accounts have no `session.accounts`/shared-mailbox concept at all, so this whole feature is
 naturally real-JMAP(Stalwart)-only, matching Ralf's own framing of the request.
 
-## Phase 1 - pin preference + top-level display (the core ask, client-side only)
+## Phase 1 - pin preference + top-level display (the core ask, client-side only) - DONE (21dcb9c4e2)
 
 **New preference**: `mail.pinnedSharedMailboxes`, a plain JSON array of strings, each either the
 literal `"all"` or a tuple string `"<profileID>::user/<ownerName>"` - **deliberately the exact same
@@ -87,17 +87,30 @@ revoked share's pinned tuple producing no top-level root (same "must still resol
 `resolveSharedAccountId()`" safety `injectSharedAccountsRoot()` already relies on). Add a
 `BuildFolderLevel.test.ts`-style unit test for the new root-node builder itself.
 
-## Phase 2 - preference UI
+## Phase 2 - "Show as own account" tree action + minimal pin/unpin preference - DONE (d4f293bfce)
 
-`sharedAccountEntries()` is JS/session-only (no server-side enumeration independent of an active JMAP
-session), so the preference editor can't be a static admin-defined `select`/`taglist` in
-`mail_hooks::settings()` the usual way. Build a small client-populated multi-select (reusing the
-established `searchUrl="app.mail.xxx"` convention already used for `FOLDER` fields, see
-[[mail-folder-tree-jmap]]'s "Client-side JMAP folder search" section) listing the user's own current
-`sharedAccountEntries()` as checkable options, plus a fixed `"all"` entry at the top - same
-one-checkbox-list-plus-sentinel UX `importexport`'s `allowed_users` dialog already establishes
-(`importexport_definitions_ui.inc.php:183`), adapted to a plain JS-populated list instead of a
-server-rendered one.
+Revised, simpler design (ralf, 2026-12-29), replacing the original sketch above: **adding** a pin
+is the tree's own job, not the preference page's - a new context-menu action, "Show as own
+account", shown only on a shared mailbox's own bare `"<profileID>::user/<name>"` node
+(`MailApp.isBareSharedOwnerNode()`, gated via the already-exported `isBareOwnerPath()`). Its handler
+(`MailApp.showSharedMailboxAsOwnAccount()`) adds that node's own `value` - already the exact tuple
+string the preference stores - to `pinnedSharedMailboxes`, then patches the already-rendered tree
+directly (removes the nested copy from "user"'s own children, dropping "user" entirely if that was
+its last non-pinned entry; appends a plain clone of the clicked node as a new top-level root) - no
+new JMAP fetch needed at all, since the clicked node already carries everything (value/jmapId) its
+top-level copy needs.
+
+This sidesteps the original Phase 2 sketch's own problem entirely: the preference page never needs
+to enumerate "everything currently shared" (no live JMAP session dependency at preference-render
+time) because it only ever needs to show what's **already** pinned, to allow removing it, plus the
+fixed `"all"` sentinel - adding an arbitrary new one is deliberately not offered there, that's the
+tree action's job. `mail_hooks::settings()` (PHP) builds `select_options` fresh on each render
+straight from the user's own already-stored `pinnedSharedMailboxes` array (mirroring the existing
+`toggledOnActions`/`contactLabel` taglist prefs' own "`select_options` built dynamically before the
+array literal" pattern) - each tuple's display label is derived from the tuple string itself (the
+part after the last `/`), no JMAP round-trip needed server-side either. `type: 'taglist'` with
+`allowFreeEntries: false` (same as those two precedents) enforces "remove or pick 'all', never add
+an arbitrary one" at the widget level, not just as a convention.
 
 ## Phase 3 - sending as the pinned mailbox's own identity (larger, separate increment)
 
