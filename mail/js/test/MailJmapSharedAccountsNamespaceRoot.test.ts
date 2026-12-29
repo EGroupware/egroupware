@@ -20,6 +20,7 @@ const egw = {
 	user : (_key : string) => 1,
 	lang : (label : string) => String(label),
 	preference : (_key : string, _app? : string) => null,
+	request : async() => ({}),
 };
 
 function createFakeApp() : MailApp
@@ -27,9 +28,13 @@ function createFakeApp() : MailApp
 	return {egw} as unknown as MailApp;
 }
 
-function jmapWithSession(session : any) : MailJmap
+function jmapWithSession(session : any, pinned? : string[]) : MailJmap
 {
-	const jmap = new MailJmap(createFakeApp());
+	const pinnedEgw = pinned ? {
+		...egw,
+		preference : (key : string, app? : string) => key === 'pinnedSharedMailboxes' && app === 'mail' ? pinned : null,
+	} : egw;
+	const jmap = new MailJmap({egw : pinnedEgw} as unknown as MailApp);
 	(jmap as any).clients["89"] = {session};
 	return jmap;
 }
@@ -152,6 +157,57 @@ describe("MailJmap.injectSharedAccountsRoot()", () =>
 
 		assert.lengthOf(top, 1);
 	});
+
+	// doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 1: a shared account pinned as its
+	// own top-level root must disappear from the nested "user" branch - including the "user" root
+	// itself, once nothing non-pinned is left under it (same "no empty/dead root" rule as having
+	// nothing shared at all).
+	it("still shows 'user' with only the non-pinned entries, when some but not all shares are pinned", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+				l : {name : "birgit@example.invalid", isPersonal : false},
+			},
+		}, ["89::user/info"]);
+		const top : any[] = [{id : "inbox-id", name : "Inbox", role : "inbox", parentId : null}];
+
+		await (jmap as any).injectSharedAccountsRoot("89", {isLocal : false}, top);
+
+		assert.lengthOf(top, 2, "birgit is still shared and not pinned, so 'user' must still appear");
+	});
+
+	it("hides 'user' entirely once every current share is pinned", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		}, ["89::user/info"]);
+		const top : any[] = [{id : "inbox-id", name : "Inbox", role : "inbox", parentId : null}];
+
+		await (jmap as any).injectSharedAccountsRoot("89", {isLocal : false}, top);
+
+		assert.lengthOf(top, 1, "info is the only share and it's pinned - no empty/dead 'user' node");
+	});
+
+	it("hides 'user' entirely when the preference is 'all', without needing each share listed", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+				l : {name : "birgit@example.invalid", isPersonal : false},
+			},
+		}, ["all"]);
+		const top : any[] = [{id : "inbox-id", name : "Inbox", role : "inbox", parentId : null}];
+
+		await (jmap as any).injectSharedAccountsRoot("89", {isLocal : false}, top);
+
+		assert.lengthOf(top, 1, "'all' pins every current share, regardless of its own name");
+	});
 });
 
 describe("MailJmap.getSharedAccountPlaceholders()", () =>
@@ -214,6 +270,105 @@ describe("MailJmap.getSharedAccountPlaceholders()", () =>
 		const names = placeholders.map((p : any) => p.name).sort();
 		assert.deepEqual(names, ["info@example.invalid", "info@other.invalid"],
 			"stripping both to 'info' would collide and make the reverse lookup ambiguous");
+	});
+
+	it("excludes a pinned entry - it's promoted to its own top-level root instead (see getPinnedSharedAccountMailboxes())", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+				l : {name : "birgit@example.invalid", isPersonal : false},
+			},
+		}, ["89::user/info"]);
+
+		const placeholders = await (jmap as any).getSharedAccountPlaceholders("89");
+
+		assert.deepEqual(placeholders.map((p : any) => p.name), ["birgit"]);
+	});
+});
+
+describe("MailJmap.getPinnedSharedAccountMailboxes()", () =>
+{
+	it("returns [] when nothing is pinned (the common case)", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+			},
+		});
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+
+		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
+
+		assert.deepEqual(pinned, []);
+	});
+
+	it("returns only the pinned subset - the exact complement of getSharedAccountPlaceholders()", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+				l : {name : "birgit@example.invalid", isPersonal : false},
+			},
+		}, ["89::user/info"]);
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+
+		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
+
+		assert.deepEqual(pinned.map((p : any) => p.name), ["info"]);
+		assert.isTrue(pinned[0].id.startsWith((MailJmap as any).SHARED_ACCOUNTS_ROOT_ID + "u"),
+			"same id-encoding scheme as getSharedAccountPlaceholders(), so the lazy expand/row-reading machinery needs no changes");
+	});
+
+	it("'all' pins every current share, without needing each one listed", async() =>
+	{
+		const jmap = jmapWithSession({
+			accounts : {
+				ca : {name : "ralf@example.invalid", isPersonal : true},
+				u : {name : "info@example.invalid", isPersonal : false},
+				l : {name : "birgit@example.invalid", isPersonal : false},
+			},
+		}, ["all"]);
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
+		};
+
+		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
+
+		assert.deepEqual(pinned.map((p : any) => p.name).sort(), ["birgit", "info"]);
+	});
+
+	it("returns [] for a local/shim account - no session.accounts/shared-mailbox concept there", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		(jmap as any).tokens["89"] = {
+			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
+			expires_at : Date.now() + 100000, isLocal : true, customLabels : {},
+		};
+
+		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
+
+		assert.deepEqual(pinned, []);
+	});
+
+	it("returns null when the account isn't reachable, same contract as getRootFolders()/getMailboxChildren()", async() =>
+	{
+		const jmap = new MailJmap(createFakeApp());
+		// no token primed at all - ensureToken() resolves null
+
+		const pinned = await jmap.getPinnedSharedAccountMailboxes("89");
+
+		assert.isNull(pinned);
 	});
 });
 

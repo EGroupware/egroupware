@@ -1356,6 +1356,27 @@ export class MailJmap
 	}
 
 	/**
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's own preference: which of this profile's
+	 * shared accounts (sharedAccountEntries()) the user has chosen to show as their own top-level
+	 * tree root instead of nested under the "user" namespace root - a plain array of strings, each
+	 * either the literal "all" (every current share, without listing them individually) or a tuple
+	 * "<profileID>::user/<ownerName>" - deliberately the EXACT same string a pinned entry's own tree
+	 * node `value` ends up being (see getPinnedSharedAccountMailboxes()), so the preference and the
+	 * tree never need two different ways to name the same mailbox. Same Object.values() normalization
+	 * allowedExternalDomains() already uses for a plain string-array mail preference.
+	 */
+	private pinnedSharedMailboxTuples() : string[]
+	{
+		return Object.values(this.egw.preference('pinnedSharedMailboxes', 'mail') || {});
+	}
+
+	private isPinnedSharedAccount(profileID : string, ownerName : string) : boolean
+	{
+		const pinned = this.pinnedSharedMailboxTuples();
+		return pinned.includes('all') || pinned.includes(profileID + '::user/' + ownerName);
+	}
+
+	/**
 	 * Resolve a "folder/path" (EGroupware convention, as used throughout this file) to the REAL
 	 * owning JMAP accountId, a cache-disambiguating profileID, and the real path within that
 	 * account - transparently handling the shared-account "user/<name>/..." synthetic prefix
@@ -2058,6 +2079,11 @@ export class MailJmap
 			console.error('MailJmap.injectSharedAccountsRoot(): failed to read the JMAP session, skipping the "Other users" root', e);
 			return;
 		}
+		// an entry the user pinned as its own top-level root (see getPinnedSharedAccountMailboxes())
+		// must not ALSO still show here - same "no empty/dead root" rule then applies to whatever's
+		// left: pinning away every current share (or setting "all") hides "user" entirely, not just
+		// shrinks it.
+		entries = entries.filter(([, name]) => !this.isPinnedSharedAccount(profileID, name));
 		if (!entries.length) return;
 		staleRoots.forEach((m) => top.splice(top.indexOf(m), 1));
 		top.push({
@@ -2090,7 +2116,10 @@ export class MailJmap
 	 */
 	private async getSharedAccountPlaceholders(profileID : string) : Promise<any[]>
 	{
-		const entries = await this.sharedAccountEntries(profileID);
+		// a pinned entry is promoted to its own top-level root (getPinnedSharedAccountMailboxes())
+		// instead - the two lists are always disjoint, an entry is never in both at once.
+		const entries = (await this.sharedAccountEntries(profileID))
+			.filter(([, name]) => !this.isPinnedSharedAccount(profileID, name));
 		return entries.map(([accountId, name]) => ({
 			id: MailJmap.SHARED_ACCOUNTS_ROOT_ID + accountId + MailJmap.SHARED_ACCOUNT_SEP,
 			name,
@@ -2099,6 +2128,45 @@ export class MailJmap
 			isSubscribed: true,
 			hasChildren: true,
 		}));
+	}
+
+	/**
+	 * The pinned subset of sharedAccountEntries() - mailbox-like placeholder objects (same shape
+	 * getSharedAccountPlaceholders() returns for the nested case) for each shared account the user
+	 * chose (via the 'pinnedSharedMailboxes' preference, see isPinnedSharedAccount()'s own docblock)
+	 * to show as its own top-level tree root instead. MailApp.appendPinnedSharedMailboxRoots()
+	 * (mail/js/app.ts) converts these into real FolderTreeNodes via the same buildFolderLevel()
+	 * every other folder level already uses, rooted at 'user' so the resulting node's own `value`
+	 * (profileID + '::user/' + name) is byte-identical to what the nested node would have been -
+	 * see doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's "architecturally cheap" section.
+	 *
+	 * @return [] if nothing is pinned (the common case) or no shares exist at all; null if this
+	 *  account's own JMAP token isn't usable right now (same "account unreachable" contract as
+	 *  getRootFolders()/getMailboxChildren())
+	 */
+	async getPinnedSharedAccountMailboxes(profileID : string) : Promise<any[] | null>
+	{
+		try
+		{
+			const token = await this.ensureToken(profileID);
+			if (!token) return null;
+			if (token.isLocal) return [];	// no session.accounts/shared-mailbox concept for the local shim
+			const entries = (await this.sharedAccountEntries(profileID))
+				.filter(([, name]) => this.isPinnedSharedAccount(profileID, name));
+			return entries.map(([accountId, name]) => ({
+				id: MailJmap.SHARED_ACCOUNTS_ROOT_ID + accountId + MailJmap.SHARED_ACCOUNT_SEP,
+				name,
+				parentId: MailJmap.SHARED_ACCOUNTS_ROOT_ID,
+				role: null,
+				isSubscribed: true,
+				hasChildren: true,
+			}));
+		}
+		catch (e)
+		{
+			console.error('MailJmap.getPinnedSharedAccountMailboxes(): failed, no pinned roots shown this time', e);
+			return null;
+		}
 	}
 
 	/**

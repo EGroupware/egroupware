@@ -628,6 +628,7 @@ export class MailApp extends EgwApp
 					// account shown in this one tree instance.
 					this.tree_wdg.autoloading = this.folderTreeAutoload.bind(this);
 					this.tree_wdg.openStatePreference = 'mail.ExpandedFolders';
+					this.appendPinnedSharedMailboxRoots();
 				}
 				// Show vacation notice on load for the current profile (if not called by searchtypeChange())
 				const cat_id = this.et2.getWidgetById('cat_id');
@@ -9497,6 +9498,44 @@ export class MailApp extends EgwApp
 				}
 			}
 			return top;
+		});
+	}
+
+	/**
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 1: append one extra top-level
+	 * tree root per pinned shared mailbox (MailJmap.getPinnedSharedAccountMailboxes(), the
+	 * 'pinnedSharedMailboxes' preference's own filtered subset of sharedAccountEntries() - MailJmap
+	 * already excludes a pinned entry from the nested "user" branch, see
+	 * injectSharedAccountsRoot()/getSharedAccountPlaceholders()), so it's reachable directly
+	 * alongside the viewer's own account root(s) instead of only nested under "user".
+	 *
+	 * Rooted at 'user' (not '') when building each node, so its own `value`
+	 * (profileID + '::user/' + name) comes out byte-identical to what the nested node would have
+	 * been - no special-casing needed anywhere else in the tree (selection, row-listing, lazy
+	 * expand all key off that same value/jmapId, never off where the node happens to render).
+	 *
+	 * One batched select_options reassignment covering every configured account, not one per
+	 * account, to avoid a visible flicker/multiple re-renders.
+	 */
+	private appendPinnedSharedMailboxRoots() : void
+	{
+		const tree = this.tree_wdg;
+		if (!tree) return;
+		const accountRoots : any[] = (tree.select_options || []).filter((node : any) =>
+			typeof node.value === 'string' && node.value.indexOf('::') === -1);
+		Promise.all(accountRoots.map((root) =>
+			this.jmap.getPinnedSharedAccountMailboxes(root.value).then((mailboxes) =>
+				mailboxes ? buildFolderLevel(mailboxes, root.value, 'user', {isTopLevel: false}, egw) : [],
+			).catch((e) =>
+			{
+				console.error('MailApp.appendPinnedSharedMailboxRoots(): failed for account', root.value, e);
+				return [];
+			}),
+		)).then((perAccountRoots) =>
+		{
+			const newRoots = perAccountRoots.flat();
+			if (!newRoots.length) return;
+			tree.select_options = [...tree.select_options, ...newRoots];
 		});
 	}
 
