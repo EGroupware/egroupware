@@ -255,6 +255,23 @@ class Sharing extends \EGroupware\Api\Sharing
 	}
 
 	/**
+	 * @inheritdoc
+	 */
+	protected static function allowedMenuactions() : array
+	{
+		return array_merge(parent::allowedMenuactions(), [
+			// listing, searching and sorting the shared directory's own content
+			'EGroupware\\Api\\Etemplate\\Widget\\Nextmatch::ajax_get_rows',
+			// re-sharing a file/directory within the share - Sharing::ajax_create() re-checks
+			// the path against this very session's own (already share-confined) VFS access
+			'EGroupware\\Api\\Sharing::ajax_create',
+			// uploading into a writable share
+			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_upload',
+			'EGroupware\\Api\\Etemplate\\Widget\\File::ajax_upload',
+		]);
+	}
+
+	/**
 	 * Server a request on a share specified in REQUEST_URI
 	 */
 	public function get_ui()

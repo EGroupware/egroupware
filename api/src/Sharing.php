@@ -367,6 +367,13 @@ class Sharing
 			$sessionid = static::create_new_session();
 
 			static::after_login($share);
+
+			// this freshly created anon session exists only for the share - on top of the app
+			// restriction after_login() already set up, also confine the handful of otherwise
+			// unrestricted api/about-namespace ajax calls it may make to the ones the share view
+			// itself actually uses (see checkShareUrl()). Not registered when $keep_session is
+			// true (mounting the share into an already logged-in user's OWN, unrestricted session).
+			$GLOBALS['egw']->session->url_filter = [static::class, 'checkShareUrl'];
 		}
 		// we have a session we want to keep, but share owner is different from current user and we dont need filemanager UI
 		// --> we dont need session and close it, to not modifiy it
@@ -402,6 +409,66 @@ class Sharing
 			);
 		}
 		return $sessionid;
+	}
+
+	/**
+	 * api/about-namespace ajax calls every share session, regardless of its concrete subclass, needs
+	 *
+	 * A subclass whose own view needs more overrides this and extends (not replaces) the list:
+	 * array_merge(parent::allowedMenuactions(), [...]).
+	 *
+	 * @return string[] fully qualified "Class::method" menuactions, or the literal 'api.queue'
+	 */
+	protected static function allowedMenuactions() : array
+	{
+		return [
+			'api.queue',
+			'EGroupware\\Api\\Json\\Push::ajax_poll',
+			'EGroupware\\Api\\Etemplate::ajax_destroy_session',
+			'EGroupware\\Api\\Framework::ajax_set_preference',
+			// resolves an app/id pair to its display title via that app's own title hook, which
+			// itself checks read access - never a bulk listing or search
+			'EGroupware\\Api\\Etemplate\\Widget\\Link::ajax_link_title',
+			'EGroupware\\Api\\Etemplate\\Widget\\Link::ajax_link_titles',
+		];
+	}
+
+	/**
+	 * Session url_filter for a share session: of the api/about-namespace ajax calls every session
+	 * (not just this one) is otherwise exempt from app-rights checking for, only let through the
+	 * ones the share view itself actually uses - eg. never the full account/group directory,
+	 * another account's private categories, cross-app link search, or e-mail-to-contact lookup a
+	 * *logged-in* user's UI can reach via the same api-namespace handlers.
+	 *
+	 * @param string $url eg. "/json.php?menuaction=...", relative to webserver_url
+	 * @throws Exception\NoPermission if $url calls an api/about-namespace handler outside the allowlist
+	 */
+	public static function checkShareUrl(string $url)
+	{
+		if (!preg_match('#[?&]menuaction=([^&]+)#', $url, $matches))
+		{
+			return;	// no menuaction, eg. share.php/webdav.php themselves, or a template/lang/
+					// thumbnail/categories fetch - none of those go through this appName check
+		}
+		$menuaction = urldecode($matches[1]);
+
+		// mirror Json\Request::handleRequest()'s own appName resolution
+		if (strpos($menuaction, '::') !== false && strpos($menuaction, '.') === false)
+		{
+			list($className) = explode('::', $menuaction);
+			$appName = substr($className, 0, 11) === 'EGroupware\\' ?
+				explode('\\', strtolower($className))[1] : explode('_', $className)[0];
+		}
+		else
+		{
+			list($appName) = explode('.', $menuaction) + [null];
+		}
+
+		if (!in_array($appName, ['api', 'about']) || in_array($menuaction, static::allowedMenuactions(), true))
+		{
+			return;	// not api/about-exempt in the first place, or explicitly allowed
+		}
+		throw new Exception\NoPermission();
 	}
 
 	/**

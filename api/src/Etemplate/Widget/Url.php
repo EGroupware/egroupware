@@ -159,11 +159,6 @@ class Url extends Etemplate\Widget
 	 */
 	public static function ajax_contact($_email)
 	{
-		// an anonymous share-session visitor must never resolve an e-mail to its contact this way
-		if (!empty($GLOBALS['egw']->sharing))
-		{
-			throw new Api\Exception\NoPermission();
-		}
 		$emails = Api\Mail\AddressList::stripRFC822Addresses((array)$_email);
 		$response = Api\Json\Response::get();
 		$result = $GLOBALS['egw']->contacts->search(
