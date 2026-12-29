@@ -123,7 +123,12 @@ class WebDAV extends HTTP_WebDAV_Server_Filesystem
 			return '404 Not found';
 		}
 
-		if (is_dir($path))
+		// a symlink to a directory must only be unlinked: Vfs::remove() would delete the content of its target!
+		if (Vfs::is_link($link = self::_unslashify($options['path'])))
+		{
+			$ret = Vfs::unlink($link);
+		}
+		elseif (is_dir($path))
 		{
 			// recursive delete the directory
 			try {
