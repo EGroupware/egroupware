@@ -682,6 +682,19 @@ class Mailer extends Horde_Mime_Mail
 		return preg_replace('/^<[^>]*>:\s*/', '', $reason);
 	}
 
+	/**
+	 * Drop the cached transport of the account, so the next send() opens a new SMTP connection
+	 *
+	 * Needed to retry after the server limited the number of messages per SMTP session.
+	 *
+	 * @return $this
+	 */
+	public function resetTransport() : self
+	{
+		$this->account?->resetSmtpTransport();
+		return $this;
+	}
+
 	function send($transport=null, $resend=true, $flowed=null, array $opts = array())
 	{
 		unset($resend);	// parameter is not used, but required by function signature

@@ -923,6 +923,17 @@ class Account implements \ArrayAccess
 	}
 
 	/**
+	 * Drop the cached mail transport, so the next smtpTransport() call opens a new connection
+	 *
+	 * The transport and with it the SMTP connection is kept for all mails of a request, which runs into the limit
+	 * of messages per SMTP session of the server (eg. Stalwart: 452 4.4.5 Maximum number of messages per session exceeded).
+	 */
+	public function resetSmtpTransport() : void
+	{
+		$this->smtpTransport = null;
+	}
+
+	/**
 	 * Get Horde mail transport object
 	 *
 	 * @return Horde_Mail_Transport_Smtphorde|Jmap\Transport
