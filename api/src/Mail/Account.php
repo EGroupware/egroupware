@@ -774,9 +774,10 @@ class Account implements \ArrayAccess
 				$overwrites = [];
 			}
 		}
-		if (isset($overwrites[$this->acc_imap_host]))
+		// host names are case-insensitive, keys in $overwrites need to be lowercase
+		if (isset($overwrites[$host=strtolower((string)$this->acc_imap_host)]))
 		{
-			return array_merge($this->params, $overwrites[$this->acc_imap_host]);
+			return array_merge($this->params, $overwrites[$host]);
 		}
 		elseif (function_exists('_mail_overwrites'))
 		{
