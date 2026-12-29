@@ -31,7 +31,7 @@ import {dropRtfBody, findTnefEntry, isTnefEntry, renumber, spliceUnpacked} from 
 import {activateBodyLinks, openLinksInNewTab} from "./bodyLinks";
 import {adaptMessageForDarkMode, restoreMessageFromDarkMode} from "./darkReader";
 import {addPrintShortcut, imagesLoaded, printBodyWithHeader, printHeaderRows} from "./printBody";
-import {buildErrorNode, buildFolderLevel, buildMailboxPaths, FolderTreeNode, isNamespaceRootName} from "./folderTree";
+import {buildErrorNode, buildFolderLevel, buildMailboxPaths, FolderTreeNode, isBareOwnerPath, isNamespaceRootName} from "./folderTree";
 import {Et2UrlEmail} from "../../api/js/etemplate/Et2Url/Et2UrlEmail";
 import {formatDateTime} from "../../api/js/etemplate/Et2Date/Et2Date";
 import {defaultFont} from "../../api/js/etemplate/Et2HtmlArea/Et2HtmlAreaConfig";
@@ -5078,6 +5078,21 @@ export class MailApp extends EgwApp
 	}
 
 	/**
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 2: the "Show as own account"
+	 * tree action only ever makes sense on a shared/other-user's own bare owner node
+	 * ("profileID::user/<name>", one level below the "Other users" namespace root) - never on
+	 * "user" itself, never on a real folder further nested inside a shared account, and never on
+	 * one of the viewer's own folders.
+	 */
+	isBareSharedOwnerNode(_action, _senders) : boolean
+	{
+		const nodeId = _senders[0]?.id;
+		if (typeof nodeId !== "string" || nodeId.indexOf('::') === -1) return false;
+		const [, path] = nodeId.split('::', 2);
+		return isBareOwnerPath(path);
+	}
+
+	/**
 	 * setFolderStatus, function to set the status for the visible folders
 	 *
 	 * @param {array} _status
@@ -9537,6 +9552,61 @@ export class MailApp extends EgwApp
 			if (!newRoots.length) return;
 			tree.select_options = [...tree.select_options, ...newRoots];
 		});
+	}
+
+	/**
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 2: the "Show as own account"
+	 * tree action (isBareSharedOwnerNode() gates it to the right node shape). Adds this node's own
+	 * value - already the exact "<profileID>::user/<name>" tuple the 'pinnedSharedMailboxes'
+	 * preference stores, see MailJmap.isPinnedSharedAccount()'s own docblock - to that preference,
+	 * then patches the already-rendered tree directly: no new JMAP fetch is needed at all, since
+	 * the clicked node already carries everything (value/jmapId) its own top-level copy needs.
+	 *
+	 * Un-pinning is deliberately NOT offered here (ralf's explicit minimal-scope call) - only via
+	 * the preferences page, which can only ever remove an already-pinned entry or toggle "all",
+	 * never add an arbitrary one (that's what this action is for).
+	 */
+	showSharedMailboxAsOwnAccount(_action, _senders) : void
+	{
+		const nodeId : string = _senders[0]?.id;
+		const ftree = this.et2?.getWidgetById(this.nm_index + '[foldertree]');
+		const ownerNode = ftree ? ftree.getNode(nodeId) : null;
+		if (!ftree || !ownerNode || typeof nodeId !== "string") return;
+		const profileID = nodeId.split('::', 1)[0];
+
+		const pinned : string[] = Object.values(this.egw.preference('pinnedSharedMailboxes', 'mail') || {});
+		if (pinned.includes('all') || pinned.includes(nodeId)) return;
+		this.egw.set_preference('mail', 'pinnedSharedMailboxes', [...pinned, nodeId]);
+
+		// Remove the now-redundant nested copy from "user"'s own children - if that empties it
+		// entirely, drop "user" itself too, same "no empty/dead root" rule
+		// injectSharedAccountsRoot() already enforces on the next real fetch, applied here
+		// in-place so the tree doesn't need a full reload to reflect it.
+		const userNodeId = profileID + '::user';
+		const userNode = ftree.getNode(userNodeId);
+		if (userNode?.children)
+		{
+			userNode.children = userNode.children.filter((child : any) => child.value !== nodeId);
+			if (userNode.children.length)
+			{
+				ftree.refreshItem(userNodeId, {children: userNode.children});
+			}
+			else
+			{
+				const accountRoot = ftree.getNode(profileID);
+				if (accountRoot?.children)
+				{
+					accountRoot.children = accountRoot.children.filter((child : any) => child.value !== userNodeId);
+					ftree.refreshItem(profileID, {children: accountRoot.children});
+				}
+			}
+		}
+
+		// A plain clone of the already-rendered node, appended as a new top-level root - its own
+		// value/jmapId already carry everything needed, so no new JMAP fetch for this one either.
+		ftree.select_options = [...ftree.select_options, {...ownerNode, children: []}];
+
+		this.egw.message(this.egw.lang('%1 is now shown as its own account', ftree.getLabel(nodeId)), 'success');
 	}
 
 	/**

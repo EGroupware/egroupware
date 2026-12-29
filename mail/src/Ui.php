@@ -1083,7 +1083,19 @@ class Ui
 				'caption' => 'Set predefined values for compose',
 				'onExecute' => 'javaScript:app.mail.setPredefinedAddresses',
 				'icon' => 'edit',
-			)
+			),
+			// doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 2: only ever shown on a
+			// shared/other-user's own bare owner node ("user/<name>", one level below the "Other
+			// users" namespace root) - pins it (mail.pinnedSharedMailboxes preference) so it shows
+			// as its own top-level account instead of nested there. Un-pinning is done via the
+			// preferences page, not a tree action, so there is no reverse action here.
+			'showAsOwnAccount' => array(
+				'caption' => 'Show as own account',
+				'icon' => 'mail/navbar',
+				'enabled' => 'javaScript:app.mail.isBareSharedOwnerNode',
+				'hideOnDisabled' => true,
+				'onExecute' => 'javaScript:app.mail.showSharedMailboxAsOwnAccount',
+			),
 		);
 		// the preference prefaskformove controls actually if there is a popup on target or not
 		// if there are multiple options there is a popup on target, 0 for prefaskformove means

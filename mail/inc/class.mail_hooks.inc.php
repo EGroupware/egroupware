@@ -280,6 +280,23 @@ class mail_hooks
 			}
 		}
 
+		// Build "pinned shared mailbox" sel_options: only what's ALREADY pinned (so this
+		// preference can remove one, never add an arbitrary one - that's the folder-tree's own
+		// "Show as own account" action, see doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's
+		// Phase 2), plus the fixed "all" sentinel. The display label is derived from the tuple
+		// itself ("<profileID>::user/<name>" - MailJmap.isPinnedSharedAccount()'s own docblock),
+		// no live JMAP session needed to show a reasonable label here.
+		$pinnedSharedMailboxes = (array)($GLOBALS['egw_info']['user']['preferences']['mail']['pinnedSharedMailboxes'] ?? []);
+		$pinnedSharedMailboxOptions = array(
+			'all' => array('id' => 'all', 'label' => lang('All shared mailboxes')),
+		);
+		foreach ($pinnedSharedMailboxes as $tuple)
+		{
+			if ($tuple === 'all' || isset($pinnedSharedMailboxOptions[$tuple])) continue;
+			$name = substr($tuple, strrpos($tuple, '/') + 1);
+			$pinnedSharedMailboxOptions[$tuple] = array('id' => $tuple, 'label' => $name !== '' ? $name : $tuple);
+		}
+
 		/* Settings array for this app */
 		$settingsArray = array(
 			array(
@@ -602,6 +619,20 @@ class mail_hooks
 					'select_options' => $contactLabelOptions
 				),
 				'default' => ['n_given','n_family']
+			),
+			'pinnedSharedMailboxes' => array(
+				'type' => 'taglist',
+				'label' => 'Shared mailboxes shown as separate accounts',
+				'help' => 'Shared mailboxes "pinned" (via the folder-tree\'s "Show as own account" action on a shared mailbox) to show as their own top-level account, instead of nested under "Other users". Remove one here to un-pin it again, or check "All shared mailboxes" to show every currently shared mailbox this way.',
+				'name' => 'pinnedSharedMailboxes',
+				'values' => $pinnedSharedMailboxOptions,
+				'attributes' => array(
+					'allowFreeEntries' => false,
+					'editModeEnabled' => false,
+					'autocomplete_url' => ' ',
+					'select_options' => $pinnedSharedMailboxOptions
+				),
+				'default' => []
 			)
 		);
 		if (!$GLOBALS['egw_info']['apps']['stylite']) unset($settingsArray['attachVCardAtCompose']);
