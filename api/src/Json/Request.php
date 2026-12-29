@@ -195,6 +195,13 @@ class Request
 		{
 			throw new Api\Exception\NoPermission\App($appName);
 		}
+
+		// a queued (api.queue) job is batched into a single HTTP request and never gets a
+		// REQUEST_URI of its own for Session::verify() to check - synthesize one here instead,
+		// so a session with a url_filter registered (eg. a share session) is checked per job;
+		// checkUrlFilter() expects a REQUEST_URI-style string, still prefixed with webserver_url
+		$GLOBALS['egw']->session->checkUrlFilter(
+			$GLOBALS['egw_info']['server']['webserver_url'].'/json.php?menuaction='.$menuaction);
 		//error_log("json.php: appName=$appName, className=$className, functionName=$functionName, handler=$handler");
 
 		switch($handler)

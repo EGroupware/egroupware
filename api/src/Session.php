@@ -97,6 +97,24 @@ class Session
 	const REMEMBER_ME_COOKIE = 'eGW_remember';
 
 	/**
+	 * Callable restricting which URLs a verified session may call, eg. used to confine a share
+	 * session (or an app-password/token session) to the handful of endpoints its own, more
+	 * limited UI actually needs, instead of trusting every handler reachable by a regular user
+	 * to individually guard itself against a session type it was never written with in mind.
+	 *
+	 * Checked by verify() against every request's own URL, and separately by Json\Request for
+	 * each individual job of a queued (api.queue) ajax batch, which never gets a URL of its own.
+	 * A session with no filter registered (the overwhelming majority) pays nothing for this.
+	 *
+	 * Must be a string or [class, method] array, NEVER a Closure: this property round-trips
+	 * through session (de)serialization along with the rest of this object (see __sleep()),
+	 * and PHP can not serialize a Closure.
+	 *
+	 * @var string|array|null function(string $url) throws Exception\NoPermission to reject it
+	 */
+	public $url_filter;
+
+	/**
 	* current user login (account_lid@domain)
 	*
 	* @var string
@@ -1490,6 +1508,34 @@ class Session
 	}
 
 	/**
+	 * Run the registered url_filter (if any) against a request URL, relative to webserver_url
+	 *
+	 * No-op if no filter is registered, so a regular session pays nothing for this.
+	 *
+	 * @param string $request_uri eg. $_SERVER['REQUEST_URI'], or a synthesized "/json.php?menuaction=..."
+	 *	for one job of a queued (api.queue) ajax batch, which never gets a REQUEST_URI of its own
+	 * @throws Exception\NoPermission if the filter rejects $request_uri
+	 */
+	function checkUrlFilter(string $request_uri)
+	{
+		if (!$this->url_filter) return;
+
+		$path = parse_url($GLOBALS['egw_info']['server']['webserver_url'] ?? '', PHP_URL_PATH);
+		if ($path && $path !== '/' && ($pos = strpos($request_uri, $path)) !== false)
+		{
+			$request_uri = substr($request_uri, $pos + strlen($path));
+		}
+		try {
+			call_user_func($this->url_filter, $request_uri);
+		}
+		catch (\Throwable $e)
+		{
+			if (function_exists('_egw_log_exception')) _egw_log_exception($e);
+			throw $e;
+		}
+	}
+
+	/**
 	 * Check to see if a session is still current and valid
 	 *
 	 * @param string $sessionid session id to be verfied
@@ -1682,6 +1728,11 @@ class Session
 			self::egw_setcookie('kp3',$this->kp3);
 			error_log($_SERVER['HTTP_USER_AGENT']);
 			self::egw_setcookie(self::EGW_DOMAIN_NAME,$this->account_domain);
+		}
+
+		if ($this->url_filter)
+		{
+			$this->checkUrlFilter($_SERVER['REQUEST_URI'] ?? '');
 		}
 
 		if (self::ERROR_LOG_DEBUG) error_log("--> Session::verify($sessionid) SUCCESS");
