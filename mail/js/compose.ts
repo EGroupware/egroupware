@@ -3339,6 +3339,19 @@ export class MailCompose
 	{
 		const attachments : any[] = Object.values(this.et2.getArrayMgr('content').getEntry('attachments') || {});
 		const etemplateExecId = this.et2.getInstanceManager().etemplate_exec_id;
+		// Tracker #130341 (Birgit, live): a Readonly/Writable (or plain Download-link) share of a
+		// VFS path got silently turned into a download-link share regardless of what was chosen -
+		// traced to the jmapVfsPath branch below, which unconditionally re-uploads a non-local
+		// target account's attachment as a real JMAP blob (see its own docblock: "a real-JMAP
+		// account never receives a vfsPath-shaped entry"). currentEmailFields() discards
+		// `attachments` entirely once filemode !== 'attach' (ajax_getAttachmentLinksBody() already
+		// built the share link from the SAME vfsPath server-side) - so that upload is both wasted
+		// AND actively harmful: resolveJmapAttachmentsToFiles() (mail/src/Compose.php) resolves the
+		// resulting blobId by fetching its bytes into a temp_dir tempfile, and
+		// Sharing::validate_path() (api/src/Vfs/Sharing.php) unconditionally downgrades ANY
+		// temp_dir-rooted path to a plain 'link' share - discarding the Readonly/Writable mode the
+		// user actually picked. A share filemode only ever needs the vfsPath itself, never a blob.
+		const filemode = (this.et2.getWidgetById('filemode') as any)?.get_value();
 		const resolved = await Promise.all(attachments.map(async(attachment) =>
 		{
 			// uploadFinish()'s own Tier-3 merge (ralf, 2026-11-04: "Failed to read attachment" -
@@ -3405,6 +3418,10 @@ export class MailCompose
 			// jmapBlobId case above.
 			if (attachment.jmapVfsPath)
 			{
+				if (filemode && filemode !== 'attach')
+				{
+					return {vfsPath: attachment.jmapVfsPath, name: attachment.name, type: attachment.type, size: attachment.size};
+				}
 				if (await this.app.jmap.isLocalAccount(profileID))
 				{
 					return {vfsPath: attachment.jmapVfsPath, name: attachment.name, type: attachment.type, size: attachment.size};
