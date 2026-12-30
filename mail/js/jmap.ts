@@ -9090,22 +9090,31 @@ export class MailJmap
 	}
 
 	/**
-	 * One synthetic JmapIdentity per native Stalwart identity on each of this profile's currently
-	 * PINNED shared mailboxes (getPinnedSharedAccountMailboxes()'s own pinned subset of
-	 * sharedAccountEntries()) - lets the compose "From" dropdown offer sending AS the pinned
-	 * mailbox itself, doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3. Only ever
-	 * appended by getIdentities() above, never called standalone.
+	 * One synthetic JmapIdentity per currently PINNED shared mailbox
+	 * (getPinnedSharedAccountMailboxes()'s own pinned subset of sharedAccountEntries()) - lets the
+	 * compose "From" dropdown offer sending AS the pinned mailbox itself,
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3. Only ever appended by
+	 * getIdentities() above, never called standalone.
 	 *
-	 * Built directly from Stalwart's own native `Identity/get` for the FOREIGN accountId - never
-	 * from EGroupware's own egw_ea_identities, since there is no `Mail\Account` row for a shared
-	 * mailbox at all (a genuine gap: there's currently no admin-configurable default identity/
-	 * signature for a group mailbox to pull one from instead - textSignature/htmlSignature are
-	 * deliberately left empty here, not an oversight). `id` embeds the foreign accountId the exact
-	 * same way every other shared-mailbox id in this file already does
-	 * (SHARED_ACCOUNTS_ROOT_ID + accountId + SHARED_ACCOUNT_SEP + <Stalwart's own opaque identity
-	 * id>, reusing decodeSharedMailboxId() to parse it back out) - so resolveComposeContext() can
-	 * recover the target accountId purely from the chosen ident_id string, with no extra lookup
-	 * and no loss of its own getIdentities()/mailbox-batch parallelism.
+	 * The displayed name/signature come from a REAL EGroupware identity wherever possible
+	 * (`EGroupware\Mail\Ui::ajax_groupIdentity()` -> `Mail\Account::groupIdentity()`: prefers an
+	 * identity an admin/user already created for this exact email, else auto-creates an empty one
+	 * scoped to the group's own negative account id - there is no `Mail\Account`/`egw_ea_accounts`
+	 * row for a shared mailbox at all, so this is the only place one can come from). Deliberately
+	 * does NOT go through Stalwart's own native `Identity/get` at all (an earlier version of this
+	 * method did, purely to discover each account's own email - unnecessary, sharedAccountEntries()
+	 * already knows it from the same JMAP session, see session.accounts[accountId].name read
+	 * below): a GROUP_SYNC_MAILBOX-mode group mailbox's own account can return Stalwart's own
+	 * "accountNotSupportedByMethod" for Identity/get entirely (confirmed live 2026-12-30), which
+	 * would otherwise have hidden it from the From dropdown completely, with no real identity ever
+	 * offered for it at all - every pinned mailbox now gets one regardless.
+	 *
+	 * `id` embeds the foreign accountId the exact same way every other shared-mailbox id in this
+	 * file already does (SHARED_ACCOUNTS_ROOT_ID + accountId + SHARED_ACCOUNT_SEP + a fixed
+	 * literal suffix - there's no real per-mailbox "native identity id" involved any more, just a
+	 * non-empty marker so decodeSharedMailboxId() still has something to split on), so
+	 * resolveComposeContext() can recover the target accountId purely from the chosen ident_id
+	 * string, with no extra lookup and no loss of its own getIdentities()/mailbox-batch parallelism.
 	 *
 	 * @return [] for a local-shim account (no shared-mailbox concept at all) or once nothing is
 	 *  pinned - never throws, a failure here must not block the account's own real identities from
@@ -9120,30 +9129,36 @@ export class MailJmap
 			const entries = (await this.sharedAccountEntries(profileID))
 				.filter(([, name]) => this.isPinnedSharedAccount(profileID, name));
 			if (!entries.length) return [];
-			const client = this.clients[profileID];
-			const [results] = await client.requestMany((t) => Object.fromEntries(
-				entries.map(([accountId], i) => [`id${i}`, t.Identity.get({accountId})])));
-			const identities : JmapIdentity[] = [];
-			entries.forEach(([accountId, name], i) =>
+			const session : any = await this.clients[profileID].session;
+			const identities = await Promise.all(entries.map(async([accountId, name]) : Promise<JmapIdentity | null> =>
 			{
-				for (const native of (results as any)[`id${i}`]?.list ?? [])
+				const email = session?.accounts?.[accountId]?.name;
+				if (!email) return null;
+				let identity : Partial<JmapIdentity> = {};
+				try
 				{
-					identities.push({
-						id: MailJmap.SHARED_ACCOUNTS_ROOT_ID + accountId + MailJmap.SHARED_ACCOUNT_SEP + native.id,
-						name: native.name || name,
-						email: native.email,
-						replyTo: null,
-						bcc: null,
-						textSignature: '',
-						htmlSignature: '',
-						mayDelete: false,
-						isStandard: false,
-						isPersonal: false,
-						sharedAccountId: accountId,
-					});
+					identity = (await this.egw.request('EGroupware\\Mail\\Ui::ajax_groupIdentity', [email])) ?? {};
 				}
-			});
-			return identities;
+				catch (e)
+				{
+					console.error(`MailJmap.getPinnedSharedMailboxIdentities(): failed to resolve/create the real identity for '${email}', offering a bare fallback instead`, e);
+				}
+				return {
+					...identity,
+					id: MailJmap.SHARED_ACCOUNTS_ROOT_ID + accountId + MailJmap.SHARED_ACCOUNT_SEP + 'identity',
+					name: identity.name || name,
+					email,
+					replyTo: null,
+					bcc: null,
+					textSignature: identity.textSignature ?? '',
+					htmlSignature: identity.htmlSignature ?? '',
+					mayDelete: false,
+					isStandard: false,
+					isPersonal: false,
+					sharedAccountId: accountId,
+				} as JmapIdentity;
+			}));
+			return identities.filter((i) : i is JmapIdentity => !!i);
 		}
 		catch (e)
 		{

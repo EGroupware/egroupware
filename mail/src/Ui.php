@@ -2802,6 +2802,29 @@ class Ui
 	}
 
 	/**
+	 * Find or create a persisted identity for a Stalwart group/shared mailbox - see
+	 * Mail\Account::groupIdentity()'s own docblock for the full "prefer an existing one, only
+	 * create if none exists yet" contract this implements.
+	 *
+	 * Returns the same RFC 8621 Identity shape (name/email/textSignature/htmlSignature, already
+	 * merge-resolved + HTML-to-text converted) a real account's own identity gets from
+	 * Api\Mail\Jmap\Identity::synthesize() - identityObject() is reused directly rather than
+	 * duplicating its signature-merge/convert logic; $standardIdentId is passed as '' since a
+	 * group has no "standard identity" concept to match against.
+	 *
+	 * Called via egw.request() from MailJmap.getPinnedSharedMailboxIdentities() (mail/js/jmap.ts) -
+	 * its name must start with ajax (or the class-name must contain ajax), see
+	 * ajax_changeProfile()'s own comment on that same convention.
+	 *
+	 * @param string $email the group/shared mailbox's own address
+	 */
+	public static function ajax_groupIdentity(string $email)
+	{
+		$identity = Mail\Account::groupIdentity($email);
+		Api\Json\Response::get()->data($identity ? Api\Mail\Jmap\Identity::identityObject($identity, '') : null);
+	}
+
+	/**
 	 * empty changeProfile - its called via json, so the function must start with ajax (or the class-name must contain ajax)
 	 *
 	 * Made static to NOT call __construct, as it would connect to old server, before going to new one

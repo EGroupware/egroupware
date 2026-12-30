@@ -2841,6 +2841,7 @@ export class MailCompose
 		try
 		{
 			identities = await this.app.jmap.getIdentities(context.profileID);
+			this.augmentMailaccountOptions(context.profileID, identities);
 		}
 		catch (e)
 		{
@@ -2866,6 +2867,37 @@ export class MailCompose
 			this.et2.getWidgetById('mailaccount')?.set_value(`${context.profileID}:${preferredIdentity.id}`);
 		}
 		return identities;
+	}
+
+	/**
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3: the "Von" select (widget id
+	 * 'mailaccount') is still the classic server-rendered dropdown (mail_compose::compose()'s own
+	 * sel_options['mailaccount']), built with no idea a shared mailbox can be pinned as its own
+	 * identity at all - pinning is a client-only preference the PHP side never sees.
+	 * MailJmap.getIdentities() already returns the right DATA (one synthetic entry per pinned
+	 * mailbox, tagged `sharedAccountId`), but nothing ever added it to this widget's own
+	 * select_options, so there was no way to actually PICK one here even though sending as one
+	 * already worked once selected (resolveComposeContext() only cares about the chosen compound
+	 * value, not where the option came from) - found live 2026-12-30, ralf.
+	 *
+	 * Called right after every one of this method's siblings' own getIdentities() fetch (each
+	 * already needs the list for its own purposes, so this just piggy-backs on those instead of
+	 * needing a separate pass) - idempotent (checked by compound value), so calling it repeatedly
+	 * across several bootstrap paths/identity switches is harmless.
+	 */
+	private augmentMailaccountOptions(profileID : string, identities : any[]) : void
+	{
+		const widget : any = this.et2.getWidgetById('mailaccount');
+		if (!widget) return;
+		const existing : any[] = widget.select_options || [];
+		const existingValues = new Set(existing.map((o : any) => o.value));
+		const newOptions = identities
+			.filter((i) => i.sharedAccountId && !existingValues.has(`${profileID}:${i.id}`))
+			.map((i) => ({value: `${profileID}:${i.id}`, label: `${i.name} <${i.email}>`}));
+		if (newOptions.length)
+		{
+			widget.select_options = [...existing, ...newOptions];
+		}
 	}
 
 	/**
@@ -2972,6 +3004,7 @@ export class MailCompose
 		try
 		{
 			identities = await this.app.jmap.getIdentities(context.profileID);
+			this.augmentMailaccountOptions(context.profileID, identities);
 		}
 		catch (e)
 		{
@@ -3008,6 +3041,7 @@ export class MailCompose
 		try
 		{
 			identities = await this.app.jmap.getIdentities(profileID);
+			this.augmentMailaccountOptions(profileID, identities);
 		}
 		catch (e)
 		{
@@ -3041,6 +3075,7 @@ export class MailCompose
 		try
 		{
 			identities = await this.app.jmap.getIdentities(profileID);
+			this.augmentMailaccountOptions(profileID, identities);
 		}
 		catch (e)
 		{
@@ -3253,6 +3288,7 @@ export class MailCompose
 		try
 		{
 			identities = await this.app.jmap.getIdentities(profileID);
+			this.augmentMailaccountOptions(profileID, identities);
 		}
 		catch (e)
 		{

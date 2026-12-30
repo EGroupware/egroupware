@@ -129,20 +129,27 @@ a mailbox owner can already grant it via the existing, unmodified ACL UI; `GROUP
 mailboxes already grant it unconditionally to every member (`MAILBOX_RIGHTS_FULL_MEMBER`,
 `Stalwart.php`). This phase only needed to *use* that right, not create a way to grant it.
 
-**Synthetic "From" identity, client-side only, no new `egw_ea_identities` row** (per requirement 5 -
-no real `Mail\Account`/identity DB row for a pinned mailbox): `MailJmap.getPinnedSharedMailboxIdentities
-(profileID)` (`jmap.ts`) builds one entry per **Stalwart's own native `Identity/get`** result for
-each currently-pinned shared account (never from EGroupware's own `egw_ea_identities` - there is no
-`Mail\Account` row for a shared mailbox to synthesize one from at all, see the admin-identity-gap
-finding below), appended by `getIdentities()` to the account's own shim-sourced list. Each synthetic
-identity's `id` embeds the foreign accountId the exact same way every other shared-mailbox id in
-`jmap.ts` already does (`SHARED_ACCOUNTS_ROOT_ID + accountId + SHARED_ACCOUNT_SEP + <Stalwart's own
-opaque identity id>`, decoded back out via the existing `decodeSharedMailboxId()`) - this was the key
-simplification over the original sketch below: it means `resolveComposeContext()` recovers the
-target accountId purely from the chosen `ident_id` string, with **no extra lookup and no loss of its
-own `getIdentities()`/mailbox-batch parallelism** (the two still run in `Promise.all`, unchanged).
-No signature/organisation of its own yet (`textSignature`/`htmlSignature` left empty) - see the
-admin-identity-gap finding, a deliberately separate, not-yet-built follow-up.
+**"From" identity now backed by a REAL, persisted `egw_ea_identities` row, per Ralf's own follow-up
+ask (2026-12-30, see below)** - originally this was purely client-side synthetic (no new DB row at
+all, no admin way to configure name/signature); superseded by `Mail\Account::groupIdentity()` (see
+"Identity/signature architecture findings" below for the full story, including why a group's own
+"E-Mail" admin field could NOT be used to find it). `MailJmap.getPinnedSharedMailboxIdentities
+(profileID)` (`jmap.ts`) builds one entry per currently-pinned shared account, reading that account's
+own address straight from the already-open JMAP session (`session.accounts[accountId].name` -
+deliberately NOT Stalwart's native `Identity/get` any more, since a `GROUP_SYNC_MAILBOX` account can
+return `accountNotSupportedByMethod` there entirely, which used to hide it from the From dropdown
+completely), then calling the new `EGroupware\Mail\Ui::ajax_groupIdentity(email)` (-> `Mail\Account::
+groupIdentity()`) to get-or-create the real identity, appended by `getIdentities()` to the account's
+own shim-sourced list. Each identity's `id` still embeds the foreign accountId the exact same way
+every other shared-mailbox id in `jmap.ts` already does (`SHARED_ACCOUNTS_ROOT_ID + accountId +
+SHARED_ACCOUNT_SEP + 'identity'` - a fixed literal suffix now, there's no real per-mailbox "native
+identity id" left to embed), decoded back out via the existing `decodeSharedMailboxId()` - so
+`resolveComposeContext()` still recovers the target accountId purely from the chosen `ident_id`
+string, with **no extra lookup and no loss of its own `getIdentities()`/mailbox-batch parallelism**.
+The compose window's own "Von" `mailaccount` select (`mail/js/compose.ts`,
+`augmentMailaccountOptions()`) is now also taught to append these as real, pickable options - it's
+server-rendered PHP with no idea a shared mailbox can be pinned at all, so without this the identity
+existed server-side but had no way to actually be *selected* from the compose UI.
 
 **Submission targets the foreign account's own Drafts/Sent/Identity, not the primary account's**:
 `resolveComposeContext()` computes `targetAccountId = decodeSharedMailboxId(identId)?.accountId ??
@@ -198,11 +205,33 @@ Researched while designing Phase 3's synthetic identity, and directly motivated 
 
 - Mail identities (`egw_ea_identities`, `Mail\Account::identities()`/`save_identity()`) are scoped
   to a real `Mail\Account` row (`acc_id`) - **a Stalwart group-mailbox has no such row today**, so
-  there is currently no EGroupware-native place for an admin to configure a default "From name /
-  signature" for one at all. Phase 3's synthetic identity above deliberately works around this (no
-  signature of its own) rather than solving it - a real fix (e.g. reusing `egw_ea_identities.acc_id`
-  against the group's own negative account id, the same id-space EGroupware groups already share
-  with accounts) is a separate, not-yet-designed follow-up.
+  there was no EGroupware-native place for an admin to configure a default "From name / signature"
+  for one at all. **DONE (2026-12-30), per Ralf's explicit follow-up ask**: `Mail\Account::
+  groupIdentity($email)` (`api/src/Mail/Account.php`) - prefers an identity an admin/user already
+  created for this exact email (found by `ident_email`, never duplicated), else auto-creates one
+  scoped to the group's own NEGATIVE account id (`egw_ea_identities.acc_id` has no FK to
+  `egw_ea_accounts`, confirmed via its schema - `save_identity()`'s own `acc_id` guard was loosened
+  from `> 0` to `empty()` for exactly this), reusing every existing admin/user identity-editing UI
+  for free. No default-signature *template* exists to copy for this (or any brand-new personal
+  mailbox either - confirmed by reading `save_identity()`/`admin_mail.inc.php::add()`: a fresh
+  identity's signature just starts empty) - "created from the default signature, like any other
+  mailbox" means exactly that normal empty starting state, nothing more.
+  Finding the group FROM its email turned out to be the hard part: `Api\Accounts::name2id($email,
+  'account_email', 'g')` looks right but isn't - that case always queries the CONTACTS table, and a
+  group has no addressbook contact; the group's own `egw_mailaccounts` "E-Mail" admin field isn't
+  it either, because `Stalwart::group()`'s own `emailAddress` is explicitly commented out ("is
+  server-set by name and domainId") - a `GROUP_SYNC_MAILBOX`'s REAL address is always
+  `name2stalwart($account_lid).'@'.$domain`, independent of whatever was typed into that field
+  (found live testing against this session's own `claude_test_group_mailbox` test group, whose
+  admin-typed email never matched its real Stalwart address at all). `Stalwart::
+  groupByAclIdentifier($email)` already does the correct reverse lookup (a `name2stalwart()` scan
+  over every group) - reused directly via `admin_cmd_edit_group::stalwartSmtp()`'s own "find a
+  multi-user Stalwart-backed mail account" pattern, rather than duplicating either.
+  The identity editor currently has no *listing* path for a group's own identity though (every
+  existing enumeration, `Account::identities()` included, inner-JOINs against `egw_ea_accounts`,
+  which a group has no row in) - the row can be created and read by email, but an admin wanting to
+  edit its realname/signature afterward has no UI to find it in yet; flagged to Ralf as a smaller,
+  separate follow-up, not blocking this one.
 - Placeholder resolution (`Account::replace_placeholders()`) already merges against the
   **currently logged-in user's own contact**, not the mail account's owner - so a shared mailbox
   having no addressbook entry of its own was never actually a problem for its signature placeholders.

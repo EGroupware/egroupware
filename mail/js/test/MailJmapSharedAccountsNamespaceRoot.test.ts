@@ -374,18 +374,6 @@ describe("MailJmap.getPinnedSharedAccountMailboxes()", () =>
 	});
 });
 
-/** Fake client whose requestMany() resolves Identity.get({accountId}) straight from this map - same "fake directly returns the already-resolved shape" convention getPinnedSharedAccountMailboxes()'s own sibling tests use for Mailbox.get(). */
-function identityClient(identitiesByAccount : Record<string, any[]>) : any
-{
-	return {
-		requestMany : async(buildFn : (t : any) => any) =>
-		{
-			const t = {Identity : {get : (args : any) => ({list : identitiesByAccount[args.accountId] ?? []})}};
-			return [buildFn(t)];
-		},
-	};
-}
-
 describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 {
 	it("returns [] when nothing is pinned (the common case)", async() =>
@@ -400,7 +388,6 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
 			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
 		};
-		(jmap as any).clients["89"] = {...(jmap as any).clients["89"], ...identityClient({})};
 
 		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
 
@@ -420,7 +407,7 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 		assert.deepEqual(identities, []);
 	});
 
-	it("builds one synthetic identity per native Stalwart identity on each pinned account, id encoding the foreign accountId", async() =>
+	it("builds one synthetic identity per pinned account, preferring a real EGroupware identity (ajax_groupIdentity()) over a bare fallback, id encoding the foreign accountId", async() =>
 	{
 		const jmap = jmapWithSession({
 			accounts : {
@@ -432,9 +419,11 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
 			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
 		};
-		(jmap as any).clients["89"] = {
-			...(jmap as any).clients["89"],
-			...identityClient({u : [{id : 'stalwart-opaque-1', name : 'Info Team', email : 'info@example.invalid'}]}),
+		(jmap as any).app.egw.request = async(method : string, args : any[]) =>
+		{
+			assert.equal(method, 'EGroupware\\Mail\\Ui::ajax_groupIdentity');
+			assert.deepEqual(args, ['info@example.invalid']);
+			return {name : 'Info Team', email : 'info@example.invalid', textSignature : 'Best, Info', htmlSignature : '<p>Best, Info</p>'};
 		};
 
 		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
@@ -442,16 +431,18 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 		assert.equal(identities.length, 1);
 		assert.equal(identities[0].email, 'info@example.invalid');
 		assert.equal(identities[0].name, 'Info Team');
+		assert.equal(identities[0].textSignature, 'Best, Info');
+		assert.equal(identities[0].htmlSignature, '<p>Best, Info</p>');
 		assert.equal(identities[0].sharedAccountId, 'u');
 		assert.equal(identities[0].id,
-			(MailJmap as any).SHARED_ACCOUNTS_ROOT_ID + "u" + (MailJmap as any).SHARED_ACCOUNT_SEP + "stalwart-opaque-1",
+			(MailJmap as any).SHARED_ACCOUNTS_ROOT_ID + "u" + (MailJmap as any).SHARED_ACCOUNT_SEP + "identity",
 			"must embed the foreign accountId the same way every other shared-mailbox id does, so resolveComposeContext() can recover it from the id string alone");
 		assert.isFalse(identities[0].isStandard);
 		assert.isFalse(identities[0].isPersonal);
 		assert.isFalse(identities[0].mayDelete);
 	});
 
-	it("builds one entry per native identity when a pinned account has more than one (e.g. its own aliases)", async() =>
+	it("falls back to the pinned account's own display name and a blank signature when ajax_groupIdentity() returns nothing", async() =>
 	{
 		const jmap = jmapWithSession({
 			accounts : {
@@ -463,23 +454,18 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
 			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
 		};
-		(jmap as any).clients["89"] = {
-			...(jmap as any).clients["89"],
-			...identityClient({
-				u : [
-					{id : 'native-1', name : 'Info', email : 'info@example.invalid'},
-					{id : 'native-2', name : 'Info (alias)', email : 'info-alt@example.invalid'},
-				],
-			}),
-		};
+		(jmap as any).app.egw.request = async() => null;
 
 		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
 
-		assert.deepEqual(identities.map((i : any) => i.email).sort(),
-			['info-alt@example.invalid', 'info@example.invalid']);
+		assert.equal(identities.length, 1);
+		assert.equal(identities[0].email, 'info@example.invalid');
+		assert.equal(identities[0].name, 'info');
+		assert.equal(identities[0].textSignature, '');
+		assert.equal(identities[0].htmlSignature, '');
 	});
 
-	it("degrades gracefully to [] (never throws) if fetching Stalwart's native identities fails - must not block the account's own real identities from loading", async() =>
+	it("degrades gracefully (falls back to a bare identity, never throws) if ajax_groupIdentity() itself fails - must not block the account's own real identities from loading", async() =>
 	{
 		const jmap = jmapWithSession({
 			accounts : {
@@ -491,14 +477,12 @@ describe("MailJmap.getPinnedSharedMailboxIdentities()", () =>
 			sessionUrl : "https://example.com", accountId : "ca", access_token : "tok",
 			expires_at : Date.now() + 100000, isLocal : false, customLabels : {},
 		};
-		(jmap as any).clients["89"] = {
-			...(jmap as any).clients["89"],
-			requestMany : async() => { throw new Error('boom'); },
-		};
+		(jmap as any).app.egw.request = async() => { throw new Error('boom'); };
 
 		const identities = await (jmap as any).getPinnedSharedMailboxIdentities("89");
 
-		assert.deepEqual(identities, []);
+		assert.equal(identities.length, 1);
+		assert.equal(identities[0].email, 'info@example.invalid');
 	});
 });
 

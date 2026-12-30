@@ -1294,8 +1294,11 @@ class Account implements \ArrayAccess
 		{
 			throw new Api\Exception\WrongParameter(__METHOD__."() requires an identity or account as first parameter!");
 		}
-		if (!($identity['acc_id'] > 0))
+		if (empty($identity['acc_id']))
 		{
+			// NOT "!($identity['acc_id'] > 0)" - groupIdentity() below deliberately saves an
+			// identity scoped to a GROUP's own NEGATIVE account id (no egw_ea_accounts row at all
+			// for those), which empty() still correctly rejects only 0/null/''/false, same as before
 			throw new Api\Exception\WrongParameter(__METHOD__."() no account / acc_id specified in identity!");
 		}
 		$data = array(
@@ -1319,6 +1322,80 @@ class Account implements \ArrayAccess
 		self::$db->insert(self::IDENTITIES_TABLE, $data, false, __LINE__, __FILE__, self::APP);
 
 		return self::$db->get_last_insert_id(self::IDENTITIES_TABLE, 'ident_id');
+	}
+
+	/**
+	 * Find or create a persisted identity for a Stalwart group/shared mailbox
+	 *
+	 * doc/ai/projects/mail-pin-shared-mailbox-toplevel.md's Phase 3 follow-up (ralf, 2026-12-30):
+	 * a pinned shared mailbox previously only ever got a purely client-side synthetic "From"
+	 * identity (MailJmap.getPinnedSharedMailboxIdentities(), mail/js/jmap.ts - never persisted,
+	 * signature always blank, no admin/user way to configure it at all). This gives it the SAME
+	 * kind of real, editable identity row a brand new personal mailbox gets - there is no special
+	 * "default signature" template to copy for those either, save_identity() just writes whatever
+	 * it's handed and a fresh account's own signature starts empty too (admin/
+	 * class.admin_mail.inc.php's own add() only ever defaults ident_realname/ident_email, never
+	 * ident_signature) - scoped to the GROUP's own negative account id rather than a real
+	 * egw_ea_accounts.acc_id (IDENTITIES_TABLE.acc_id has no FK to that table, see its schema -
+	 * this is schema-valid; save_identity()'s own acc_id guard was loosened above for exactly this
+	 * case), so it reuses every existing admin/user identity-editing UI for free, once one exists
+	 * to edit.
+	 *
+	 * An identity someone already created by hand for this exact email always wins - this never
+	 * creates a second, duplicate one for the same address.
+	 *
+	 * @param string $email the group/shared mailbox's own address (eg. "default@example.org")
+	 * @return array|null the identity row (same raw shape identities() rows have, placeholders
+	 *  NOT resolved - callers needing those call replace_placeholders() themselves, same contract
+	 *  read_identity() already has) - null if $email isn't a real EGroupware GROUP's own
+	 *  configured address at all (nothing to attach a new identity to)
+	 */
+	public static function groupIdentity(string $email) : ?array
+	{
+		if (($existing = self::$db->select(self::IDENTITIES_TABLE, '*',
+			['ident_email' => $email], __LINE__, __FILE__, false, '', self::APP)->fetch()))
+		{
+			return $existing;
+		}
+		// Api\Accounts::name2id($email, 'account_email', 'g') looks PROMISING but is NOT the right
+		// tool here - its own 'account_email' case always queries the CONTACTS table (groups have
+		// no addressbook contact at all, so it never matches), confirmed by
+		// admin_cmd_edit_group::groupUsingEmail()'s own docblock ("the email of a group name2id()
+		// misses, as it returns a user with the same email first"). The group's own egw_mailaccounts
+		// "E-Mail" field isn't it either - found live 2026-12-30: Stalwart\Stalwart::group()'s own
+		// 'emailAddress' is explicitly commented out ("is server-set by name and domainId"), so a
+		// GROUP_SYNC_MAILBOX's REAL address is always name2stalwart($account_lid).'@'.$domain,
+		// independent of whatever was typed into that admin field (which only gates the ACL-only-
+		// vs-real-mailbox $prefix and ALIASES, never the primary address) - a group created with a
+		// deliberately different "E-Mail" value (as this session's own test group was) would never
+		// match that column at all. Stalwart::groupByAclIdentifier() already does exactly this
+		// reverse name2stalwart() scan (plus that same name2id() fallback, for completeness) - reuse
+		// it rather than duplicate it, same "mail account for all"-lookup pattern
+		// admin_cmd_edit_group::stalwartSmtp() already uses.
+		$group_id = null;
+		foreach (self::search($GLOBALS['egw_info']['user']['account_id'], 'params') as $params)
+		{
+			if (self::is_multiple($params) && is_a($params['acc_smtp_type'] ?? '', Api\Mail\Smtp\Stalwart::class, true))
+			{
+				$group_id = (new self($params))->smtpServer()->groupByAclIdentifier($email);
+				break;
+			}
+		}
+		if (!$group_id)	// nothing to attach a new identity to - $email isn't a real group's own address
+		{
+			return null;
+		}
+		$identity = [
+			'ident_id' => 'new',
+			'acc_id' => $group_id,
+			'account_id' => 0,	// general identity - any member of the group may use it
+			'ident_realname' => Api\Accounts::id2name($group_id) ?: '',
+			'ident_email' => $email,
+			'ident_org' => '',
+			'ident_signature' => '',
+		];
+		$identity['ident_id'] = self::save_identity($identity);
+		return $identity;
 	}
 
 	/**

@@ -126,12 +126,18 @@ class Identity extends Type
 	 * (`Mail::merge($sig, [person_id])`, `Html::convertHTMLToText()`), ported here directly rather
 	 * than via `Api\Mail`/mail_bo (ralf, 2026-08-27: avoid mail_bo, use Mail\Account directly).
 	 *
+	 * Public (not just synthesize()'s own helper) - EGroupware\Mail\Ui::ajax_groupIdentity() reuses
+	 * it directly for a Stalwart group mailbox's own identity (Mail\Account::groupIdentity()),
+	 * which has no real egw_ea_accounts row at all to run synthesize()'s own full account-level
+	 * flow against - pass $standardIdentId as '' there, which (being unequal to any real ident_id)
+	 * correctly always resolves isStandard to false, matching a group having no such concept.
+	 *
 	 * @param array $row
 	 * @param string $standardIdentId synthesize()'s own Account::$ident_id lookup - identifies
 	 *  THIS account's real standard identity, see that method's own docblock
 	 * @return array
 	 */
-	private static function identityObject(array $row, string $standardIdentId) : array
+	public static function identityObject(array $row, string $standardIdentId) : array
 	{
 		// egw_ea_identities.account_id: 0 = general, usable by any user of this mail account
 		// (includes the standard identity); a real account_id = personal, that ONE user's own
