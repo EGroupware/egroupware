@@ -272,6 +272,10 @@ class Sharing extends \EGroupware\Api\Sharing
 			'EGroupware\\Api\\Etemplate\\Widget\\File::ajax_upload',
 			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_conflict_check',
 			'EGroupware\\Api\\Etemplate\\Widget\\Vfs::ajax_remove',
+			// the upload widget's own resumable-chunk pre-check, fired before every chunk of
+			// every upload - scoped the same way ajax_upload's own temp dir is (this session's
+			// account_id), so letting it through is no wider than upload already is
+			'EGroupware\\Api\\Etemplate\\Widget\\File::ajax_test_chunk',
 		]);
 	}
 
