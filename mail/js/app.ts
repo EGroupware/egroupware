@@ -9531,6 +9531,11 @@ export class MailApp extends EgwApp
 	 *
 	 * One batched select_options reassignment covering every configured account, not one per
 	 * account, to avoid a visible flicker/multiple re-renders.
+	 *
+	 * Each account's own pinned root(s) are spliced in directly below that account's own entry
+	 * (not appended after every other account in the list) - ralf: with many configured accounts,
+	 * a pinned mailbox showing up far below all of them, detached from the account it actually
+	 * belongs to, was confusing rather than helpful.
 	 */
 	private appendPinnedSharedMailboxRoots() : void
 	{
@@ -9548,9 +9553,10 @@ export class MailApp extends EgwApp
 			}),
 		)).then((perAccountRoots) =>
 		{
-			const newRoots = perAccountRoots.flat();
-			if (!newRoots.length) return;
-			tree.select_options = [...tree.select_options, ...newRoots];
+			if (!perAccountRoots.some((roots) => roots.length)) return;
+			const rootsByAccount = new Map(accountRoots.map((root, i) => [root.value, perAccountRoots[i]]));
+			tree.select_options = tree.select_options.flatMap((node : any) =>
+				rootsByAccount.has(node.value) ? [node, ...rootsByAccount.get(node.value)] : [node]);
 		});
 	}
 
@@ -9602,9 +9608,23 @@ export class MailApp extends EgwApp
 			}
 		}
 
-		// A plain clone of the already-rendered node, appended as a new top-level root - its own
-		// value/jmapId already carry everything needed, so no new JMAP fetch for this one either.
-		ftree.select_options = [...ftree.select_options, {...ownerNode, children: []}];
+		// A plain clone of the already-rendered node, spliced in directly below the owning
+		// account's own top-level entry (not appended after every other account - ralf: confusing
+		// with many configured accounts) - its own value/jmapId already carry everything needed, so
+		// no new JMAP fetch for this one either.
+		const newOptions = [...ftree.select_options];
+		const accountIndex = newOptions.findIndex((node : any) => node.value === profileID);
+		// skip past any pinned roots already sitting directly below this account (an earlier
+		// "Show as own account" for the same account) - keeps them grouped together, newest last,
+		// rather than the new one jumping in front of an already-pinned sibling
+		const sameAccountPrefix = profileID + '::user/';
+		let insertAt = accountIndex === -1 ? newOptions.length : accountIndex + 1;
+		while (insertAt < newOptions.length && (newOptions[insertAt]?.value as string)?.startsWith(sameAccountPrefix))
+		{
+			insertAt++;
+		}
+		newOptions.splice(insertAt, 0, {...ownerNode, children: []});
+		ftree.select_options = newOptions;
 
 		this.egw.message(this.egw.lang('%1 is now shown as its own account', ftree.getLabel(nodeId)), 'success');
 	}
