@@ -1281,6 +1281,22 @@ export class Et2Tree extends Et2WidgetWithSelectMixin(LitElement) implements Fin
 				if(typeof parentNode.children !== "undefined") parentNode.hasChildren = false; else parentNode.child = false;
 				parentNode.open = false;
 				this.requestUpdate("lazy", "true");
+				// openStatePreference's own loadOpenIds() cache (and, if ever saved before, the
+				// persisted preference itself) may still have this exact id marked open - from the
+				// very click that started this fetch (handleItemExpand() -> saveOpenState() already
+				// ran optimistically, before anyone knew this node would turn out to be empty). Left
+				// uncorrected, the applyOpenState() cascade right below would immediately flip
+				// `open` straight back to true from that now-stale snapshot, undoing the line above
+				// in the same tick - and on every future load, the still-persisted "open" entry would
+				// re-trigger this exact same empty expand again. saveOpenState() recomputes from the
+				// CURRENT tree (open is already false on this node by now), so this one call both
+				// refreshes the in-memory cache and corrects the persisted preference - same fix
+				// shape as ticket #126411's own _openIds refresh, just for the "turned out empty"
+				// case instead of a user-driven collapse.
+				if (this.openStatePreference)
+				{
+					this.saveOpenState();
+				}
 			}
 			// the DOM node may not exist right now (e.g. an ancestor's own re-render is still
 			// pending while this and another lazy-load resolve close together) - nothing to reset
