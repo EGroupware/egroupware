@@ -551,16 +551,50 @@ export class MailCompose
 		}
 	}
 
+	/**
+	 * Tracker #130341 (Birgit, live): the placeholder's own legend was a hardcoded, untranslated
+	 * "Download attachments" for ANY non-'attach' filemode alike (link/share_ro/share_rw) - a
+	 * Writable or Readonly share still showed "Download attachments" above the attachment list,
+	 * which read as though the share had silently been turned into a mere download link (the
+	 * actual share-link generation was unaffected - see the uploadAttachmentsViaJmap() fix just
+	 * above for the real bug behind that report). Now uses the same, already-translated label the
+	 * filemode dropdown itself shows (checkSharingFilemode()'s own warning dialog already reads
+	 * `select_options` the same way for its mode_label).
+	 *
+	 * Since the legend now depends on the currently selected mode, a stale block left over from a
+	 * PREVIOUS mode (checkSharingFilemode() calls this again on every filemode change) is replaced
+	 * in place rather than left behind alongside a fresh one for the new mode - matching the same
+	 * `<fieldset class="attachments mceNonEditable"` prefix match
+	 * Compose::buildAttachmentLinksBody() (mail/src/Compose.php) uses server-side to splice in the
+	 * real share links at send time, so that replacement is unaffected either way.
+	 */
 	addAttachmentPlaceholder()
 	{
 		if (this.et2.getArrayMgr("content").getEntry("is_html"))
 		{
-			// Add link placeholder box
 			const email = this.et2.getWidgetById("mail_htmltext");
 			const attach_type = this.et2.getWidgetById("filemode");
-			const placeholder = '<fieldset class="attachments mceNonEditable"><legend>Download attachments</legend>' + this.egw.lang('Attachments') + '</fieldset>';
+			if (!email || !attach_type || attach_type.getValue() === "attach")
+			{
+				return;
+			}
+			const mode = attach_type.getValue();
+			const mode_label = attach_type.select_options?.filter((option) => option.value == mode)[0]?.label ||
+				this.egw.lang('Download attachments');
+			const placeholder = '<fieldset class="attachments mceNonEditable"><legend>' + mode_label + '</legend>' +
+				this.egw.lang('Attachments') + '</fieldset>';
 
-			if (email && !email.getValue().includes(placeholder) && attach_type.getValue() !== "attach")
+			const body = email.getValue();
+			if (body.includes(placeholder))
+			{
+				return;
+			}
+			const stale_block = /<fieldset class="attachments mceNonEditable">[\s\S]*?<\/fieldset>/;
+			if (stale_block.test(body))
+			{
+				email.set_value(body.replace(stale_block, placeholder));
+			}
+			else
 			{
 				email.editor.execCommand('mceInsertContent', false, placeholder);
 			}
