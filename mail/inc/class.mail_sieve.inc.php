@@ -254,6 +254,7 @@ class mail_sieve
 			{
 				$rules = $this->rulesByID;
 				$content= $rules;
+				$content['description'] = self::localizeDescription($rules['description'] ?? '');
 				$content ['ruleID'] = (int)$_GET['ruleID'] + 1;	// displayed 1-based like in the list
 				switch ($rules['action'])
 				{
@@ -334,7 +335,13 @@ class mail_sieve
 						}
 						if ($newRule['action'] === 'none') $newRule['action'] = '';	// "No other action" radio
 						$newRule['action_flags'] = implode(' ', array_filter((array)($content['action_flags_list'] ?? [])));
+						// descriptions of rules created by EGroupware are stored in English and displayed translated:
+						// keep the stored one, if the user did not change the translation
 						$newRule['description'] = trim((string)($content['description'] ?? ''));
+						if (!empty($this->rulesByID['description']) && $newRule['description'] === self::localizeDescription($this->rulesByID['description']))
+						{
+							$newRule['description'] = $this->rulesByID['description'];
+						}
 						unset($newRule['action_folder_text']);
 						unset($newRule['action_address_text']);
 						unset($newRule['action_reject_text']);
@@ -1088,6 +1095,17 @@ class mail_sieve
 	}
 
 	/**
+	 * Description of a rule in the language of the user: the ones EGroupware creates (spam rule, forward) are stored in English
+	 *
+	 * @param string $description
+	 * @return string
+	 */
+	protected static function localizeDescription(string $description) : string
+	{
+		return Api\Mail\Sieve\SpamRule::localize(Api\Mail\Sieve\Forward::localize($description));
+	}
+
+	/**
 	 * Convert a script Sieve format rule to human readable format
 	 *
 	 * @param {array} $rule Array of rules
@@ -1348,6 +1366,7 @@ class mail_sieve
 			foreach ($rows as &$row )
 			{
 				$row['rules'] = $this->buildRule($row);
+				$row['description'] = self::localizeDescription($row['description'] ?? '');
 				$row['ruleID'] =(string)(($row['priority']+1) / 2 );
 				if ($row ['status'] === 'DISABLED')
 				{

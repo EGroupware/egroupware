@@ -142,14 +142,15 @@ class Forward
 			$rule['action_arg'] = implode(',', $addresses);
 			$rule['keep'] = $keep;
 			$rule['ruleID'] = $script->rules ? max(array_map(static fn($r) => (int)($r['ruleID'] ?? 0), $script->rules)) + 1 : 1;
-			// behind a SpamTitan rule (X-Spam-Flag -> Junk), so spam does not get forwarded
-			$pos = $script->rules && self::isSpamRule($script->rules[0]) ? 1 : 0;
+			// directly behind the spam rule (if there is one), so spam does not get forwarded
+			$pos = ($spam = SpamRule::position($script->rules)) !== null ? $spam+1 : 0;
 			array_splice($script->rules, $pos, 0, [$rule]);
 			$changed = true;
 		}
-		if ($addresses && $script->rules && self::isSpamRule($script->rules[0]) && empty($script->rules[0]['stop']))
+		// the spam rule has to stop, or spam would get forwarded
+		if ($addresses && ($spam = SpamRule::position($script->rules)) !== null && empty($script->rules[$spam]['stop']))
 		{
-			$script->rules[0]['stop'] = true;
+			$script->rules[$spam]['stop'] = true;
 			$changed = true;
 		}
 		if (!$changed)
@@ -178,7 +179,7 @@ class Forward
 	 * @param string|null &$error on return: reason, if the script exists, but we do not understand it
 	 * @return Script|null null if the script exists, but we do not understand it
 	 */
-	protected static function load(Connection $connection, ?string $scriptName, ?bool &$exists=null, ?string &$error=null) : ?Script
+	public static function load(Connection $connection, ?string $scriptName, ?bool &$exists=null, ?string &$error=null) : ?Script
 	{
 		if (!$scriptName)
 		{
@@ -217,6 +218,18 @@ class Forward
 	}
 
 	/**
+	 * Description of a rule in the language of the user: "Forward mail to a@example.org" is translated, others are returned as they are
+	 *
+	 * The English description is what identifies our rule (isForwardRule()), so it is stored untranslated and only translated for the display.
+	 */
+	public static function localize(?string $description) : string
+	{
+		$description = (string)$description;
+		return str_starts_with($description, self::DESCRIPTION) ?
+			lang('Forward mail to %1', substr($description, strlen(self::DESCRIPTION))) : $description;
+	}
+
+	/**
 	 * Is the rule one created by us
 	 */
 	public static function isForwardRule(array $rule) : bool
@@ -225,12 +238,13 @@ class Forward
 	}
 
 	/**
-	 * Is the rule the SpamTitan rule: X-Spam-Flag into Junk
+	 * Is the rule the spam rule (Stalwart's verdict or the one of SpamTitan) into Junk
+	 *
+	 * @deprecated use SpamRule::is()
 	 */
 	public static function isSpamRule(array $rule) : bool
 	{
-		return trim($rule['field'] ?? '') === 'X-Spam-Flag' && ($rule['action'] ?? '') === 'folder' &&
-			($rule['action_arg'] ?? '') === 'Junk' && ($rule['status'] ?? 'ENABLED') === 'ENABLED';
+		return SpamRule::is($rule);
 	}
 
 	/**
