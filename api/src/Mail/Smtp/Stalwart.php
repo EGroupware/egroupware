@@ -566,6 +566,17 @@ class Stalwart extends Sql
 				}
 				throw new \Exception("Mail account NOT created: ".json_encode($response, JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT));
 			}
+			// Stalwart files spam into Junk only, if no rule of the user's script does something else with it:
+			// every new account starts with the spam rule as first rule (users may delete it or move rules in front)
+			try
+			{
+				Api\Mail\Sieve\SpamRule::install($this->sieveConnection($accountId));
+			}
+			catch (\Throwable $e)
+			{
+				// not fatal, the account exists: without the rule the user's rules can overrule Stalwart's spam verdict
+				error_log(__METHOD__."() installing the spam rule for new account '{$account['name']}' failed: ".get_class($e).': '.$e->getMessage());
+			}
 		}
 		// forwards are stored as Sieve rule in the account's script, throws if there is a script we do not understand
 		if (($accountId ??= $userData['stalwart']['id'] ?? null) !== null && $accountId !== '')

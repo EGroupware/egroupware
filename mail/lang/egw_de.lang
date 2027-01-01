@@ -318,6 +318,7 @@ force plain text	mail	de	Erzwinge Text
 forward	mail	de	Weiterleiten als
 forward as attachment	mail	de	Weiterleiten als Anhang
 forward inline	mail	de	Weiterleiten
+forward mail to %1	mail	de	Mail weiterleiten an %1
 forward messages to:	mail	de	Nachricht weiterleiten an:
 forward messages:	mail	de	Nachricht weiterleiten an (mehrere Adressen durch Komma trennen):
 forward to	mail	de	Weiterleiten an
@@ -723,6 +724,7 @@ some clients fail to detect correct charset, if flowed lines are enabled.	mail	d
 sort order	mail	de	Sortierreihenfolge
 source	mail	de	Quelltext
 sources	mail	de	HTML-Quellcode
+spam verdict of stalwart - must stay first rule, otherwise stalwart favors user rules over its spam verdict	mail	de	Spam-Urteil von Stalwart - muss die erste Regel bleiben, sonst bevorzugt Stalwart die Regeln des Benutzers vor seinem Spam-Urteil
 spamtitan api url	mail	de	SpamTitan API URL
 spamtitan integration requires epl version	mail	de	SpamTitan-Integration benötigt die EPL-Version
 start new messages with mime type plain/text or html?	mail	de	Sollen neue E-Mails als Text- oder HTML-Nachrichten verfasst werden?

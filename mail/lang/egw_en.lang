@@ -323,6 +323,7 @@ force plain text	mail	en	Force text
 forward	mail	en	forward
 forward as attachment	mail	en	Forward as attachment
 forward inline	mail	en	Forward
+forward mail to %1	mail	en	Forward mail to %1
 forward messages to:	mail	en	Forward messages to:
 forward messages:	mail	en	Forward messages:
 forward to	mail	en	Forward to
@@ -734,6 +735,7 @@ some clients fail to detect correct charset, if flowed lines are enabled.	mail	e
 sort order	mail	en	Sort order
 source	mail	en	Source
 sources	mail	en	Sources
+spam verdict of stalwart - must stay first rule, otherwise stalwart favors user rules over its spam verdict	mail	en	Spam verdict of Stalwart - must stay first rule, otherwise Stalwart favors user rules over its spam verdict
 spamtitan api url	mail	en	SpamTitan API URL
 spamtitan integration requires epl version	mail	en	SpamTitan integration requires EPL version
 start new messages with mime type plain/text or html?	mail	en	Start new messages with Text or HTML?
