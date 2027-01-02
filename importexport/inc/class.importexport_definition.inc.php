@@ -85,6 +85,13 @@ class importexport_definition implements importexport_iface_egw_record {
 			{
 				throw new Exception('Error: Can\'t load definition, "' . $this->definition['plugin'] . '" is not a valid plugin!');
 			}
+			// a definition's own app and its plugin's app do not have to match - require the user to
+			// have the plugin's own app, not just whichever app the definition happens to be filed under
+			if (!$this->is_admin && !importexport_helper_functions::is_valid_plugin($this->definition['plugin'],
+				array_keys($GLOBALS['egw_info']['user']['apps'] ?? [])))
+			{
+				throw new Api\Exception\NoPermission('Error: User "'.$this->user.'" is not permitted to use plugin "'.$this->definition['plugin'].'"!');
+			}
 			set_error_handler(function($errorno, $errorstr, $errorfile, $errorline)
 			{
 				if(0=== error_reporting())
