@@ -287,6 +287,18 @@ class AttachmentJmap
 					'is_winmail' => $value['is_winmail'],
 					'mailbox' => base64_encode($mailbox),
 					'smime_type' => $value['smime_type'],
+					// same JMAP-native fast path the two linkData blocks above already carry -
+					// without these, MessageDisplayHandler::resolveAttachmentBytes() has no filename
+					// to give an unpacked TNEF sub-file (it only has an is_winmail fingerprint, never
+					// its own blobId) or any other blobId-addressed attachment, and getAttachment()
+					// invents a "{mailbox}_uid{uid}_part{part}" placeholder instead - both $mailbox and
+					// $uid are empty on this fast path, so that placeholder came out as a bare
+					// "_uid_part<N>" (found via the tnef-winmail-attachments e2e sample's "downloaded
+					// filename" check, JMAP/Stalwart only - the classic path resolves $uid/$mailbox
+					// and never hits this fallback).
+					'blobId' => $value['blobId'] ?? null,
+					'name' => $attachmentHTML[$key]['filename'],
+					'type' => $value['mimeType'],
 				];
 				$attachmentHTML[$key]['link_save'] = "<a href='".Api\Egw::link('/index.php', $linkData)."' title='".$attachmentHTML[$key]['filename']."'><et2-image src='fileexport'></et2-image></a>";
 

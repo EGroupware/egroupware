@@ -6844,8 +6844,19 @@ class Mail
 				$tmp_part->setContents($data['stream']);
 				$tmp_part->setDescription($data['name']);
 
-				$type = $data['type'] . '/' . $data['subtype'];
-				if (in_array($type, array('application/octet-stream', 'application/base64')))
+				// MAPI_ATTACH_MIME_TAG/MAPI_ATTACH_EXTENSION (Horde_Compress_Tnef_File's only source
+				// for 'type'/'subtype', see its own setMapiAttribute()) are optional MAPI properties -
+				// plenty of real Outlook-generated TNEFs (and this e2e suite's own synthetic
+				// tnef-winmail-attachments sample) omit them entirely, leaving both null here. Building
+				// "/" from that and handing it to setType() doesn't just fail to derive a type: Horde's
+				// own Horde_Mime_Headers_ContentParam_ContentType::setContentParamValue() sees an empty
+				// primary type, matches none of its known-type cases, and prepends "x-" for "any unknown
+				// primary MIME type" - producing the literal, broken "x-/" (found via the
+				// tnef-winmail-attachments e2e sample: every unpacked file showed that as its MIME
+				// type). Falls through to the same filename-extension fallback already used for an
+				// explicit-but-useless application/octet-stream|base64 tag.
+				$type = (!empty($data['type']) && !empty($data['subtype'])) ? $data['type'].'/'.$data['subtype'] : '';
+				if ($type === '' || in_array($type, array('application/octet-stream', 'application/base64')))
 				{
 					$type = Horde_Mime_Magic::filenameToMIME($data['name']);
 				}
