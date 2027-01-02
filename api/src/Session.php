@@ -2024,10 +2024,26 @@ class Session
 	const IP_REGEXP = '/^(?>(?>([a-f0-9]{1,4})(?>:(?1)){7}|(?!(?:.*[a-f0-9](?>:|$)){8,})((?1)(?>:(?1)){0,6})?::(?2)?)|(?>(?>(?1)(?>:(?1)){5}:|(?!(?:.*[a-f0-9]:){6,})(?3)?::(?>((?1)(?>:(?1)){0,4}):)?)?(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?>\.(?4)){3}))$/iD';
 
 	/**
+	 * Proxies whose entries in X-Forwarded-For are skipped to find the client: loopback, private networks (incl. docker0) and
+	 * the Cloudflare edge ranges (https://www.cloudflare.com/ips/, copied 2027-01-01)
+	 */
+	const TRUSTED_PROXIES = [
+		'127.0.0.0/8', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7', 'fe80::/10',
+		// Cloudflare
+		'173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+		'190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+		'104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+		'2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+	];
+
+	/**
 	 * Get the ip address of current users
 	 *
-	 * We remove further private IPs (from proxys) as they invalidate user
-	 * sessions, when they change because of multiple proxys.
+	 * X-Forwarded-For is read from the right, skipping our own proxies (private IPs, docker0, Cloudflare edge addresses, see
+	 * TRUSTED_PROXIES): the first other address is the client. Everything left of it can be set by the client and is ignored.
+	 * Otherwise the session IP would change with every proxy or Cloudflare edge address in the chain, which invalidates user
+	 * sessions and creates a new pseudo session (WebDAV, GroupDAV, eSync) for every request.
+	 * If all addresses in the chain are trusted proxies (client in a private network), the leftmost one is used.
 	 *
 	 * @return string ip address
 	 */
@@ -2035,10 +2051,24 @@ class Session
 	{
 		if (!empty($_SERVER['HTTP_X_FORWARDED_FOR']))
 		{
-			$forwarded_for = preg_replace('/, *(192\.168|172\.(1[6789]|2[0-9]|3[01])|10)\..*$/', '', $_SERVER['HTTP_X_FORWARDED_FOR']);
-			if (preg_match(self::IP_REGEXP, $forwarded_for))
+			$hops = array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
+			$client = null;
+			for ($n = count($hops); $n-- > 0; )
 			{
-				return $forwarded_for;
+				if (!preg_match(self::IP_REGEXP, $hops[$n]))
+				{
+					$client = null;	// not an IP, do not trust the header
+					break;
+				}
+				$client = $hops[$n];
+				if (!\Symfony\Component\HttpFoundation\IpUtils::checkIp($client, self::TRUSTED_PROXIES))
+				{
+					break;
+				}
+			}
+			if (isset($client))
+			{
+				return $client;
 			}
 		}
 		return $_SERVER['REMOTE_ADDR'];
