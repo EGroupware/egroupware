@@ -983,6 +983,11 @@ class importexport_definitions_ui
 
 	function import_definition($content='')
 	{
+		// same right as the sidebox menu entry linking here
+		if (empty($GLOBALS['egw_info']['user']['apps']['admin']))
+		{
+			throw new Api\Exception\NoPermission();
+		}
 		$bodefinitions = new importexport_definitions_bo();
 		if (is_array($content))
 		{

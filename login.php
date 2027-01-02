@@ -114,7 +114,8 @@ else
 		$_SERVER['PHP_AUTH_USER'] = $_SERVER['REMOTE_USER'];
 	}
 	$passwd = function_exists('get_magic_quotes_gpc') && get_magic_quotes_gpc() ? stripslashes($_POST['passwd']) : $_POST['passwd'];
-	$passwd_type = $_POST['passwd_type'];
+	// the login form itself always sends "text" - the type is never the client's to choose
+	$passwd_type = isset($_POST['passwd_type']) ? 'text' : null;
 
 	// forced password change
 	if($GLOBALS['egw']->session->cd_reason == Api\Session::CD_FORCE_PASSWORD_CHANGE)
