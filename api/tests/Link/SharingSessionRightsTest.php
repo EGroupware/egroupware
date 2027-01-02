@@ -97,6 +97,27 @@ class SharingSessionRightsTest extends LoggedInTest
 		return $share_id;
 	}
 
+	/**
+	 * Same as openShare(), but stores share_path as "/apps/$app/$id" - the form
+	 * Storage\Merge's "-files_only" share variant uses, see Link\Sharing::parse_path()
+	 */
+	protected function openShareApps(string $app, int $id, bool $writable = false, ?string $expires = null, bool $files = false) : int
+	{
+		$token = bin2hex(random_bytes(12));
+		$GLOBALS['egw']->db->insert('egw_sharing', [
+			'share_token' => $token, 'share_path' => "/apps/$app/$id", 'share_owner' => $this->owner,
+			'share_writable' => ($writable ? 1 : 0) | ($files ? Sharing::SHARE_FILES : 0), 'share_expires' => $expires,
+			'share_created' => new Api\DateTime('now'), 'share_modified' => new Api\DateTime('now'),
+		], false, __LINE__, __FILE__, 'api');
+		$share_id = (int)$GLOBALS['egw']->db->get_last_insert_id('egw_sharing', 'share_id');
+		$this->share_ids[] = $share_id;
+		$share = $GLOBALS['egw']->db->select('egw_sharing', '*', ['share_id' => $share_id], __LINE__, __FILE__)->fetch();
+		$sharing = $GLOBALS['egw']->sharing ?? [];
+		$sharing[$token] = Api\Sharing::factory($share);
+		$GLOBALS['egw']->sharing = $sharing;
+		return $share_id;
+	}
+
 	protected function canRead(int $contact_id) : bool
 	{
 		return (bool)(new Api\Contacts())->check_perms(Acl::READ, $contact_id, false, null, 0);
@@ -214,6 +235,70 @@ class SharingSessionRightsTest extends LoggedInTest
 
 		$this->openShare('addressbook', $this->contacts['X'], true, null, true);
 		$this->assertTrue($this->filesAccess($this->contacts['X'], Api\Vfs::WRITABLE), 'writable link with files');
+	}
+
+	/**
+	 * A share stored as "/apps/<app>/<id>" (Storage\Merge's "-files_only" variant, eg. a tracker
+	 * notification attachment link) must grant the same rights as the equivalent "<app>::<id>" share
+	 */
+	public function testAppsPathFormatOpensEntrySameAsDoubleColon()
+	{
+		$this->openShareApps('addressbook', $this->contacts['Y']);
+
+		$this->assertTrue((bool)(Sharing::session_rights('addressbook', $this->contacts['Y']) & Acl::READ));
+		$this->assertTrue($this->canRead($this->contacts['Y']));
+		$this->assertFalse($this->canRead($this->contacts['X']), "Y's link must not open X");
+	}
+
+	/**
+	 * Same as testLinkWithFilesOpensFiles(), but for the "/apps/<app>/<id>" path format
+	 */
+	public function testAppsPathFormatWithFilesOpensFiles()
+	{
+		$this->openShareApps('addressbook', $this->contacts['Y'], false, null, true);
+
+		$this->assertTrue($this->filesAccess($this->contacts['Y'], Api\Vfs::READABLE));
+		$this->assertFalse($this->filesAccess($this->contacts['Y'], Api\Vfs::WRITABLE), 'read-only link');
+		$this->assertFalse($this->filesAccess($this->contacts['X'], Api\Vfs::READABLE), 'other entry');
+	}
+
+	/**
+	 * check_path() (used by the periodic cleanup of shares whose path no longer exists) must
+	 * recognize the "/apps/<app>/<id>" path form too, not treat it as a dangling share
+	 */
+	public function testCheckPathRecognizesAppsPathFormat()
+	{
+		$share_id = $this->openShareApps('addressbook', $this->contacts['Y']);
+		$share = $GLOBALS['egw']->db->select('egw_sharing', '*', ['share_id' => $share_id], __LINE__, __FILE__)->fetch();
+
+		$check_path = new \ReflectionMethod(Sharing::class, 'check_path');
+		$check_path->setAccessible(true);
+		$this->assertTrue($check_path->invoke(null, $share), 'an existing entry must not be reported as a missing path');
+	}
+
+	/**
+	 * after_login() must grant the entry's OWN app for the "/apps/<app>/<id>" path form, not a
+	 * bogus app named after the whole path
+	 */
+	public function testAfterLoginGrantsRealAppForAppsPathFormat()
+	{
+		$share_id = $this->openShareApps('addressbook', $this->contacts['Y']);
+		$share = $GLOBALS['egw']->db->select('egw_sharing', '*', ['share_id' => $share_id], __LINE__, __FILE__)->fetch();
+
+		$apps_backup = $GLOBALS['egw_info']['user']['apps'];
+		try
+		{
+			$after_login = new \ReflectionMethod(Sharing::class, 'after_login');
+			$after_login->setAccessible(true);
+			$after_login->invoke(null, $share);
+
+			$this->assertArrayHasKey('addressbook', $GLOBALS['egw_info']['user']['apps']);
+			$this->assertArrayNotHasKey('/apps/addressbook/'.$this->contacts['Y'], $GLOBALS['egw_info']['user']['apps']);
+		}
+		finally
+		{
+			$GLOBALS['egw_info']['user']['apps'] = $apps_backup;
+		}
 	}
 
 	/**

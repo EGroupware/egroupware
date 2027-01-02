@@ -70,7 +70,7 @@ class Sharing extends \EGroupware\Api\Sharing
 	 */
 	protected static function after_login(array $share)
 	{
-		list($app) = explode('::', $share['share_path']);
+		list($app) = static::parse_path($share['share_path']);
 
 		// allow app (gets overwritten by session::create)
 		$GLOBALS['egw_info']['flags']['currentapp'] = $app;
@@ -92,14 +92,7 @@ class Sharing extends \EGroupware\Api\Sharing
 	 */
 	public static function create(string $action_id, $path, $mode, $name, $recipients, $extra = array())
 	{
-		if (preg_match('#^/apps/([^/]+)/([^/]+)$#', $path, $matches))
-		{
-			list(, $app, $id) = $matches;
-		}
-		else
-		{
-			list($app, $id) = explode('::', $path, 2);
-		}
+		list($app, $id) = static::parse_path($path);
 		// a writable share needs edit rights, if the app can check them: without a "file_access" hook
 		// Link::file_access() can only check read access
 		$writable = $mode == self::WRITABLE || (($extra['share_writable'] ?? 0) & 1);
@@ -289,7 +282,7 @@ class Sharing extends \EGroupware\Api\Sharing
 	 */
 	protected static function check_path($share)
 	{
-		list($app, $id) = explode('::', $share['share_path']);
+		list($app, $id) = static::parse_path($share['share_path']);
 		if(!\EGroupware\Api\Link::$app_register[$app])
 		{
 			\EGroupware\Api\Link::init_static();

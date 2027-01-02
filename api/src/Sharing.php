@@ -498,7 +498,7 @@ class Sharing
 		{
 			if(self::is_entry($share))
 			{
-				list($app, $id) = explode('::', $share['share_path']);
+				list($app, $id) = static::parse_path($share['share_path']);
 				if($app && class_exists('\EGroupware\\'. ucfirst($app) . '\Sharing'))
 				{
 					return '\EGroupware\\'. ucfirst($app) . '\Sharing';
@@ -568,11 +568,32 @@ class Sharing
 
 	}
 
+	/**
+	 * Parse an entry share's path into its app and entry id, accepting both path forms an entry
+	 * share's share_path is stored as: "<app>::<id>" (a whole-entry share) and "/apps/<app>/<id>"
+	 * (Storage\Merge's "-files_only" share variant, the entry's file directory)
+	 *
+	 * @param string $path
+	 * @return array{0: ?string, 1: ?string} [$app, $id], both null if $path matches neither form
+	 */
+	protected static function parse_path(string $path) : array
+	{
+		if (preg_match('#^/apps/([^/]+)/([^/]+)$#', $path, $matches))
+		{
+			return [$matches[1], $matches[2]];
+		}
+		list($app, $id) = explode('::', $path, 2) + [null, null];
+		return [$app, $id];
+	}
+
 	public static function is_entry($share = false)
 	{
-		list($app, $id) = explode('::', $share['share_path']);
-		return $share && $share['share_path'] &&
-				$app && $id && !in_array($app, array('filemanager', 'vfs')) ;//&& array_key_exists($app, $GLOBALS['egw_info']['apps']);
+		if (!$share || !$share['share_path'])
+		{
+			return false;
+		}
+		list($app, $id) = static::parse_path($share['share_path']);
+		return $app && $id && !in_array($app, array('filemanager', 'vfs')) ;//&& array_key_exists($app, $GLOBALS['egw_info']['apps']);
 	}
 
 	public function need_session()
